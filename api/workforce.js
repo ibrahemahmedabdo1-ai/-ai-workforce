@@ -10,7 +10,7 @@ export default async function handler(req,res){
  const owner=createHash("sha256").update(code).digest("hex");const company="otpprovider";const sql=neon(process.env.WORKFORCE_DATABASE_URL);const b=req.body||{};
  try{
   if(b.action==="bootstrap"){
-   const [companyRows,agents,tasks,approvals,runs]=await Promise.all([
+   const [companyRows,agents,tasks,approvals,runs,audit]=await Promise.all([
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
     sql`SELECT id,name,role,department,status,autonomy_level FROM wf_agents WHERE company_id=${company} ORDER BY id`,
     sql`SELECT * FROM wf_tasks WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
