@@ -27,7 +27,7 @@ export default async function handler(req, res) {
   if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "METHOD_NOT_ALLOWED" });
   const origin = req.headers.origin;
-  if (origin && !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(origin)) return res.status(403).json({ ok: false, error: "ORIGIN_NOT_ALLOWED" });
+  if (origin && origin !== "null" && !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(origin)) return res.status(403).json({ ok: false, error: "ORIGIN_NOT_ALLOWED" });
   if (!process.env.GEMINI_API_KEY) return res.status(503).json({ ok: false, error: "AI_NOT_CONFIGURED", message: "أضف GEMINI_API_KEY في إعدادات الخادم بعد إنشاء مفتاح مجاني." });
   const accessCode = process.env.WORKFORCE_ACCESS_CODE;
   if (!accessCode) return res.status(503).json({ ok: false, error: "ACCESS_CODE_NOT_CONFIGURED" });
