@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { createHash, randomUUID } from "node:crypto";
-const sensitiveInput=/(api[_ -]?key|secret|password|bearer\\s|authorization|cookie|private key|otp\\s*(?:code|pin)|verification\\s*code)/i;
+const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'owner',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 export default async function handler(req,res){
  res.setHeader("Cache-Control","no-store");res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Workforce-Access-Code");
@@ -23,7 +23,7 @@ export default async function handler(req,res){
   if(b.action==="task.create"){
    const title=String(b.title||"").trim(),agentId=String(b.agentId||"");
    if(!title||title.length>240)return res.status(400).json({ok:false,error:"INVALID_TASK"});
-   if(sensitiveInput.test(title+" "+String(b.description||""))||/(?:otp|verification|access)\\s*(?:code|pin)[^\\n]{0,30}\\b\\d{4,8}\\b/i.test(title+" "+String(b.description||"")))return res.status(400).json({ok:false,error:"SENSITIVE_INPUT_BLOCKED",message:"لا ترسل كلمات مرور أو مفاتيح أو رموز OTP أو بيانات عملاء حقيقية. استخدم بيانات اختبار منقحة."});
+   if(sensitiveInput.test(title+" "+String(b.description||""))||/(?:otp|verification|access)\s*(?:code|pin)[^\n]{0,30}\b\\d{4,8}\b/i.test(title+" "+String(b.description||"")))return res.status(400).json({ok:false,error:"SENSITIVE_INPUT_BLOCKED",message:"لا ترسل كلمات مرور أو مفاتيح أو رموز OTP أو بيانات عملاء حقيقية. استخدم بيانات اختبار منقحة."});
    const agent=agentId?await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`:[];
    if(agentId&&!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT"});
    const id=randomUUID();const rows=await sql`INSERT INTO wf_tasks(id,company_id,agent_id,title,description,priority,status,created_by,due_at) VALUES(${id},${company},${agentId||null},${title},${String(b.description||"").slice(0,4000)},${String(b.priority||"normal")},'queued',${owner},${b.dueAt?new Date(b.dueAt):null}) RETURNING *`;
