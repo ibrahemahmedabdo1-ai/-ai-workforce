@@ -23,12 +23,16 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Workforce-Access-Code");
   if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "METHOD_NOT_ALLOWED" });
   const origin = req.headers.origin;
   if (origin && !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(origin)) return res.status(403).json({ ok: false, error: "ORIGIN_NOT_ALLOWED" });
   if (!process.env.GEMINI_API_KEY) return res.status(503).json({ ok: false, error: "AI_NOT_CONFIGURED", message: "أضف GEMINI_API_KEY في إعدادات الخادم بعد إنشاء مفتاح مجاني." });
+  const accessCode = process.env.WORKFORCE_ACCESS_CODE;
+  if (!accessCode) return res.status(503).json({ ok: false, error: "ACCESS_CODE_NOT_CONFIGURED" });
+  const suppliedCode = String(req.headers["x-workforce-access-code"] || "");
+  if (suppliedCode !== accessCode) return res.status(401).json({ ok: false, error: "UNAUTHORIZED", message: "رمز الوصول غير صحيح." });
   const body = req.body || {};
   const employee = employees[String(body.employeeId || "")];
   const task = String(body.task || "").trim();
