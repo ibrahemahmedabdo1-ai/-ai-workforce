@@ -24,6 +24,17 @@
   choices.innerHTML = teamRoles.map(r => '<button class="agent-choice '+(r[0]===state.employee?'active':'')+'" data-employee="'+r[0]+'"><b>'+esc(r[1])+'</b><small>'+esc(r[2])+'</small></button>').join("");
   $("#agentEndpoint").value = state.endpoint;
   $("#agentAccessCode").value = state.accessCode;
+  async function loadTeam() {
+    if (!state.accessCode) return null;
+    const url=endpoint("/api/workforce");
+    const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":state.accessCode},body:JSON.stringify({action:"bootstrap"})});
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.message||d.error||"تعذر تحميل بيانات الفريق");
+    if(window.workforceApplyBootstrap) window.workforceApplyBootstrap(d);
+    $("#agentStatus").textContent="قاعدة بيانات الفريق متصلة • "+(d.agents||[]).length+" موظفاً";
+    return d;
+  }
+  window.agentLoadTeam=loadTeam;
   function addMessage(text, who, meta="") {
     const el = document.createElement("div");
     el.className = "agent-message " + who;
@@ -46,12 +57,12 @@
     addMessage("أنا "+r[1]+". اكتب المهمة وسأحللها وفق دوري. لا أمتلك وصولاً تلقائياً إلى أنظمة الشركة.","assistant");
   });
   $("#saveEndpoint").onclick=()=>{state.endpoint=$("#agentEndpoint").value.trim().replace(/\/$/,"");localStorage.setItem("aw_api_url",state.endpoint);$("#agentStatus").textContent="تم حفظ عنوان الخادم على هذا الجهاز.";};
-  $("#saveAccessCode").onclick=()=>{state.accessCode=$("#agentAccessCode").value.trim();localStorage.setItem("aw_access_code",state.accessCode);$("#agentStatus").textContent="تم حفظ رمز الوصول على هذا الجهاز فقط.";};
+  $("#saveAccessCode").onclick=()=>{state.accessCode=$("#agentAccessCode").value.trim();localStorage.setItem("aw_access_code",state.accessCode);$("#agentStatus").textContent="تم حفظ الرمز؛ جارٍ اختبار قاعدة بيانات الفريق...";loadTeam().catch(e=>$("#agentStatus").textContent=e.message);};
   $("#agentHealth").onclick=async()=>{
     const url=endpoint("/api/health");
     if(!url){$("#agentStatus").textContent="أدخل رابط خادم منشور أولاً؛ التطبيق المحلي لا يحتوي على خادم.";return;}
     $("#agentStatus").textContent="جارٍ الفحص...";
-    try{const r=await fetch(url);const d=await r.json();$("#agentStatus").textContent=d.ok?(d.mode==="ai-ready"?"الخادم متصل ومفتاح النموذج مضبوط.":"الخادم متصل، لكن مفتاح الذكاء الاصطناعي غير مضبوط."):"تعذر الفحص.";}catch(e){$("#agentStatus").textContent="تعذر الوصول للخادم. تحقق من الرابط والإنترنت.";}
+    try{const r=await fetch(url);const d=await r.json();$("#agentStatus").textContent=d.ok?(d.mode==="ai-ready"?"الخادم متصل ومفتاح النموذج مضبوط.":"الخادم متصل، لكن مفتاح الذكاء الاصطناعي غير مضبوط."):"تعذر الفحص.";await loadTeam();}catch(e){$("#agentStatus").textContent="تعذر الوصول للخادم. تحقق من الرابط والإنترنت.";}
   };
   $("#agentForm").onsubmit=async e=>{
     e.preventDefault(); if(state.busy)return;
@@ -68,8 +79,9 @@
       $("#agentSend").textContent="جارٍ تشغيل الموظف...";
       const run=await fetch(url,{method:"POST",headers,body:JSON.stringify({action:"task.run",id:td.task.id})});
       const d=await run.json();if(!run.ok)throw new Error(d.message||d.error||"تم تسجيل المهمة لكن تعذر تشغيلها.");
-      addMessage(d.answer,"assistant","المهمة: "+d.taskId+" • التشغيل: "+d.runId+" • النموذج: "+d.model+" • النتيجة مسودة تحليلية فقط، ولم ينفذ إجراء خارجي.");
+      addMessage(d.answer,"assistant","المهمة: "+d.taskId+" • التشغيل: "+d.runId+" • النموذج: "+d.model+" • النتيجة مسودة تحليلية فقط، ولم ينفذ إجراء خارجي.");await loadTeam();
     }catch(err){addMessage("لم تكتمل المهمة: "+err.message,"assistant");}
     finally{state.busy=false;$("#agentSend").disabled=false;$("#agentSend").textContent="إرسال المهمة للموظف";}
   };
+  if(state.accessCode) loadTeam().catch(e=>$("#agentStatus").textContent="تعذر تحميل بيانات الفريق: "+e.message);
 })();
