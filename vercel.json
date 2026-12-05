@@ -1,7 +1,17 @@
 {
   "version": 2,
   "functions": {
-    "api/agent.js": { "maxDuration": 30 },
-    "api/health.js": { "maxDuration": 10 }
+    "api/agent.js": {
+      "maxDuration": 30
+    },
+    "api/health.js": {
+      "maxDuration": 10
+    },
+    "api/sara.js": {
+      "maxDuration": 30
+    },
+    "api/sara-health.js": {
+      "maxDuration": 15
+    }
   }
 }
