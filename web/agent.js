@@ -3,7 +3,7 @@
     ["e0","عمر","مدير التشغيل"],["e1","ليلى","دعم عربي أول"],["e2","كريم","دعم عربي ثانٍ"],["e3","Emma","دعم إنجليزي"],["e4","نور","متابعة التذاكر"],["e5","أحمد","تشغيل OTP"],["e6","مريم","WhatsApp والموردون"],["e7","يوسف","فشل التسليم"],["e8","سارة المالية","المدفوعات"],["e9","محمود","المحافظ والفواتير"],["e10","جنى","متابعة العملاء"],["e11","زياد","مراقبة النظام"],["e12","خالد","الأمن والاحتيال"],["e13","دينا","الجودة والاختبارات"],["e14","مصطفى","المراجعة المالية"],["e15","ملك","التسويق والمبيعات"],["e16","سارة","السكرتيرة الشخصية"]
   ];
   const $ = (s) => document.querySelector(s);
-  const state = { employee:"e0", busy:false, endpoint:localStorage.getItem("aw_api_url") || "", history:[] };
+  const state = { employee:"e0", busy:false, endpoint:localStorage.getItem("aw_api_url") || "https://ai-workforce-free.vercel.app", history:[] };
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const nav = document.querySelector('[data-view="reports"]');
   if (!nav || document.getElementById("view-agents")) return;
