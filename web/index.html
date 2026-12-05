@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1220"><meta name="description" content="منصة إدارة وتشغيل موظفي الذكاء الاصطناعي">
+<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
+<title>AI Workforce | مركز القيادة</title>
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <div class="brand"><div class="brand-mark">✳</div><div><b>AI WORKFORCE</b><small>مركز قيادة الموظفين</small></div></div>
+  <div class="workspace-label">مساحة العمل</div>
+  <button class="nav active" data-view="overview">▦ <span>نظرة عامة</span></button>
+  <button class="nav" data-view="employees">♙ <span>الموظفون</span><em id="employeeCount">17</em></button>
+  <button class="nav" data-view="tasks">✓ <span>المهام</span></button>
+  <button class="nav" data-view="knowledge">▤ <span>ملفات المعرفة</span></button>
+  <button class="nav" data-view="approvals">⚑ <span>الموافقات</span><em id="approvalCount">0</em></button>
+  <button class="nav" data-view="reports">▥ <span>التقارير</span></button>
+  <div class="sidebar-bottom"><div class="owner-chip"><div class="avatar owner">IA</div><div><b>المالك</b><small>صلاحية كاملة محلياً</small></div></div><span class="version">Foundation • v0.1</span></div>
+</aside>
+<main class="main">
+<header class="topbar"><div><div class="eyebrow">AI WORKFORCE / OTPPROVIDER</div><h1 id="pageTitle">نظرة عامة</h1></div><div class="top-actions"><span class="status"><i></i> نموذج واجهة محلي</span><button class="primary" id="quickTask">＋ مهمة جديدة</button></div></header>
+<section id="view-overview" class="view active">
+  <div class="welcome"><div><span class="eyebrow light">مساحة الشركة النشطة</span><h2>إدارة فريقك بوضوح،<br>وتشغيل أكثر انضباطاً.</h2><p>اجمع الموظفين والمهام والمعرفة والموافقات في مركز واحد.</p></div><div class="welcome-art">✳<span>AI</span></div></div>
+  <div class="stats"><article class="stat"><span>إجمالي الموظفين</span><strong id="statEmployees">17</strong><small>16 موظف تشغيل + سارة الشخصية</small></article><article class="stat"><span>المهام المفتوحة</span><strong id="statTasks">0</strong><small>تحتاج متابعة أو تنفيذ</small></article><article class="stat"><span>بانتظار الموافقة</span><strong id="statApprovals">0</strong><small>إجراءات لا تنفذ دون إذن</small></article><article class="stat"><span>ملفات المعرفة</span><strong id="statKnowledge">0</strong><small>ملفات مسجلة في هذا الجهاز</small></article></div>
+  <div class="section-head"><div><h3>الفريق الأساسي</h3><p>الأدوار الأولية لمشروع OTPProvider</p></div><button class="text-btn" data-go="employees">عرض كل الموظفين ←</button></div>
+  <div id="featuredEmployees" class="employee-grid"></div>
+  <div class="section-head"><div><h3>آخر المهام</h3><p>متابعة العمل المسجل</p></div><button class="text-btn" data-go="tasks">كل المهام ←</button></div>
+  <div id="recentTasks" class="panel empty">لا توجد مهام بعد. أنشئ أول مهمة للفريق.</div>
+</section>
+<section id="view-employees" class="view">
+ <div class="toolbar"><div><h2>الموظفون</h2><p>أدوار مستقلة قابلة للتوسع حسب احتياج كل شركة.</p></div><button class="primary" id="addEmployee">＋ إضافة موظف</button></div>
+ <div class="filters"><input id="employeeSearch" placeholder="ابحث بالاسم أو الوظيفة…"><select id="employeeFilter"><option value="all">كل الأقسام</option><option>الإدارة</option><option>الدعم</option><option>التشغيل</option><option>المالية</option><option>المراقبة والأمن</option><option>الجودة والنمو</option><option>شخصي</option></select></div>
+ <div id="employeeList" class="employee-grid"></div>
+</section>
+<section id="view-tasks" class="view">
+ <div class="toolbar"><div><h2>المهام</h2><p>سجل المهام وحالتها والموظف المسؤول.</p></div><button class="primary" id="addTask">＋ إنشاء مهمة</button></div>
+ <div id="taskList" class="task-list panel empty">لا توجد مهام مسجلة.</div>
+</section>
+<section id="view-knowledge" class="view">
+ <div class="toolbar"><div><h2>ملفات المعرفة</h2><p>سجل الملفات والسياسات التي يحتاجها كل موظف.</p></div><label class="primary upload">＋ إضافة ملفات<input id="knowledgeFiles" type="file" multiple hidden></label></div>
+ <div class="notice">في هذه النسخة تُسجل أسماء الملفات محلياً فقط. لم يتم رفع محتواها إلى خادم أو استخدامها لتدريب نموذج.</div>
+ <div id="knowledgeList" class="panel empty">لم تتم إضافة ملفات بعد.</div>
+</section>
+<section id="view-approvals" class="view">
+ <div class="toolbar"><div><h2>الموافقات</h2><p>الإجراءات الحساسة تتطلب موافقة المالك قبل التنفيذ.</p></div></div>
+ <div id="approvalList" class="panel empty">لا توجد طلبات موافقة.</div>
+</section>
+<section id="view-reports" class="view">
+ <div class="toolbar"><div><h2>التقارير</h2><p>ملخص النشاط المسجل في هذا الجهاز.</p></div><button class="secondary" id="exportData">تصدير البيانات JSON</button></div>
+ <div class="stats"><article class="stat"><span>الموظفون</span><strong id="reportEmployees">17</strong></article><article class="stat"><span>إجمالي المهام</span><strong id="reportTasks">0</strong></article><article class="stat"><span>المهام المكتملة</span><strong id="reportDone">0</strong></article><article class="stat"><span>الملفات</span><strong id="reportFiles">0</strong></article></div>
+ <div class="notice">التقارير هنا مبنية على بيانات هذا المتصفح فقط، وليست تقارير تشغيل إنتاجية.</div>
+</section>
+<footer>AI Workforce <span>نسخة تأسيسية محلية • لا يوجد اتصال إنتاجي بعد</span></footer>
+</main></div>
+<dialog id="modal"><form method="dialog" id="modalForm"><div class="modal-head"><h3 id="modalTitle">إضافة</h3><button class="icon-btn" value="cancel">×</button></div><div id="modalBody"></div><div class="modal-actions"><button class="secondary" value="cancel">إلغاء</button><button class="primary" id="modalSave" value="default">حفظ</button></div></form></dialog>
+<div id="toast" class="toast"></div><script src="app.js"></script>
+</body></html>
