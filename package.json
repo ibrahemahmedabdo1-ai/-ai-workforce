@@ -3,6 +3,12 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "local": "node --env-file=.env local-server.js"
+  },
+  "engines": {
+    "node": ">=20.6.0"
+  },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2"
   }
