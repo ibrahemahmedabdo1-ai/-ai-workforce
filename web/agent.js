@@ -3,7 +3,7 @@
     ["e0","عمر","مدير التشغيل"],["e1","ليلى","دعم عربي أول"],["e2","كريم","دعم عربي ثانٍ"],["e3","Emma","دعم إنجليزي"],["e4","نور","متابعة التذاكر"],["e5","أحمد","تشغيل OTP"],["e6","مريم","WhatsApp والموردون"],["e7","يوسف","فشل التسليم"],["e8","سارة المالية","المدفوعات"],["e9","محمود","المحافظ والفواتير"],["e10","جنى","متابعة العملاء"],["e11","زياد","مراقبة النظام"],["e12","خالد","الأمن والاحتيال"],["e13","دينا","الجودة والاختبارات"],["e14","مصطفى","المراجعة المالية"],["e15","ملك","التسويق والمبيعات"],["e16","سارة","السكرتيرة الشخصية"]
   ];
   const $ = (s) => document.querySelector(s);
-  const state = { employee:"e0", busy:false, endpoint:localStorage.getItem("aw_api_url") || "https://ai-workforce-free.vercel.app", history:[] };
+  const state = { employee:"e0", busy:false, endpoint:localStorage.getItem("aw_api_url") || "https://ai-workforce-free.vercel.app", accessCode:localStorage.getItem("aw_access_code") || "", history:[] };
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const nav = document.querySelector('[data-view="reports"]');
   if (!nav || document.getElementById("view-agents")) return;
@@ -12,7 +12,7 @@
   main.insertAdjacentHTML("beforeend", `
     <section id="view-agents" class="view">
       <div class="toolbar"><div><h2>تشغيل الموظفين</h2><p>إرسال مهمة إلى موظف ذكاء اصطناعي والحصول على تحليل موثق. لا توجد إجراءات خارجية تلقائية.</p></div><button class="secondary" id="agentHealth">اختبار الاتصال</button></div>
-      <div class="agent-settings panel"><input id="agentEndpoint" placeholder="رابط الخادم (اتركه فارغاً عند استضافة الموقع مع API)"><button class="secondary" id="saveEndpoint">حفظ الرابط</button><span class="agent-status" id="agentStatus">لم يتم فحص الاتصال بعد.</span></div>
+      <div class="agent-settings panel"><input id="agentEndpoint" placeholder="رابط الخادم"><button class="secondary" id="saveEndpoint">حفظ الرابط</button><input id="agentAccessCode" type="password" autocomplete="off" placeholder="رمز الوصول الخاص"><button class="secondary" id="saveAccessCode">حفظ الرمز</button><span class="agent-status" id="agentStatus">لم يتم فحص الاتصال بعد.</span></div>
       <div class="agent-layout">
         <aside class="agent-panel"><h3>اختر الموظف</h3><div class="agent-list" id="agentChoices"></div></aside>
         <section class="agent-chat"><div><b id="agentSelected">عمر — مدير التشغيل</b><div class="agent-result-meta">وضع التحليل فقط • يتطلب إعداد مفتاح مجاني على الخادم</div></div><div class="agent-messages" id="agentMessages"><div class="agent-message assistant">أهلاً بك. اختر موظفاً واكتب له المهمة. لن أزعم تنفيذ أي إجراء خارجي.</div></div><form class="agent-form" id="agentForm"><textarea id="agentTask" maxlength="6000" placeholder="اكتب المهمة أو السؤال..."></textarea><button class="primary" id="agentSend" type="submit">إرسال المهمة للموظف</button></form></section>
@@ -22,6 +22,7 @@
   const choices = $("#agentChoices");
   choices.innerHTML = roles.map(r => '<button class="agent-choice '+(r[0]===state.employee?'active':'')+'" data-employee="'+r[0]+'"><b>'+esc(r[1])+'</b><small>'+esc(r[2])+'</small></button>').join("");
   $("#agentEndpoint").value = state.endpoint;
+  $("#agentAccessCode").value = state.accessCode;
   function addMessage(text, who, meta="") {
     const el = document.createElement("div");
     el.className = "agent-message " + who;
@@ -44,6 +45,7 @@
     addMessage("أنا "+r[1]+". اكتب المهمة وسأحللها وفق دوري. لا أمتلك وصولاً تلقائياً إلى أنظمة الشركة.","assistant");
   });
   $("#saveEndpoint").onclick=()=>{state.endpoint=$("#agentEndpoint").value.trim().replace(/\/$/,"");localStorage.setItem("aw_api_url",state.endpoint);$("#agentStatus").textContent="تم حفظ عنوان الخادم على هذا الجهاز.";};
+  $("#saveAccessCode").onclick=()=>{state.accessCode=$("#agentAccessCode").value.trim();localStorage.setItem("aw_access_code",state.accessCode);$("#agentStatus").textContent="تم حفظ رمز الوصول على هذا الجهاز فقط.";};
   $("#agentHealth").onclick=async()=>{
     const url=endpoint("/api/health");
     if(!url){$("#agentStatus").textContent="أدخل رابط خادم منشور أولاً؛ التطبيق المحلي لا يحتوي على خادم.";return;}
@@ -58,7 +60,7 @@
     if(!url){addMessage("هذه النسخة تعمل محلياً ولا يوجد خادم ذكاء اصطناعي متصل. انشر واجهة المشروع مع مجلد api على استضافة تدعم Vercel Functions، ثم أدخل رابطها هنا. لا توجد محاكاة على أنها ذكاء اصطناعي.","assistant");return;}
     state.busy=true;$("#agentSend").disabled=true;$("#agentSend").textContent="جارٍ التحليل...";
     try{
-      const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({employeeId:state.employee,task})});
+      const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":state.accessCode},body:JSON.stringify({employeeId:state.employee,task})});
       const d=await r.json();
       if(!r.ok) throw new Error(d.message || (d.error==="AI_NOT_CONFIGURED"?"مفتاح النموذج غير مضبوط على الخادم.":"تعذر تنفيذ الطلب."));
       addMessage(d.answer,"assistant","الموظف: "+d.employee+" • النموذج: "+d.model+" • لم يتم تنفيذ أي إجراء خارجي.");
