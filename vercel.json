@@ -12,6 +12,9 @@
     },
     "api/sara-health.js": {
       "maxDuration": 15
+    },
+    "api/workforce.js": {
+      "maxDuration": 30
     }
   }
 }
