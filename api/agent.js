@@ -21,7 +21,10 @@ const employees = {
 const blocked = /(api[_ -]?key|secret|password|token|authorization|cookie|\b\d{6,}\b)/i;
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
-  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "METHOD_NOT_ALLOWED" });
   const origin = req.headers.origin;
   if (origin && !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(origin)) return res.status(403).json({ ok: false, error: "ORIGIN_NOT_ALLOWED" });
