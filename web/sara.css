@@ -265,3 +265,5 @@ dialog{max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);overflow:auto
  .stage-actions button{font-size:9px}
  .messages{height:145px}
 }
+
+header .back{display:none!important}
