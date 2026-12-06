@@ -27,10 +27,10 @@ async function monitorShifts(sql) {
   )`;
   const shifts=await sql`SELECT s.*,a.name AS agent_name,
     (now() AT TIME ZONE s.timezone)::date AS local_date,
-    CASE WHEN s.end_time < s.start_time AND (now() AT TIME ZONE s.timezone)::time < s.end_time
+    CASE WHEN s.end_time < s.start_time AND (now() AT TIME ZONE s.timezone)::time < (s.end_time + interval '70 minutes')::time
       THEN (now() AT TIME ZONE s.timezone)::date - 1
       ELSE (now() AT TIME ZONE s.timezone)::date END AS shift_date,
-    extract(dow FROM CASE WHEN s.end_time < s.start_time AND (now() AT TIME ZONE s.timezone)::time < s.end_time
+    extract(dow FROM CASE WHEN s.end_time < s.start_time AND (now() AT TIME ZONE s.timezone)::time < (s.end_time + interval '70 minutes')::time
       THEN (now() AT TIME ZONE s.timezone)::date - 1
       ELSE (now() AT TIME ZONE s.timezone)::date END)::int AS shift_weekday,
     (now() AT TIME ZONE s.timezone)::time AS local_time
