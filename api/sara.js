@@ -179,9 +179,9 @@ export default async function handler(req,res){
       }
       buffer+=decoder.decode();
       if(buffer.trim()) handleSseLine(buffer.trim());
-      const imageMatch=answer.match(/\[\[SARA_IMAGE:([\\s\\S]{10,900}?)\]\]/i);
+      const imageMatch=answer.match(/\[\[SARA_IMAGE:([\s\S]{10,900}?)\]\]/i);
       const imagePrompt=imageMatch?.[1]?.trim()||null;
-      const cleanAnswer=answer.replace(/\s*\[\[SARA_IMAGE:[\\s\\S]{10,900}?\]\]\s*/i,"").trim();
+      const cleanAnswer=answer.replace(/\s*\[\[SARA_IMAGE:[\s\S]{10,900}?\]\]\s*/i,"").trim();
       if(!cleanAnswer&&!imagePrompt){sendEvent("error",{message:"لم يصل رد من النموذج. حاول مرة أخرى."});return res.end();}
       await sql`INSERT INTO sara_messages(owner_id,role,content) VALUES(${owner},'user',${message}),(${owner},'assistant',${cleanAnswer})`;
       sendEvent("done",{model,answer:cleanAnswer,imagePrompt});
