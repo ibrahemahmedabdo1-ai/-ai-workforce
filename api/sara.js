@@ -145,17 +145,18 @@ const context=JSON.stringify({tasks,events,memory,history:history.reverse()});
       if(teamCompanyId){
         const access=await workforceSql`SELECT membership_role FROM wf_memberships WHERE company_id=${teamCompanyId} AND user_id=${user.id} AND status='active' LIMIT 1`;
         if(access.length){
-          const [companyInfo,teamAgents,teamTasks]=await Promise.all([
+          const [companyInfo,teamAgents,teamTasks,teamRuns]=await Promise.all([
             workforceSql`SELECT name FROM wf_companies WHERE id=${teamCompanyId} AND status='active'`,
             workforceSql`SELECT id,name,role,department,instructions,status FROM wf_agents WHERE company_id=${teamCompanyId} AND status='active' ORDER BY created_at`,
-            workforceSql`SELECT id,title,status,agent_id FROM wf_tasks WHERE company_id=${teamCompanyId} AND status NOT IN ('completed','cancelled') ORDER BY created_at DESC LIMIT 12`
+            workforceSql`SELECT t.id,t.title,t.status,t.agent_id,a.name AS agent_name,t.priority,t.created_at,t.updated_at FROM wf_tasks t LEFT JOIN wf_agents a ON a.id=t.agent_id AND a.company_id=t.company_id WHERE t.company_id=${teamCompanyId} AND t.status NOT IN ('cancelled') ORDER BY t.created_at ASC LIMIT 100`,
+            workforceSql`SELECT id,task_id,agent_id,status,created_at,finished_at FROM wf_runs WHERE company_id=${teamCompanyId} ORDER BY created_at DESC LIMIT 30`
           ]);
-          teamContext=JSON.stringify({company:companyInfo[0]?.name||"",agents:teamAgents,openTasks:teamTasks});
+          teamContext=JSON.stringify({company:companyInfo[0]?.name||"",agents:teamAgents,tasks:teamTasks,recentRuns:teamRuns});
         }
       }
       const response=await requestGemini("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":streamGenerateContent?alt=sse&key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({systemInstruction:{parts:[{text:system+sceneGuidance+"\n\nالسياق الشخصي المحفوظ (بيانات هذا المستخدم فقط): "+context+(teamContext?"\n\nسياق الشركة الذي فعّل المستخدم مشاركته صراحةً معك: "+teamContext+"\nيمكنك توزيع مهمة على موظف فقط عندما يطلب المستخدم ذلك بوضوح، ثم أضيفي في نهاية الرد وسمًا واحدًا بالشكل [[SARA_DELEGATE:معرف_الموظف|عنوان_المهمة|تفاصيل_المهمة]]. استخدمي معرفًا من القائمة فقط، واستبدلي فواصل | داخل النص بشرطة. هذا يسجل المهمة في قائمة انتظار الموظف ولا يعني تنفيذها أو إرسال شيء خارجياً. لا تضيفي الوسم لمجرد اقتراح أو نقاش.":"")}]},contents:[{role:"user",parts:userParts}],generationConfig:{temperature:0.5,maxOutputTokens:700}})
+        body:JSON.stringify({systemInstruction:{parts:[{text:system+sceneGuidance+"\n\nالسياق الشخصي المحفوظ (بيانات هذا المستخدم فقط): "+context+(teamContext?"\n\nسياق الشركة الذي فعّل المستخدم مشاركته صراحةً معك: "+teamContext+"\nأنتِ منسقة متابعة الفريق: راجعي سجل جميع المهام وحالاتها وآخر تشغيلاتها، واذكري اسم الموظف والحالة بوضوح. لا تعيدي إنشاء مهمة موجودة ولا تزعمي أن موظفاً يعمل أو أن تقريراً وصل إلا إذا كان ذلك مثبتاً في السجلات. عند طلب المستخدم متابعة الفريق، قدمي ملخصاً للمنجز والجاري والمنتظر والمتعثر، وحددي الخطوة التالية والأولوية. يمكنك اقتراح توزيع مهام جديدة فقط عند طلب المستخدم بوضوح، ثم أضيفي في نهاية الرد وسمًا واحدًا بالشكل [[SARA_DELEGATE:معرف_الموظف|عنوان_المهمة|تفاصيل_المهمة]] بعد التأكد أن المهمة غير مكررة. استخدمي معرفاً من القائمة فقط، واستبدلي فواصل | داخل النص بشرطة. هذا يسجل المهمة في قائمة انتظار الموظف ولا يعني تشغيلها. لا تضيفي الوسم لمجرد اقتراح أو نقاش. لا تدّعي متابعة في الخلفية أو إرسال تقارير دورية تلقائياً؛ المتابعة هنا تحدث عند استدعائك وقراءة أحدث السجلات.":"")}]},contents:[{role:"user",parts:userParts}],generationConfig:{temperature:0.5,maxOutputTokens:700}})
       });
       if(!response.ok) {
         const data=await response.json().catch(()=>({}));
