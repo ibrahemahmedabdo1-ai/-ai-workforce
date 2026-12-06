@@ -104,6 +104,7 @@ export default async function handler(req,res){
   if(b.action==="attendance.checkin"||b.action==="attendance.checkout"){
    const agentId=String(b.agentId||"");const agent=await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`;if(!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT"});
    if(b.action==="attendance.checkin"){
+    const active=await sql`SELECT id FROM wf_attendance WHERE company_id=${company} AND agent_id=${agentId} AND check_out IS NULL LIMIT 1`;if(active.length)return res.status(409).json({ok:false,error:"ALREADY_CHECKED_IN"});
     const id="at_"+randomUUID();const rows=await sql`INSERT INTO wf_attendance(id,company_id,agent_id,notes) VALUES(${id},${company},${agentId},${String(b.notes||"").slice(0,500)}) RETURNING *`;
     await sendAudit(sql,company,owner,"attendance.checkin","attendance",id,{agentId});return res.status(201).json({ok:true,attendance:rows[0]});
    }
@@ -115,8 +116,8 @@ export default async function handler(req,res){
    if(!["start","end"].includes(type)||!summary||summary.length>4000)return res.status(400).json({ok:false,error:"INVALID_REPORT"});
    const agent=await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`;if(!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT"});
    const id="rp_"+randomUUID();const completed=Array.isArray(b.completedItems)?b.completedItems.slice(0,30):[],pending=Array.isArray(b.pendingItems)?b.pendingItems.slice(0,30):[],evidence=Array.isArray(b.evidence)?b.evidence.slice(0,20):[];
-   const rows=await sql`INSERT INTO wf_daily_reports(id,company_id,agent_id,report_type,summary,completed_items,pending_items,evidence) VALUES(${id},${company},${agentId},${type},${summary},${JSON.stringify(completed)}::jsonb,${JSON.stringify(pending)}::jsonb,${JSON.stringify(evidence)}::jsonb) RETURNING *`;
-   await sendAudit(sql,company,owner,"report.submitted","daily_report",id,{agentId,type});return res.status(201).json({ok:true,report:rows[0]});
+   const rows=await sql`INSERT INTO wf_daily_reports(id,company_id,agent_id,report_type,summary,completed_items,pending_items,evidence) VALUES(${id},${company},${agentId},${type},${summary},${JSON.stringify(completed)}::jsonb,${JSON.stringify(pending)}::jsonb,${JSON.stringify(evidence)}::jsonb) ON CONFLICT(company_id,agent_id,report_date,report_type) DO UPDATE SET summary=EXCLUDED.summary,completed_items=EXCLUDED.completed_items,pending_items=EXCLUDED.pending_items,evidence=EXCLUDED.evidence,submitted_at=now() RETURNING *`;
+   await sendAudit(sql,company,owner,"report.submitted","daily_report",rows[0].id,{agentId,type});return res.status(201).json({ok:true,report:rows[0]});
   }
   if(b.action==="knowledge.upload"){
    if(!["owner","admin","operator"].includes(membershipRole))return res.status(403).json({ok:false,error:"INSUFFICIENT_ROLE"});
