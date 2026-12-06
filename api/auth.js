@@ -33,7 +33,8 @@ function trustedOrigin(req) {
   if(!origin) return true;
   if(ALLOWED_ORIGINS.has(origin)) return true;
   try { const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim(); return !!host && new URL(origin).host===host; } catch { return false; }
-}\nfunction headers(req,res) {
+}
+function headers(req,res) {
   res.setHeader("Cache-Control","no-store");
   res.setHeader("Vary","Origin");
   const origin=String(req.headers.origin||"");
