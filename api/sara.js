@@ -16,11 +16,6 @@ const headers = (req,res) => {
   res.setHeader("Access-Control-Allow-Headers","Content-Type");
   res.setHeader("Access-Control-Allow-Credentials","true");
 };
-const safeEqual = (a,b) => {
-  const left=Buffer.from(String(a));
-  const right=Buffer.from(String(b));
-  return left.length===right.length && timingSafeEqual(left,right);
-};
 const iso = (v) => v ? new Date(v).toISOString() : null;
 export default async function handler(req,res){
   headers(req,res);
