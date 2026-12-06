@@ -22,7 +22,7 @@ export default async function handler(req,res){
   headers(req,res);
   if(req.method==="OPTIONS") return trustedOrigin(req) ? res.status(204).end() : res.status(403).end();
   if(req.method!=="POST") return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
-  if(!process.env.DATABASE_URL || !process.env.WORKFORCE_DATABASE_URL || !process.env.GEMINI_API_KEY) return res.status(503).json({ok:false,error:"NOT_CONFIGURED",message:"تأكد من إعداد قواعد البيانات ومفتاح النموذج."});
+  if(!process.env.DATABASE_URL || !process.env.WORKFORCE_DATABASE_URL) return res.status(503).json({ok:false,error:"NOT_CONFIGURED",message:"تأكد من إعداد قواعد البيانات."});
   const workforceSql=neon(process.env.WORKFORCE_DATABASE_URL);
   let user; try { user=await getSessionUser(req,workforceSql); } catch { return res.status(503).json({ok:false,error:"AUTH_STORAGE_UNAVAILABLE"}); }
   if(!user) return res.status(401).json({ok:false,error:"UNAUTHENTICATED"});
@@ -66,6 +66,7 @@ export default async function handler(req,res){
     }
     if(body.action==="chat"){
       const message=String(body.message||"").trim(); if(!message||message.length>5000) return res.status(400).json({ok:false,error:"INVALID_MESSAGE"});
+      if(!process.env.GEMINI_API_KEY) return res.status(503).json({ok:false,error:"MODEL_NOT_CONFIGURED",message:"مفتاح النموذج غير مضبوط حالياً؛ يمكنك استخدام المهام والمواعيد والذاكرة."});
       const [tasks,events,memory,history]=await Promise.all([
         sql`SELECT title,details,priority,status,due_at FROM sara_tasks WHERE owner_id=${owner} AND status NOT IN ('مكتملة','ملغاة') ORDER BY due_at NULLS LAST LIMIT 20`,
         sql`SELECT title,details,starts_at,ends_at,kind,status FROM sara_events WHERE owner_id=${owner} AND starts_at>now()-interval '1 day' ORDER BY starts_at LIMIT 20`,
