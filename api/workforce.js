@@ -4,6 +4,27 @@ import { getSessionUser } from "./_session.js";
 const trustedOrigin=req=>{const origin=String(req.headers.origin||"");if(!origin||["https://ai-workforce-free.vercel.app","http://localhost:3000","http://127.0.0.1:3000"].includes(origin))return true;try{const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim();return !!host&&new URL(origin).host===host}catch{return false}};
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'user',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
+async function generateGeminiWithFallback(contents,generationConfig){
+ const primary=process.env.GEMINI_MODEL||"gemini-3.8-flash";
+ const models=[...new Set([primary,"gemini-3.6-flash","gemini-3.5-flash-lite"])];
+ let lastError=null;
+ for(let mi=0;mi<models.length;mi++){
+  const model=models[mi],attempts=mi===0?2:1;
+  for(let attempt=0;attempt<attempts;attempt++){
+   try{
+    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents,generationConfig})});
+    const data=await response.json().catch(()=>({}));
+    if(response.ok)return {data,model};
+    const status=response.status;lastError=Object.assign(new Error(String(data.error?.message||"MODEL_ERROR")),{status,model});
+    if([401,403,400].includes(status))throw lastError;
+    if([429,500,502,503,504,529].includes(status)&&attempt+1<attempts){await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));continue;}
+    break;
+   }catch(error){if(error.status)throw error;lastError=error;if(attempt+1<attempts){await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));continue;}break;}
+  }
+ }
+ throw lastError||new Error("MODEL_UNAVAILABLE");
+}
+
 export default async function handler(req,res){
  const allowedOrigins=new Set(["https://ai-workforce-free.vercel.app","http://localhost:3000","http://127.0.0.1:3000"]);
  res.setHeader("Cache-Control","no-store");res.setHeader("Vary","Origin");
@@ -219,9 +240,8 @@ export default async function handler(req,res){
    await sql`UPDATE wf_tasks SET status='in_progress',updated_at=now() WHERE id=${id}`;
    const knowledge=await sql`SELECT filename,mime_type,content_base64,size_bytes FROM wf_knowledge_files WHERE company_id=${company} AND ((agent_id=${task.agent_id||""}) OR (project_id=${task.project_id||""})) ORDER BY created_at DESC LIMIT 5`;const knowledgeText=knowledge.filter(f=>["text/plain","text/markdown","text/csv","application/json"].includes(f.mime_type)).map(f=>"\nملف معرفة: "+f.filename+"\n"+Buffer.from(f.content_base64,"base64").toString("utf8").slice(0,10000)).join("\n").slice(0,30000);const fileParts=[];let fileBudget=3*1024*1024;for(const f of knowledge){if(["application/pdf","image/jpeg","image/png","image/webp"].includes(f.mime_type)&&f.size_bytes<=fileBudget){fileParts.push({inline_data:{mime_type:f.mime_type,data:f.content_base64}});fileBudget-=f.size_bytes;}}const prompt=["أنت موظف ذكاء اصطناعي متخصص ضمن AI Workforce.","حلل المهمة وقدّم مسودة وخطوات قابلة للتحقق فقط.","لا تنفذ أي إجراء خارجي أو مالي أو أمني أو تعديل بيانات.","لا تدّع الوصول إلى أنظمة خارجية أو نجاح شيء لم يحدث.","أي إجراء حساس يتطلب موافقة المالك وتكامل أداة منفصل.","في OTPProvider لا يعتبر Accepted دليلاً على التسليم؛ يلزم إيصال موثوق، ويجب منع الخصم المكرر.","الموظف: "+(task.agent_name||"مساعد عام")+" — "+(task.agent_role||"محلل")+"\nتعليمات الدور: "+(task.agent_instructions||"حلل المهمة بوضوح.")+"\nعنوان المهمة: "+task.title+"\nالتفاصيل: "+task.description+"\nملفات المعرفة المرتبطة:\n"+knowledgeText].join("\n");
    try{
-    const model=process.env.GEMINI_MODEL||"gemini-3.8-flash";
-    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt},...fileParts]}],generationConfig:{temperature:.35,maxOutputTokens:1800}})});
-    const data=await response.json();if(!response.ok)throw new Error(data.error?.message||"MODEL_ERROR");
+    const generated=await generateGeminiWithFallback([{role:"user",parts:[{text:prompt},...fileParts]}],{temperature:.35,maxOutputTokens:1800});
+    const {data,model}=generated;
     const answer=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).map(p=>p.text||"").join("\n").trim();if(!answer)throw new Error("EMPTY_MODEL_RESPONSE");
     const output={answer,model,execution:"analysis_only"};
     await sql`UPDATE wf_runs SET status='completed',output=${JSON.stringify(output)}::jsonb,evidence=${JSON.stringify([{type:"gemini_response",model,at:new Date().toISOString()}])}::jsonb,finished_at=now() WHERE id=${runId}`;
@@ -229,7 +249,7 @@ export default async function handler(req,res){
     return res.status(200).json({ok:true,runId,taskId:id,answer,model,execution:"analysis_only"});
    }catch(err){
     await sql`UPDATE wf_runs SET status='failed',error=${String(err.message||"MODEL_ERROR").slice(0,500)},finished_at=now() WHERE id=${runId}`;
-    await sql`UPDATE wf_tasks SET status='blocked',updated_at=now() WHERE id=${id}`;await sendAudit(sql,company,owner,"task.run.failed","run",runId,{taskId:id});
+    const retryable=[429,500,502,503,504,529].includes(Number(err.status))||!err.status;await sql`UPDATE wf_tasks SET status=${retryable?'queued':'blocked'},updated_at=now() WHERE id=${id}`;await sendAudit(sql,company,owner,"task.run.failed","run",runId,{taskId:id,retryable,status:err.status||null,model:err.model||null});
     return res.status(502).json({ok:false,error:"AGENT_RUN_FAILED",message:"فشل تشغيل المهمة؛ راجع الحصة أو إعداد النموذج."});
    }
   }
