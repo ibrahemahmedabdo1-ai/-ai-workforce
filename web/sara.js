@@ -26,7 +26,11 @@ async function streamChat(message){
       const payload=JSON.parse(data);
       if(event==="token"){stageState("speaking","سارة بتتكلم معاك…");if(!started){bubble.textContent="";started=true}bubble.textContent+=payload.text||"";$("#messages").scrollTop=$("#messages").scrollHeight}
       if(event==="done"){
-        bubble.textContent=payload.answer||bubble.textContent;stageState("idle","سارة معاك دلوقتي");stageCaption(bubble.textContent);
+        bubble.textContent=payload.answer||bubble.textContent;
+        const scene=bubble.textContent.match(/\\[\\[SARA_SCENE:(office|bedroom|team)\\]\\]/i);
+        if(scene&&window.SaraWorld)window.SaraWorld.go(scene[1],false);
+        bubble.textContent=bubble.textContent.replace(/\\s*\\[\\[SARA_SCENE:(?:office|bedroom|team)\\]\\]/ig,"").trim();
+        stageState("idle","سارة معاك دلوقتي");stageCaption(bubble.textContent);
         if(payload.imagePrompt)generateSaraImage(payload.imagePrompt).catch(err=>addBubble("حاولت أجهز الصورة لكن حصلت مشكلة: "+(err.message||"تعذر التوليد"),"sara"));
       }
       if(event==="error")throw new Error(payload.message||"تعذر إكمال الرد");
