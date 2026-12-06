@@ -62,7 +62,7 @@
     const url=endpoint("/api/health");
     if(!url){$("#agentStatus").textContent="أدخل رابط خادم منشور أولاً؛ التطبيق المحلي لا يحتوي على خادم.";return;}
     $("#agentStatus").textContent="جارٍ الفحص...";
-    try{const r=await fetch(url);const d=await r.json();$("#agentStatus").textContent=d.ok?(d.mode==="ai-ready"?"الخادم متصل ومفتاح النموذج مضبوط.":"الخادم متصل، لكن مفتاح الذكاء الاصطناعي غير مضبوط."):"تعذر الفحص.";await loadTeam();}catch(e){$("#agentStatus").textContent="تعذر الوصول للخادم. تحقق من الرابط والإنترنت.";}
+    try{const r=await fetch(url);const d=await r.json();$("#agentStatus").textContent=d.ok?(d.checks?.modelConfigured&&d.checks?.saraDatabaseConfigured&&d.checks?.workforceDatabaseConfigured?"إعدادات الخادم موجودة؛ لم يتم اختبار اتصال قواعد البيانات أو استجابة Gemini.":"الخادم متصل، لكن بعض الإعدادات الأساسية غير مكتملة."):"تعذر الفحص.";await loadTeam();}catch(e){$("#agentStatus").textContent="تعذر الوصول للخادم. تحقق من الرابط والإنترنت.";}
   };
   $("#agentForm").onsubmit=async e=>{
     e.preventDefault(); if(state.busy)return;
