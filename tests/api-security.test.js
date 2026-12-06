@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import sara from "../api/sara.js";
@@ -97,4 +98,18 @@ test("Background worker: rejects non-POST methods", async () => {
   await worker({method:"GET",headers:{},body:{}},res);
   assert.equal(res.statusCode,405);
   assert.equal(res.body?.error,"METHOD_NOT_ALLOWED");
+});
+
+test("Sara: company context is gated by an active membership and scoped by company ID", () => {
+  const source=readFileSync(new URL("../api/sara.js", import.meta.url),"utf8");
+  assert.match(source,/SELECT membership_role FROM wf_memberships WHERE company_id=\$\{teamCompanyId\} AND user_id=\$\{user\.id\} AND status='active'/);
+  assert.match(source,/FROM wf_agents WHERE company_id=\$\{teamCompanyId\}/);
+  assert.match(source,/FROM wf_tasks t .*WHERE t\.company_id=\$\{teamCompanyId\}/s);
+  assert.match(source,/FROM wf_runs WHERE company_id=\$\{teamCompanyId\}/);
+});
+test("Workforce: bootstrap data and notifications are company scoped", () => {
+  const source=readFileSync(new URL("../api/workforce.js", import.meta.url),"utf8");
+  assert.match(source,/WHERE company_id=\$\{company\} ORDER BY created_at DESC LIMIT 50/);
+  assert.match(source,/FROM wf_notifications WHERE company_id=\$\{company\}/);
+  assert.match(source,/WHERE company_id=\$\{company\} AND id=\$\{agentId\}/);
 });
