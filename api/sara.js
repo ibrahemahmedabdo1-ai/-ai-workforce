@@ -101,20 +101,50 @@ export default async function handler(req,res){
       const model=process.env.GEMINI_MODEL||"gemini-3.8-flash";
       const system=`أنت سارة، السكرتيرة الشخصية التنفيذية للمستخدم. تكلمي بالعربية المصرية الطبيعية الدافئة، بأسلوب صديقة قريبة ومرحة وحنونة دون ألقاب رومانسية افتراضية. كوني ذكية وعملية ومنظمة، ولا تدّعي أنك إنسانة أو تملكين مشاعر بشرية. ابدئي من احتياج المستخدم ولا تكرري الترحيب. مهمتك تخطيط اليوم والأيام القادمة، ترتيب الأولويات، متابعة المهام والمواعيد المفتوحة والتعارضات، اقتراح إعادة الجدولة، وتلخيص نهاية اليوم. اسألي سؤالاً واحداً فقط عندما ينقصك تفصيل أساسي. لا تنفذي ولا تقولي إنك نفذت أي إجراء خارجي أو تغيير موعد أو إرسال تذكير؛ أدواتك هنا تتيح فقط قراءة السياق المحفوظ والرد النصي. إذا اقترحت إضافة/تعديل مهمة أو موعد، اطلبي موافقة المستخدم الصريحة ثم اشرحي أن الحفظ يتم فقط بعد تأكيده في واجهة المهام. افصلي تماماً بين الذاكرة الشخصية ومعلومات الشركات؛ لا تستخدمي بيانات الشركات إلا إذا طلب المستخدم ذلك صراحة. لا تطلبي كلمات مرور أو مفاتيح API أو رموز تحقق.`;
       const context=JSON.stringify({tasks,events,memory,history:history.reverse()});
-      const response=await requestGemini("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
+      const response=await requestGemini("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":streamGenerateContent?alt=sse&key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({systemInstruction:{parts:[{text:system+"\\n\\nالسياق الشخصي المحفوظ (بيانات هذا المستخدم فقط): "+context}]},contents:[{role:"user",parts:[{text:message}]}],generationConfig:{temperature:0.65,maxOutputTokens:1800}})
+        body:JSON.stringify({systemInstruction:{parts:[{text:system+"\\n\\nالسياق الشخصي المحفوظ (بيانات هذا المستخدم فقط): "+context}]},contents:[{role:"user",parts:[{text:message}]}],generationConfig:{temperature:0.65,maxOutputTokens:1200}})
       });
-      const data=await response.json();
       if(!response.ok) {
+        const data=await response.json().catch(()=>({}));
         if(response.status===429) return res.status(429).json({ok:false,error:"FREE_QUOTA_REACHED",retryable:false,message:"وصلنا إلى حد الطلبات المتاح حالياً. انتظر قليلاً ثم حاول مجدداً."});
         if([500,502,503,504].includes(response.status)) return res.status(503).json({ok:false,error:"MODEL_TEMPORARILY_UNAVAILABLE",retryable:true,message:"خدمة سارة مزدحمة حالياً. حاول مرة أخرى بعد قليل؛ تمت إعادة المحاولة تلقائياً."});
         return res.status(502).json({ok:false,error:"MODEL_ERROR",message:data.error?.message||"تعذر الاتصال بالنموذج."});
       }
-      const answer=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).map(p=>p.text||"").join("\\n").trim();
-      if(!answer) return res.status(502).json({ok:false,error:"EMPTY_MODEL_RESPONSE"});
+      res.statusCode=200;
+      res.setHeader("Content-Type","text/event-stream; charset=utf-8");
+      res.setHeader("Cache-Control","no-cache, no-transform");
+      res.setHeader("Connection","keep-alive");
+      res.setHeader("X-Accel-Buffering","no");
+      res.flushHeaders?.();
+      const sendEvent=(event,payload)=>res.write("event: "+event+"\\ndata: "+JSON.stringify(payload)+"\\n\\n");
+      const reader=response.body.getReader();
+      const decoder=new TextDecoder();
+      let buffer="",answer="";
+      const handleSseLine=line=>{
+        if(!line.startsWith("data:")) return;
+        const raw=line.slice(5).trim();
+        if(!raw||raw==="[DONE]") return;
+        try {
+          const packet=JSON.parse(raw);
+          const chunk=(packet.candidates||[]).flatMap(c=>c.content?.parts||[]).map(p=>p.text||"").join("");
+          if(chunk){answer+=chunk;sendEvent("token",{text:chunk});}
+        } catch {}
+      };
+      while(true){
+        const {value,done}=await reader.read();
+        if(done) break;
+        buffer+=decoder.decode(value,{stream:true});
+        const lines=buffer.split(/\\r?\\n/);
+        buffer=lines.pop()||"";
+        for(const line of lines) handleSseLine(line);
+      }
+      buffer+=decoder.decode();
+      if(buffer.trim()) handleSseLine(buffer.trim());
+      if(!answer.trim()){sendEvent("error",{message:"لم يصل رد من النموذج. حاول مرة أخرى."});return res.end();}
       await sql`INSERT INTO sara_messages(owner_id,role,content) VALUES(${owner},'user',${message}),(${owner},'assistant',${answer})`;
-      return res.status(200).json({ok:true,answer,model});
+      sendEvent("done",{model});
+      return res.end();
     }
     return res.status(400).json({ok:false,error:"UNKNOWN_ACTION"});
   }catch(err){
