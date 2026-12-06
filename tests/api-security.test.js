@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import sara from "../api/sara.js";
 import workforce from "../api/workforce.js";
+import worker from "../api/worker.js";
 import health from "../api/health.js";
 import auth, { hashPassword, verifyPassword, validEmail, validPassword, parseCookies } from "../api/auth.js";
 
@@ -83,4 +84,17 @@ test("Auth: rejects unknown CORS preflight origins", async () => {
   const res=response();
   await auth({method:"OPTIONS",headers:{origin:"https://attacker.example"}},res);
   assert.equal(res.statusCode,403);
+});
+
+test("Background worker: rejects unauthenticated requests before database access", async () => {
+  const res=response();
+  await worker({method:"POST",headers:{},body:{}},res);
+  assert.equal(res.statusCode,401);
+  assert.equal(res.body?.error,"UNAUTHORIZED");
+});
+test("Background worker: rejects non-POST methods", async () => {
+  const res=response();
+  await worker({method:"GET",headers:{},body:{}},res);
+  assert.equal(res.statusCode,405);
+  assert.equal(res.body?.error,"METHOD_NOT_ALLOWED");
 });
