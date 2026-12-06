@@ -4,7 +4,7 @@
   ];
   const teamRoles = roles.filter(r => r[0] !== "e16");
   const $ = (s) => document.querySelector(s);
-  const state = { employee:"e0", busy:false, endpoint:localStorage.getItem("aw_api_url") || "https://ai-workforce-free.vercel.app",  history:[] };
+  const state = { employee:"e0", busy:false, endpoint:localStorage.getItem("aw_api_url") || "",  history:[] };
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const nav = document.querySelector('[data-view="reports"]');
   if (!nav || document.getElementById("view-agents")) return;
@@ -79,5 +79,5 @@
     }catch(err){addMessage("لم تكتمل المهمة: "+err.message,"assistant");}
     finally{state.busy=false;$("#agentSend").disabled=false;$("#agentSend").textContent="إرسال المهمة للموظف";}
   };
-  if(state.accessCode) loadTeam().catch(e=>$("#agentStatus").textContent="تعذر تحميل بيانات الفريق: "+e.message);
+  loadTeam().catch(e=>$("#agentStatus").textContent="تعذر تحميل بيانات الفريق: "+e.message);
 })();
