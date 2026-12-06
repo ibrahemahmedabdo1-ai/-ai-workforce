@@ -15,7 +15,7 @@ async function streamChat(message){
   const bubble=addBubble("سارة بتكتب لك…","sara");bubble.classList.add("typing");
   try{
     const apiBase=localStorage.getItem("aw_api_url")||(location.protocol==="file:"?"https://ai-workforce-free.vercel.app":"");
-    const response=await fetch(apiBase+"/api/sara",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"chat",message,fileIds:state.selectedFiles.map(f=>f.id),teamCompanyId:state.teamCompanyId})});
+    const response=await fetch(apiBase+"/api/sara",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"chat",message,fileIds:state.selectedFiles.map(f=>f.id),teamCompanyId:state.teamCompanyId,executionRequested:/نفذ(?:ي|وا|ه|ها|هم)?|نفّذ(?:ي|وا|ه|ها|هم)?|شغّل(?:ي|وا)?|كلف(?:ي|ه|وا)?|وزّع(?:ي|ه|وا)?|ابدأ(?:ي)?\s+التنفيذ/i.test(message)})});
     if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.message||data.error||"تعذر الاتصال بسارة")}
     if(!response.body||!response.headers.get("content-type")?.includes("text/event-stream"))throw new Error("الخادم لم يبدأ بث الرد. أعد تشغيل النسخة المحلية.");
     let started=false,buffer="";
@@ -28,7 +28,7 @@ async function streamChat(message){
       if(event==="done"){
         bubble.classList.remove("typing");bubble.textContent=payload.answer||bubble.textContent;
         const delegation=bubble.textContent.match(/\[\[SARA_DELEGATE:([^|]+)\|([^|]{1,180})\|([\s\S]{1,2500}?)\]\]/);
-        if(delegation&&state.teamCompanyId){
+        if(delegation&&state.teamCompanyId&&/نفذ(?:ي|وا|ه|ها|هم)?|نفّذ(?:ي|وا|ه|ها|هم)?|شغّل(?:ي|وا)?|كلف(?:ي|ه|وا)?|وزّع(?:ي|ه|وا)?|ابدأ(?:ي)?\s+التنفيذ/i.test(message)){
           const agentId=delegation[1].trim(),title=delegation[2].trim(),description=delegation[3].trim();
           bubble.textContent=bubble.textContent.replace(delegation[0],"").trim();
           (async()=>{const base=localStorage.getItem("aw_api_url")||"";const opts={method:"POST",credentials:"include",headers:{"Content-Type":"application/json"}};const cr=await fetch(base+"/api/workforce",{...opts,body:JSON.stringify({action:"task.create",companyId:state.teamCompanyId,agentId,title,description,priority:"normal"})});const cd=await cr.json();if(!cr.ok)throw new Error(cd.message||cd.error);addBubble("سجلت المهمة للموظف "+(state.teamAgents.find(a=>a.id===agentId)?.name||"المحدد")+". هبدأ تشغيل تحليل الذكاء الاصطناعي الآن.","sara");const rr=await fetch(base+"/api/workforce",{...opts,body:JSON.stringify({action:"task.run",companyId:state.teamCompanyId,id:cd.task.id})});const rd=await rr.json();if(!rr.ok){addBubble("المهمة محفوظة في قائمة الانتظار، لكن التشغيل لم يكتمل: "+(rd.message||rd.error),"sara");return;}addBubble("نتيجة الموظف "+(state.teamAgents.find(a=>a.id===agentId)?.name||"") +":\n"+rd.answer,"sara");})().catch(err=>addBubble("لم أستطع تسجيل المهمة للفريق: "+err.message,"sara"));
