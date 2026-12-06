@@ -235,16 +235,27 @@ export default async function handler(req,res){
    if(!process.env.GEMINI_API_KEY)return res.status(503).json({ok:false,error:"AI_NOT_CONFIGURED"});
    const id=String(b.id||"");
    if(!id)return res.status(400).json({ok:false,error:"INVALID_TASK_ID"});
-   // Atomically claim a queued task so two concurrent requests cannot start duplicate runs.
-   const claimed=await sql`UPDATE wf_tasks SET status='in_progress',updated_at=now() WHERE id=${id} AND company_id=${company} AND status='queued' RETURNING id`;
-   if(!claimed.length){
+   // Claim the task and create its run in one database statement. If either fails, both roll back.
+   const runId=randomUUID();
+   const rows=await sql`WITH claimed AS (
+     UPDATE wf_tasks SET status='in_progress',updated_at=now()
+     WHERE id=${id} AND company_id=${company} AND status='queued'
+     RETURNING *
+   ), created_run AS (
+     INSERT INTO wf_runs(id,company_id,task_id,agent_id,status,input,started_at)
+     SELECT ${runId},${company},claimed.id,claimed.agent_id,'running',
+       jsonb_build_object('title',claimed.title,'description',claimed.description),now()
+     FROM claimed RETURNING id
+   )
+   SELECT claimed.*,a.name AS agent_name,a.role AS agent_role,a.instructions AS agent_instructions
+   FROM claimed JOIN created_run ON true
+   LEFT JOIN wf_agents a ON a.id=claimed.agent_id AND a.company_id=claimed.company_id`;
+   if(!rows.length){
     const current=await sql`SELECT status FROM wf_tasks WHERE id=${id} AND company_id=${company} LIMIT 1`;
     if(!current.length)return res.status(404).json({ok:false,error:"TASK_NOT_FOUND"});
     return res.status(409).json({ok:false,error:"TASK_NOT_QUEUED",status:current[0].status,message:"المهمة ليست في قائمة الانتظار؛ منعنا تشغيلًا مكررًا."});
    }
-   const rows=await sql`SELECT t.*,a.name AS agent_name,a.role AS agent_role,a.instructions AS agent_instructions FROM wf_tasks t LEFT JOIN wf_agents a ON a.id=t.agent_id AND a.company_id=t.company_id WHERE t.id=${id} AND t.company_id=${company}`;
    const task=rows[0];
-   const runId=randomUUID();await sql`INSERT INTO wf_runs(id,company_id,task_id,agent_id,status,input,started_at) VALUES(${runId},${company},${id},${task.agent_id||null},'running',${JSON.stringify({title:task.title,description:task.description})}::jsonb,now())`;
    const knowledge=await sql`SELECT filename,mime_type,content_base64,size_bytes FROM wf_knowledge_files WHERE company_id=${company} AND ((agent_id=${task.agent_id||""}) OR (project_id=${task.project_id||""})) ORDER BY created_at DESC LIMIT 5`;const knowledgeText=knowledge.filter(f=>["text/plain","text/markdown","text/csv","application/json"].includes(f.mime_type)).map(f=>"\nملف معرفة: "+f.filename+"\n"+Buffer.from(f.content_base64,"base64").toString("utf8").slice(0,10000)).join("\n").slice(0,30000);const fileParts=[];let fileBudget=3*1024*1024;for(const f of knowledge){if(["application/pdf","image/jpeg","image/png","image/webp"].includes(f.mime_type)&&f.size_bytes<=fileBudget){fileParts.push({inline_data:{mime_type:f.mime_type,data:f.content_base64}});fileBudget-=f.size_bytes;}}const prompt=["أنت موظف ذكاء اصطناعي متخصص ضمن AI Workforce.","حلل المهمة وقدّم مسودة وخطوات قابلة للتحقق فقط.","لا تنفذ أي إجراء خارجي أو مالي أو أمني أو تعديل بيانات.","لا تدّع الوصول إلى أنظمة خارجية أو نجاح شيء لم يحدث.","أي إجراء حساس يتطلب موافقة المالك وتكامل أداة منفصل.","في OTPProvider لا يعتبر Accepted دليلاً على التسليم؛ يلزم إيصال موثوق، ويجب منع الخصم المكرر.","الموظف: "+(task.agent_name||"مساعد عام")+" — "+(task.agent_role||"محلل")+"\nتعليمات الدور: "+(task.agent_instructions||"حلل المهمة بوضوح.")+"\nعنوان المهمة: "+task.title+"\nالتفاصيل: "+task.description+"\nملفات المعرفة المرتبطة:\n"+knowledgeText].join("\n");
    try{
     const generated=await generateGeminiWithFallback([{role:"user",parts:[{text:prompt},...fileParts]}],{temperature:.35,maxOutputTokens:1800});
