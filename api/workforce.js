@@ -59,9 +59,12 @@ export default async function handler(req,res){
    if(["owner","admin"].includes(membershipRole)){
     const existing=await sql`SELECT count(*)::int AS total FROM wf_agents WHERE company_id=${company}`;
     if(Number(existing[0]?.total||0)===0){
+     const seedLock=await sql`INSERT INTO wf_team_seed_markers(company_id) VALUES(${company}) ON CONFLICT(company_id) DO NOTHING RETURNING company_id`;
+     if(seedLock.length){
      const defaults=[["عمر","مدير التشغيل","الإدارة","تنسيق التشغيل وتوزيع الأولويات ومراجعة التقارير."],["ليلى","دعم عربي أول","الدعم","صياغة ردود دعم عربية ومتابعة الحالات المفتوحة."],["كريم","دعم عربي ثانٍ","الدعم","تحليل استفسارات العملاء وتجهيز مسودات الردود."],["Emma","English Support","الدعم","Prepare English support replies and case summaries."],["نور","متابعة التذاكر","الدعم","تصنيف التذاكر وتحديد الأولوية والمتابعة."],["أحمد","تشغيل OTP","التشغيل","تحليل حالات تشغيل OTP دون إرسال رموز أو تنفيذ معاملات."],["مريم","WhatsApp والموردون","التشغيل","متابعة حالة قنوات وموردي WhatsApp وإعداد تقارير."],["يوسف","فشل التسليم","التشغيل","تحليل أسباب الفشل واقتراح خطوات معالجة آمنة."],["سارة المالية","المدفوعات","المالية","مراجعة سجلات الدفع وتجهيز ملخصات دون تحريك أموال."],["محمود","المحافظ والفواتير","المالية","مطابقة أرصدة وفواتير تجريبية وإعداد مسودات."],["جنى","متابعة العملاء","الدعم","إعداد خطط متابعة العملاء وتلخيص المحادثات."],["زياد","مراقبة النظام","المراقبة والأمن","مراجعة مؤشرات الصحة والتنبيهات المتاحة."],["خالد","الأمن والاحتيال","المراقبة والأمن","تحليل إشارات المخاطر ورفع توصيات للمراجعة."],["دينا","الجودة والاختبارات","الجودة والنمو","إعداد حالات اختبار ومراجعة جودة المخرجات."],["مصطفى","المراجعة المالية","المالية","مراجعة التقارير المالية واكتشاف التناقضات."],["ملك","التسويق والمبيعات","الجودة والنمو","إعداد أفكار تسويقية ومسودات محتوى ومتابعة فرص."]];
      for(const [name,role,department,instructions] of defaults){const agentId="ag_"+randomUUID();await sql`INSERT INTO wf_agents(id,company_id,name,role,department,instructions,created_by) VALUES(${agentId},${company},${name},${role},${department},${instructions},${owner})`;}
      await sendAudit(sql,company,owner,"team.seeded","team",company,{count:defaults.length});
+     }
     }
    }
    const [companyRows,companies,projects,agents,tasks,approvals,runs,audit,shifts,attendance,reports,files,meetings]=await Promise.all([
