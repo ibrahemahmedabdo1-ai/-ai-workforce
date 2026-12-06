@@ -73,7 +73,14 @@ export default async function handler(req,res){
    ]);
    return res.status(200).json({ok:true,company:companyRows[0]||null,companies,projects,agents,tasks,approvals,runs,audit,shifts,attendance,reports,files,meetings});
   }
-      if(b.action==="agent.chat"){
+      if(b.action==="agent.history"){
+   const agentId=String(b.agentId||"");
+   const valid=await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`;
+   if(!valid.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
+   const messages=await sql`SELECT sender_type,content,created_at FROM wf_agent_messages WHERE company_id=${company} AND agent_id=${agentId} ORDER BY created_at DESC LIMIT 100`;
+   return res.status(200).json({ok:true,messages:messages.reverse()});
+  }
+  if(b.action==="agent.chat"){
    if(!process.env.GEMINI_API_KEY)return res.status(503).json({ok:false,error:"AI_NOT_CONFIGURED",message:"مفتاح Gemini غير مضبوط على الخادم."});
    const agentId=String(b.agentId||""),message=String(b.message||"").trim();
    if(!agentId||!message||message.length>6000||sensitiveInput.test(message))return res.status(400).json({ok:false,error:"INVALID_CHAT_MESSAGE",message:"تحقق من الرسالة ولا ترسل كلمات مرور أو مفاتيح أو رموز تحقق."});
