@@ -16,7 +16,7 @@
       <div class="agent-settings panel"><input id="agentEndpoint" placeholder="رابط الخادم"><button class="secondary" id="saveEndpoint">حفظ الرابط</button><span class="agent-status" id="agentStatus">لم يتم فحص الاتصال بعد.</span></div>
       <section class="panel" id="teamMeetings"><h3>اجتماعات الفريق</h3><div id="meetingList">لا توجد اجتماعات محملة.</div></section><div class="agent-layout">
         <aside class="agent-panel"><h3>اختر الموظف</h3><div class="agent-list" id="agentChoices"></div></aside>
-        <section class="agent-chat"><div><b id="agentSelected">عمر — مدير التشغيل</b><div class="agent-result-meta">وضع التحليل فقط • يتطلب إعداد مفتاح مجاني على الخادم</div></div><div class="agent-messages" id="agentMessages"><div class="agent-message assistant">أهلاً بك. اختر موظفاً واكتب له المهمة. لن أزعم تنفيذ أي إجراء خارجي.</div></div><form class="agent-form" id="agentForm"><textarea id="agentTask" maxlength="6000" placeholder="اكتب المهمة أو السؤال..."></textarea><button class="primary" id="agentSend" type="submit">إرسال</button></form></section>
+        <section class="agent-chat"><div><b id="agentSelected">عمر — مدير التشغيل</b><div class="agent-result-meta">وضع التحليل فقط • يتطلب إعداد مفتاح مجاني على الخادم</div></div><div class="agent-messages" id="agentMessages"><div class="agent-message assistant">أهلاً بك. اختر موظفاً واكتب له المهمة. لن أزعم تنفيذ أي إجراء خارجي.</div></div><form class="agent-form" id="agentForm"><textarea id="agentTask" maxlength="6000" placeholder="اكتب المهمة أو السؤال..."></textarea><div class="agent-chat-actions"><button class="primary" id="agentSend" type="submit">إرسال</button><button class="secondary" id="agentRunTask" type="button">تنفيذ كمهمة AI</button></div></form></section>
       </div>
       <div class="notice">البيانات الحساسة ومفاتيح API وكلمات المرور ممنوع إدخالها. سارة الشخصية لها مساحة مستقلة. مهام فريق الشركة تُحفظ في قاعدة البيانات وتُشغّل عند الطلب؛ لا توجد إجراءات خارجية تلقائية أو اتصال مباشر بأنظمة الإنتاج.</div>
     </section>`);
@@ -86,6 +86,20 @@
     const when=prompt("موعد الاجتماع (YYYY-MM-DDTHH:MM) بالتوقيت المحلي",new Date(Date.now()+3600000).toISOString().slice(0,16));if(!when)return;
     const ids=teamRoles.map(x=>x[0]);
     try{const r=await fetch(endpoint("/api/workforce"),{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"meeting.create",companyId:state.companyId,title,agenda,startsAt:new Date(when).toISOString(),agentIds:ids})});const d=await r.json();if(!r.ok)throw new Error(d.message||d.error);state.meetings.unshift(d.meeting);renderMeetings();addMessage("تم جدولة اجتماع الفريق: "+title+" — "+new Date(d.meeting.starts_at).toLocaleString("ar-EG"),"assistant");}catch(err){alert("تعذر إنشاء الاجتماع: "+err.message)}
+  };
+  $("#agentRunTask").onclick=async()=>{
+    const task=$("#agentTask").value.trim();if(!task||state.busy)return;
+    if(!state.companyId||!state.employee)return addMessage("اختر الشركة والموظف أولاً.","assistant");
+    state.busy=true;$("#agentRunTask").disabled=true;addMessage("طلب تنفيذ: "+task,"user");$("#agentTask").value="";
+    try{
+      const headers={"Content-Type":"application/json"};
+      const cr=await fetch(endpoint("/api/workforce"),{method:"POST",credentials:"include",headers,body:JSON.stringify({action:"task.create",companyId:state.companyId,agentId:state.employee,title:task.slice(0,240),description:task,priority:"normal"})});
+      const cd=await cr.json();if(!cr.ok)throw new Error(cd.message||cd.error);
+      const rr=await fetch(endpoint("/api/workforce"),{method:"POST",credentials:"include",headers,body:JSON.stringify({action:"task.run",companyId:state.companyId,id:cd.task.id})});
+      const rd=await rr.json();if(!rr.ok)throw new Error(rd.message||rd.error);
+      addMessage(rd.answer,"assistant","مهمة مسجلة ومراجعة • "+rd.taskId+" • نموذج "+rd.model+" • تحليل AI فقط، دون تنفيذ خارجي.");
+    }catch(err){addMessage("تعذر تنفيذ المهمة: "+err.message,"assistant");}
+    finally{state.busy=false;$("#agentRunTask").disabled=false;}
   };
   $("#agentForm").onsubmit=async e=>{
     e.preventDefault();if(state.busy)return;
