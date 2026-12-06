@@ -88,6 +88,7 @@ export default async function handler(req,res){
      }
     }
    }
+   await sql`CREATE TABLE IF NOT EXISTS wf_notifications(id text PRIMARY KEY,company_id text NOT NULL,agent_id text NOT NULL,notification_type text NOT NULL,reference_date date NOT NULL,message text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),read_at timestamptz,UNIQUE(company_id,agent_id,notification_type,reference_date))`;
    const [companyRows,companies,projects,agents,tasks,approvals,runs,audit,shifts,attendance,reports,files,meetings]=await Promise.all([
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
     sql`SELECT c.id,c.name,c.status,m.membership_role FROM wf_memberships m JOIN wf_companies c ON c.id=m.company_id WHERE m.user_id=${owner} AND m.status='active' ORDER BY c.created_at`,
@@ -101,9 +102,10 @@ export default async function handler(req,res){
     sql`SELECT * FROM wf_attendance WHERE company_id=${company} ORDER BY check_in DESC LIMIT 100`,
     sql`SELECT * FROM wf_daily_reports WHERE company_id=${company} ORDER BY report_date DESC,submitted_at DESC LIMIT 100`,
     sql`SELECT id,project_id,agent_id,filename,mime_type,size_bytes,uploaded_by,created_at FROM wf_knowledge_files WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
-    sql`SELECT * FROM wf_meetings WHERE company_id=${company} ORDER BY starts_at DESC LIMIT 50`
+    sql`SELECT * FROM wf_meetings WHERE company_id=${company} ORDER BY starts_at DESC LIMIT 50`,
+    sql`SELECT id,agent_id,notification_type,reference_date,message,created_at,read_at FROM wf_notifications WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`
    ]);
-   return res.status(200).json({ok:true,company:companyRows[0]||null,companies,projects,agents,tasks,approvals,runs,audit,shifts,attendance,reports,files,meetings});
+   return res.status(200).json({ok:true,company:companyRows[0]||null,companies,projects,agents,tasks,approvals,runs,audit,shifts,attendance,reports,files,meetings,notifications});
   }
       if(b.action==="agent.history"){
    const agentId=String(b.agentId||"");
