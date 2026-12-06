@@ -102,7 +102,8 @@ test("Background worker: rejects non-POST methods", async () => {
 
 test("Sara: company context is gated by an active membership and scoped by company ID", () => {
   const source=readFileSync(new URL("../api/sara.js", import.meta.url),"utf8");
-  assert.match(source,/JOIN wf_companies c ON c.id=m.company_id AND c.status=\x27active\x27 WHERE m.company_id=\\$\\{teamCompanyId\\} AND m.user_id=\\$\\{user\\.id\\} AND m.status=\x27active\x27/);
+  assert.ok(source.includes("JOIN wf_companies c ON c.id=m.company_id AND c.status='active'"));
+  assert.ok(source.includes("m.company_id=${teamCompanyId} AND m.user_id=${user.id} AND m.status='active'"));
   assert.match(source,/FROM wf_agents WHERE company_id=\$\{teamCompanyId\}/);
   assert.match(source,/FROM wf_tasks t .*WHERE t\.company_id=\$\{teamCompanyId\}/s);
   assert.match(source,/FROM wf_runs WHERE company_id=\$\{teamCompanyId\}/);
