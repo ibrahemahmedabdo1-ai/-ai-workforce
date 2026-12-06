@@ -114,5 +114,5 @@
     }catch(err){addMessage("تعذر الرد: "+err.message,"assistant");}
     finally{state.busy=false;$("#agentSend").disabled=false;$("#agentSend").textContent="إرسال";}
   };
-  loadTeam().catch(e=>$("#agentStatus").textContent="تعذر تحميل بيانات الفريق: "+e.message);
+  loadTeam().then(()=>loadEmployeeHistory()).catch(e=>$("#agentStatus").textContent="تعذر تحميل بيانات الفريق: "+e.message);
 })();
