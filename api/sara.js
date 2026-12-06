@@ -7,7 +7,8 @@ const ALLOWED_ORIGINS = new Set([
   "http://localhost:3000",
   "http://127.0.0.1:3000"
 ]);
-const trustedOrigin = req => { const origin=String(req.headers.origin||""); if(!origin||ALLOWED_ORIGINS.has(origin)) return true; try { const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim(); return !!host && new URL(origin).host===host; } catch { return false; } };\nconst headers = (req,res) => {
+const trustedOrigin = req => { const origin=String(req.headers.origin||""); if(!origin||ALLOWED_ORIGINS.has(origin)) return true; try { const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim(); return !!host && new URL(origin).host===host; } catch { return false; } };
+const headers = (req,res) => {
   res.setHeader("Cache-Control","no-store");
   res.setHeader("Vary","Origin");
   const origin=String(req.headers.origin||"");
