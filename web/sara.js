@@ -1,4 +1,16 @@
-(()=>{const $=s=>document.querySelector(s);const state={data:{tasks:[],events:[],memory:[],messages:[],files:[]},locked:false,selectedFiles:[]};const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const toast=t=>{const e=$("#toast");e.textContent=t;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),2400)};const date=v=>v?new Date(v).toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short"}):"بدون موعد";const toISO=v=>v?new Date(v).toISOString():null;async function api(action,payload={}){const apiBase=localStorage.getItem("aw_api_url")||(location.protocol==="file:"?"https://ai-workforce-free.vercel.app":"");const r=await fetch(apiBase+"/api/sara",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...payload})});const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر الاتصال");return d}function addBubble(text,who){const e=document.createElement("div");e.className="bubble "+who;e.textContent=text;$("#messages").append(e);$("#messages").scrollTop=$("#messages").scrollHeight;return e}async function streamChat(message){
+(()=>{const $=s=>document.querySelector(s);const state={data:{tasks:[],events:[],memory:[],messages:[],files:[]},locked:false,selectedFiles:[]};const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const toast=t=>{const e=$("#toast");e.textContent=t;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),2400)};const date=v=>v?new Date(v).toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short"}):"بدون موعد";const toISO=v=>v?new Date(v).toISOString():null;async function api(action,payload={}){const apiBase=localStorage.getItem("aw_api_url")||(location.protocol==="file:"?"https://ai-workforce-free.vercel.app":"");const r=await fetch(apiBase+"/api/sara",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...payload})});const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر الاتصال");return d}function addBubble(text,who){const e=document.createElement("div");e.className="bubble "+who;e.textContent=text;$("#messages").append(e);$("#messages").scrollTop=$("#messages").scrollHeight;return e}
+async function generateSaraImage(prompt){
+  if(!window.puter?.ai?.txt2img)throw new Error("خدمة الصور لم تكتمل تحميلها. حدّث الصفحة وحاول مرة أخرى.");
+  if(!puter.auth.isSignedIn())await puter.auth.signIn();
+  const image=await puter.ai.txt2img("Photorealistic editorial photograph. "+prompt+" Keep the same fictional adult woman character identity: late-twenties adult woman, warm olive skin, dark brown eyes, soft oval face, long wavy dark brown hair, natural elegant features. Respectful, tasteful, fully clothed, context-appropriate styling.",{provider:"cloudflare",model:"@cf/black-forest-labs/flux-1-schnell",steps:4,width:1024,height:1024});
+  if(!image?.src)throw new Error("خدمة الصور لم تُرجع صورة قابلة للعرض.");
+  const wrap=document.createElement("div");wrap.className="bubble sara image-bubble";
+  const caption=document.createElement("p");caption.textContent="دي الصورة اللي جهزتهالك 🌷";
+  const img=document.createElement("img");img.src=image.src;img.alt="صورة أنشأتها سارة";img.loading="lazy";
+  const link=document.createElement("a");link.href=image.src;link.target="_blank";link.rel="noopener noreferrer";link.textContent="فتح الصورة بالحجم الكامل";
+  wrap.append(caption,img,link);$("#messages").append(wrap);$("#messages").scrollTop=$("#messages").scrollHeight;
+}
+async function streamChat(message){
   const bubble=addBubble("سارة بتكتب لك…","sara");
   try{
     const apiBase=localStorage.getItem("aw_api_url")||(location.protocol==="file:"?"https://ai-workforce-free.vercel.app":"");
@@ -12,6 +24,10 @@
       if(!data)return;
       const payload=JSON.parse(data);
       if(event==="token"){if(!started){bubble.textContent="";started=true}bubble.textContent+=payload.text||"";$("#messages").scrollTop=$("#messages").scrollHeight}
+      if(event==="done"){
+        bubble.textContent=payload.answer||bubble.textContent;
+        if(payload.imagePrompt)generateSaraImage(payload.imagePrompt).catch(err=>addBubble("حاولت أجهز الصورة لكن حصلت مشكلة: "+(err.message||"تعذر التوليد"),"sara"));
+      }
       if(event==="error")throw new Error(payload.message||"تعذر إكمال الرد");
     };
     const reader=response.body.getReader(),decoder=new TextDecoder();
