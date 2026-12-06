@@ -51,12 +51,12 @@ export default async function handler(req,res){
  const memberships=await sql`SELECT membership_role FROM wf_memberships WHERE company_id=${company} AND user_id=${owner} AND status='active' LIMIT 1`;
  if(!memberships.length)return res.status(403).json({ok:false,error:"COMPANY_ACCESS_DENIED"});
  const membershipRole=memberships[0].membership_role;
- const writeActions=["task.create","task.update","task.run","approval.request"];
+ const writeActions=["task.create","task.update","task.run","approval.request","agent.chat","meeting.create","meeting.update"];
  if(writeActions.includes(b.action)&&!["owner","admin","operator"].includes(user.role))return res.status(403).json({ok:false,error:"INSUFFICIENT_ROLE"});
  if(b.action==="approval.decide"&&!["owner","admin"].includes(user.role))return res.status(403).json({ok:false,error:"OWNER_OR_ADMIN_REQUIRED"});
  try{
   if(b.action==="bootstrap"){
-   const [companyRows,companies,projects,agents,tasks,approvals,runs,audit,shifts,attendance,reports,files]=await Promise.all([
+   const [companyRows,companies,projects,agents,tasks,approvals,runs,audit,shifts,attendance,reports,files,meetings]=await Promise.all([
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
     sql`SELECT c.id,c.name,c.status,m.membership_role FROM wf_memberships m JOIN wf_companies c ON c.id=m.company_id WHERE m.user_id=${owner} AND m.status='active' ORDER BY c.created_at`,
     sql`SELECT id,name,description,status FROM wf_projects WHERE company_id=${company} ORDER BY created_at`,
@@ -68,11 +68,39 @@ export default async function handler(req,res){
     sql`SELECT * FROM wf_shifts WHERE company_id=${company} ORDER BY weekday,start_time`,
     sql`SELECT * FROM wf_attendance WHERE company_id=${company} ORDER BY check_in DESC LIMIT 100`,
     sql`SELECT * FROM wf_daily_reports WHERE company_id=${company} ORDER BY report_date DESC,submitted_at DESC LIMIT 100`,
-    sql`SELECT id,project_id,agent_id,filename,mime_type,size_bytes,uploaded_by,created_at FROM wf_knowledge_files WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`
+    sql`SELECT id,project_id,agent_id,filename,mime_type,size_bytes,uploaded_by,created_at FROM wf_knowledge_files WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
+    sql`SELECT * FROM wf_meetings WHERE company_id=${company} ORDER BY starts_at DESC LIMIT 50`
    ]);
-   return res.status(200).json({ok:true,company:companyRows[0]||null,companies,projects,agents,tasks,approvals,runs,audit,shifts,attendance,reports,files});
+   return res.status(200).json({ok:true,company:companyRows[0]||null,companies,projects,agents,tasks,approvals,runs,audit,shifts,attendance,reports,files,meetings});
   }
-    if(b.action==="company.member.add"){
+      if(b.action==="agent.chat"){
+   if(!process.env.GEMINI_API_KEY)return res.status(503).json({ok:false,error:"AI_NOT_CONFIGURED",message:"مفتاح Gemini غير مضبوط على الخادم."});
+   const agentId=String(b.agentId||""),message=String(b.message||"").trim();
+   if(!agentId||!message||message.length>6000||sensitiveInput.test(message))return res.status(400).json({ok:false,error:"INVALID_CHAT_MESSAGE",message:"تحقق من الرسالة ولا ترسل كلمات مرور أو مفاتيح أو رموز تحقق."});
+   const agents=await sql`SELECT id,name,role,department,instructions,status FROM wf_agents WHERE id=${agentId} AND company_id=${company} LIMIT 1`;const agent=agents[0];
+   if(!agent||agent.status!=="active")return res.status(404).json({ok:false,error:"AGENT_NOT_AVAILABLE"});
+   await sql`INSERT INTO wf_agent_messages(company_id,agent_id,sender_type,content) VALUES(${company},${agentId},'user',${message})`;
+   const history=await sql`SELECT sender_type,content FROM wf_agent_messages WHERE company_id=${company} AND agent_id=${agentId} ORDER BY created_at DESC LIMIT 14`;
+   const knowledge=await sql`SELECT filename,mime_type,content_base64,size_bytes FROM wf_knowledge_files WHERE company_id=${company} AND (agent_id=${agentId} OR (agent_id IS NULL AND project_id=(SELECT project_id FROM wf_agents WHERE id=${agentId} AND company_id=${company}))) ORDER BY created_at DESC LIMIT 4`;
+   const textKnowledge=knowledge.filter(f=>["text/plain","text/markdown","text/csv","application/json"].includes(f.mime_type)).map(f=>"\n"+f.filename+":\n"+Buffer.from(f.content_base64,"base64").toString("utf8").slice(0,7000)).join("\n").slice(0,18000);
+   const parts=[{text:"أنت موظف متخصص داخل AI Workforce. تحدث مع المستخدم مباشرة باللهجة العربية المناسبة، واحتفظ بدورك وتعليماتك. لا تدّع تنفيذ إجراء لم يحدث. لا تنفذ معاملات مالية أو رسائل OTP أو تغييرات خارجية. قدّم تحليلاً ومخرجات ومسودات قابلة للمراجعة.\nاسمك: "+agent.name+"\nالدور: "+agent.role+"\nالقسم: "+agent.department+"\nتعليمات المالك: "+agent.instructions+"\nملفات المعرفة النصية المخصصة لك:"+textKnowledge+"\nالمحادثة السابقة: "+JSON.stringify(history.reverse())+"\nرسالة المستخدم: "+message}];
+   for(const f of knowledge){if(["application/pdf","image/jpeg","image/png","image/webp"].includes(f.mime_type)&&f.size_bytes<=1800000)parts.push({inline_data:{mime_type:f.mime_type,data:f.content_base64}});}
+   try{const model=process.env.GEMINI_MODEL||"gemini-3.8-flash";const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts}],generationConfig:{temperature:.55,maxOutputTokens:1400}})});const data=await response.json();if(!response.ok)throw new Error(data.error?.message||"MODEL_ERROR");const answer=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).map(p=>p.text||"").join("\n").trim();if(!answer)throw new Error("EMPTY_RESPONSE");await sql`INSERT INTO wf_agent_messages(company_id,agent_id,sender_type,content) VALUES(${company},${agentId},'assistant',${answer})`;await sendAudit(sql,company,owner,"agent.chat","agent",agentId,{model});return res.status(200).json({ok:true,agent:{id:agent.id,name:agent.name,role:agent.role},answer,model});}catch(e){return res.status(502).json({ok:false,error:"AGENT_CHAT_FAILED",message:"تعذر الحصول على رد الموظف. تحقق من إعداد Gemini والحصة المتاحة."});}
+  }
+  if(b.action==="meeting.create"){
+   if(!["owner","admin"].includes(membershipRole))return res.status(403).json({ok:false,error:"ADMIN_REQUIRED"});
+   const title=String(b.title||"").trim(),agenda=String(b.agenda||"").slice(0,4000),startsAt=new Date(b.startsAt);let ids=Array.isArray(b.agentIds)?[...new Set(b.agentIds.map(String))].slice(0,20):[];
+   if(!title||title.length>180||!Number.isFinite(startsAt.getTime())||startsAt.getTime()<Date.now()-60000)return res.status(400).json({ok:false,error:"INVALID_MEETING"});
+   if(ids.length){const valid=await sql`SELECT id FROM wf_agents WHERE company_id=${company} AND id=ANY(${ids}) AND status='active'`;if(valid.length!==ids.length)return res.status(400).json({ok:false,error:"INVALID_PARTICIPANTS"});}
+   const id="mt_"+randomUUID();const rows=await sql`INSERT INTO wf_meetings(id,company_id,title,agenda,starts_at,ends_at,participant_agent_ids,created_by) VALUES(${id},${company},${title},${agenda},${startsAt},${b.endsAt?new Date(b.endsAt):null},${JSON.stringify(ids)}::jsonb,${owner}) RETURNING *`;await sendAudit(sql,company,owner,"meeting.created","meeting",id,{title,participants:ids.length});return res.status(201).json({ok:true,meeting:rows[0]});
+  }
+  if(b.action==="meeting.update"){
+   if(!["owner","admin"].includes(membershipRole))return res.status(403).json({ok:false,error:"ADMIN_REQUIRED"});
+   const id=String(b.id||""),status=String(b.status||""),summary=String(b.summary||"").slice(0,6000);if(!id||!["scheduled","in_progress","completed","cancelled"].includes(status))return res.status(400).json({ok:false,error:"INVALID_MEETING_UPDATE"});
+   const rows=await sql`UPDATE wf_meetings SET status=${status},summary=${summary},updated_at=now() WHERE id=${id} AND company_id=${company} RETURNING *`;return res.status(200).json({ok:true,meeting:rows[0]||null});
+  }
+
+  if(b.action==="company.member.add"){
    if(user.role!=="owner"||membershipRole!=="owner")return res.status(403).json({ok:false,error:"OWNER_REQUIRED"});
    const email=String(b.email||"").trim().toLowerCase(),role=String(b.role||"operator");
    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["admin","operator","support","viewer"].includes(role))return res.status(400).json({ok:false,error:"INVALID_MEMBER"});
