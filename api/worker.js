@@ -39,7 +39,8 @@ async function monitorShifts(sql) {
     const day=String(s.local_date).slice(0,10);
     const attendance=await sql`SELECT id,check_in,check_out FROM wf_attendance
       WHERE company_id=${s.company_id} AND agent_id=${s.agent_id}
-      AND (check_in AT TIME ZONE ${s.timezone})::date=${day}::date
+      AND check_in >= (${day}::date + ${s.start_time}) AT TIME ZONE ${s.timezone}
+      AND check_in < (${day}::date + ${s.end_time}) AT TIME ZONE ${s.timezone}
       ORDER BY check_in DESC LIMIT 1`;
     if(nowM>=startM+10 && nowM<startM+70 && (!attendance.length || minutes(new Date(attendance[0].check_in).toLocaleTimeString("en-GB",{timeZone:s.timezone,hour12:false}))>startM+10)){
       const msg="تنبيه تأخر حضور: لم يُسجل بدء الوردية في موعدها للموظف "+s.agent_name+".";
