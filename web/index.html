@@ -46,7 +46,7 @@
 <section id="view-schedules" class="view"><div class="toolbar"><div><h2>الورديات</h2><p>جداول فردية بتوقيت القاهرة، مع إمكانية تداخل الورديات لتغطية اليوم.</p></div><button class="primary" id="addShift">＋ وردية</button></div><div id="shiftList" class="panel empty">لا توجد ورديات مسجلة.</div></section>
 <section id="view-attendance" class="view"><div class="toolbar"><div><h2>الحضور والتقارير اليومية</h2><p>تسجيل بداية ونهاية الوردية وتقارير الإنجاز والمتبقي.</p></div><button class="primary" id="addDailyReport">＋ تقرير يومي</button></div><div id="attendanceList" class="panel empty">لا توجد سجلات حضور.</div><div class="section-head"><div><h3>تقارير الموظفين</h3></div></div><div id="dailyReportList" class="panel empty">لا توجد تقارير.</div></section>
 <section id="view-knowledge" class="view">
- <div class="toolbar"><div><h2>ملفات المعرفة</h2><p>سجل الملفات والسياسات التي يحتاجها كل موظف.</p></div><label class="primary upload">＋ إضافة ملفات<input id="knowledgeFiles" type="file" multiple hidden></label></div>
+ <div class="toolbar"><div><h2>ملفات المعرفة</h2><p>سجل الملفات والسياسات التي يحتاجها كل موظف.</p></div><select id="knowledgeProject"><option value="">كل الشركة</option></select><select id="knowledgeAgent"><option value="">كل الموظفين</option></select><label class="primary upload">＋ إضافة ملفات<input id="knowledgeFiles" type="file" multiple hidden></label></div>
  <div class="notice">تُرفع الملفات إلى قاعدة بيانات الشركة وتُربط بمشروع أو موظف. الحد الأقصى 2 ميجابايت للملف.</div>
  <div id="knowledgeList" class="panel empty">لم تتم إضافة ملفات بعد.</div>
 </section>
