@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS wf_tasks (
   due_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(company_id,id),
   FOREIGN KEY(company_id,project_id) REFERENCES wf_projects(company_id,id),
   FOREIGN KEY(company_id,agent_id) REFERENCES wf_agents(company_id,id)
 );
