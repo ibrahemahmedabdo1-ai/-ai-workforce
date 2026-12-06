@@ -308,3 +308,5 @@ header .back{display:none!important}
 
 /* Unified Sara + company operations dashboard */
 .pane.dashboard-visible{display:block;margin:12px 0;scroll-margin-top:12px}.pane.dashboard-visible#pane-chat{border-color:#65516e;background:linear-gradient(160deg,#191d32,#171a2d)}.pane.dashboard-visible#pane-team{background:#151a2b}.dashboard-hint{margin:10px 0 16px;padding:10px 13px;border:1px solid #4c465f;border-radius:12px;background:#222239;color:#d8c7dc;font-size:12px;line-height:1.7}.team-toolbar{grid-template-columns:minmax(180px,1.2fr) minmax(160px,1fr) auto}#teamCompanySelect,#teamProjectSelect,#connectTeam{display:block!important}#teamCompanySelect{min-width:0;width:100%;max-width:none}#teamProjectSelect{min-width:0;width:100%}.team-file-assignment{margin:-8px 0 10px}.team-agent-card{min-height:90px}.team-agent-card .pill{margin-inline-start:auto}@media(max-width:650px){.pane.dashboard-visible{padding:11px;margin:9px 0}.team-toolbar{grid-template-columns:1fr}.team-agent-card .pill{margin-inline-start:0}.dashboard-hint{font-size:11px}}
+
+#teamLinkStatus{display:inline-flex!important}
