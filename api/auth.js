@@ -28,7 +28,12 @@ export async function verifyPassword(password, encoded) {
 }
 const hashToken = token => createHash("sha256").update(token).digest("hex");
 const cookie = (token,maxAge=SESSION_SECONDS) => `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
-function trustedOrigin(req) {\n  const origin=String(req.headers.origin||"");\n  if(!origin) return true;\n  if(ALLOWED_ORIGINS.has(origin)) return true;\n  try { const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim(); return !!host && new URL(origin).host===host; } catch { return false; }\n}\nfunction headers(req,res) {
+function trustedOrigin(req) {
+  const origin=String(req.headers.origin||"");
+  if(!origin) return true;
+  if(ALLOWED_ORIGINS.has(origin)) return true;
+  try { const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim(); return !!host && new URL(origin).host===host; } catch { return false; }
+}\nfunction headers(req,res) {
   res.setHeader("Cache-Control","no-store");
   res.setHeader("Vary","Origin");
   const origin=String(req.headers.origin||"");
