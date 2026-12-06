@@ -114,7 +114,7 @@ async function processOneTask(sql) {
     if(!response.ok)throw Object.assign(new Error(data.error?.message||"MODEL_ERROR"),{status:response.status});
     const answer=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).map(p=>p.text||"").join("\\n").trim();
     if(!answer)throw new Error("EMPTY_MODEL_RESPONSE");
-    await sql`UPDATE wf_runs SET status='completed',output=${JSON.stringify({answer,model,execution:"analysis_only",worker:true})}::jsonb,evidence='[{"type":"scheduled_worker","model":"${model}"}]'::jsonb,finished_at=now() WHERE id=${runId}`;
+    await sql`UPDATE wf_runs SET status='completed',output=${JSON.stringify({answer,model,execution:"analysis_only",worker:true})}::jsonb,evidence=${JSON.stringify([{type:"scheduled_worker",model}])}::jsonb,finished_at=now() WHERE id=${runId}`;
     await sql`UPDATE wf_tasks SET status='review',updated_at=now() WHERE id=${t.id} AND company_id=${t.company_id}`;
     return {processed:true,taskId:t.id,companyId:t.company_id,runId};
   }catch(error){
