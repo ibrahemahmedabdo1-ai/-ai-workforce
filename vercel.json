@@ -15,6 +15,9 @@
     },
     "api/workforce.js": {
       "maxDuration": 30
+    },
+    "api/worker.js": {
+      "maxDuration": 30
     }
   }
 }
