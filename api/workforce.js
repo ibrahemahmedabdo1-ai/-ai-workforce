@@ -11,24 +11,104 @@ export default async function handler(req,res){
  res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type");res.setHeader("Access-Control-Allow-Credentials","true");
  if(req.method==="OPTIONS")return trustedOrigin(req)?res.status(204).end():res.status(403).end();if(req.method!=="POST")return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
  if(!process.env.WORKFORCE_DATABASE_URL)return res.status(503).json({ok:false,error:"DATABASE_NOT_CONFIGURED"});
- const company="otpprovider";const sql=neon(process.env.WORKFORCE_DATABASE_URL);const b=req.body||{};
+ const sql=neon(process.env.WORKFORCE_DATABASE_URL);const b=req.body||{};let company=String(b.companyId||"");
  let user;try{user=await getSessionUser(req,sql)}catch{return res.status(503).json({ok:false,error:"AUTH_STORAGE_UNAVAILABLE"})}
  if(!user)return res.status(401).json({ok:false,error:"UNAUTHENTICATED"});
  const owner=user.id;
+ if(b.action==="company.create"){
+  if(user.role!=="owner")return res.status(403).json({ok:false,error:"OWNER_REQUIRED"});
+  const name=String(b.name||"").trim();if(!name||name.length>120)return res.status(400).json({ok:false,error:"INVALID_COMPANY"});
+  const id="co_"+randomUUID();await sql`INSERT INTO wf_companies(id,name,created_by) VALUES(${id},${name},${owner})`;
+  await sql`INSERT INTO wf_memberships(company_id,user_id,membership_role) VALUES(${id},${owner},'owner')`;
+  await sendAudit(sql,id,owner,"company.created","company",id,{name});
+  return res.status(201).json({ok:true,company:{id,name}});
+ }
+ if(b.action==="bootstrap"&&!company){
+  const memberships=await sql`SELECT c.id,c.name,c.status,m.membership_role FROM wf_memberships m JOIN wf_companies c ON c.id=m.company_id WHERE m.user_id=${owner} AND m.status='active' AND c.status='active' ORDER BY c.created_at`;
+  if(!memberships.length)return res.status(200).json({ok:true,company:null,companies:[],projects:[],agents:[],tasks:[],approvals:[],runs:[],audit:[],shifts:[],attendance:[],reports:[],files:[]});
+  company=memberships[0].id;
+ }
+ if(!company)return res.status(400).json({ok:false,error:"COMPANY_REQUIRED"});
+ const memberships=await sql`SELECT membership_role FROM wf_memberships WHERE company_id=${company} AND user_id=${owner} AND status='active' LIMIT 1`;
+ if(!memberships.length)return res.status(403).json({ok:false,error:"COMPANY_ACCESS_DENIED"});
+ const membershipRole=memberships[0].membership_role;
  const writeActions=["task.create","task.update","task.run","approval.request"];
  if(writeActions.includes(b.action)&&!["owner","admin","operator"].includes(user.role))return res.status(403).json({ok:false,error:"INSUFFICIENT_ROLE"});
  if(b.action==="approval.decide"&&!["owner","admin"].includes(user.role))return res.status(403).json({ok:false,error:"OWNER_OR_ADMIN_REQUIRED"});
  try{
   if(b.action==="bootstrap"){
-   const [companyRows,agents,tasks,approvals,runs,audit]=await Promise.all([
+   const [companyRows,companies,projects,agents,tasks,approvals,runs,audit,shifts,attendance,reports,files]=await Promise.all([
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
-    sql`SELECT id,name,role,department,status,autonomy_level FROM wf_agents WHERE company_id=${company} ORDER BY id`,
+    sql`SELECT c.id,c.name,c.status,m.membership_role FROM wf_memberships m JOIN wf_companies c ON c.id=m.company_id WHERE m.user_id=${owner} AND m.status='active' ORDER BY c.created_at`,
+    sql`SELECT id,name,description,status FROM wf_projects WHERE company_id=${company} ORDER BY created_at`,
+    sql`SELECT id,name,role,department,instructions,status,autonomy_level,project_id FROM wf_agents WHERE company_id=${company} ORDER BY created_at`,
     sql`SELECT * FROM wf_tasks WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT * FROM wf_approvals WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT id,task_id,agent_id,status,created_at,finished_at FROM wf_runs WHERE company_id=${company} ORDER BY created_at DESC LIMIT 30`,
-    sql`SELECT id,event_type,resource_type,resource_id,details,created_at FROM wf_audit_events WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`
+    sql`SELECT id,event_type,resource_type,resource_id,details,created_at FROM wf_audit_events WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
+    sql`SELECT * FROM wf_shifts WHERE company_id=${company} ORDER BY weekday,start_time`,
+    sql`SELECT * FROM wf_attendance WHERE company_id=${company} ORDER BY check_in DESC LIMIT 100`,
+    sql`SELECT * FROM wf_daily_reports WHERE company_id=${company} ORDER BY report_date DESC,submitted_at DESC LIMIT 100`,
+    sql`SELECT id,project_id,agent_id,filename,mime_type,size_bytes,uploaded_by,created_at FROM wf_knowledge_files WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`
    ]);
-   return res.status(200).json({ok:true,company:companyRows[0]||null,agents,tasks,approvals,runs,audit});
+   return res.status(200).json({ok:true,company:companyRows[0]||null,companies,projects,agents,tasks,approvals,runs,audit,shifts,attendance,reports,files});
+  }
+  if(b.action==="project.create"){
+   if(!["owner","admin"].includes(membershipRole))return res.status(403).json({ok:false,error:"ADMIN_REQUIRED"});
+   const name=String(b.name||"").trim();if(!name||name.length>120)return res.status(400).json({ok:false,error:"INVALID_PROJECT"});
+   const id="pr_"+randomUUID();const rows=await sql`INSERT INTO wf_projects(id,company_id,name,description,created_by) VALUES(${id},${company},${name},${String(b.description||"").slice(0,2000)},${owner}) RETURNING *`;
+   await sendAudit(sql,company,owner,"project.created","project",id,{name});return res.status(201).json({ok:true,project:rows[0]});
+  }
+  if(b.action==="agent.create"){
+   if(!["owner","admin"].includes(membershipRole))return res.status(403).json({ok:false,error:"ADMIN_REQUIRED"});
+   const name=String(b.name||"").trim(),role=String(b.role||"").trim();if(!name||!role||name.length>100||role.length>160)return res.status(400).json({ok:false,error:"INVALID_AGENT"});
+   const id="ag_"+randomUUID(),projectId=String(b.projectId||"")||null;
+   if(projectId&&!((await sql`SELECT id FROM wf_projects WHERE id=${projectId} AND company_id=${company}`).length))return res.status(400).json({ok:false,error:"INVALID_PROJECT"});
+   const rows=await sql`INSERT INTO wf_agents(id,company_id,project_id,name,role,department,instructions,created_by) VALUES(${id},${company},${projectId},${name},${role},${String(b.department||"").slice(0,100)},${String(b.instructions||"").slice(0,6000)},${owner}) RETURNING *`;
+   await sendAudit(sql,company,owner,"agent.created","agent",id,{name,role});return res.status(201).json({ok:true,agent:rows[0]});
+  }
+  if(b.action==="agent.update"){
+   if(!["owner","admin"].includes(membershipRole))return res.status(403).json({ok:false,error:"ADMIN_REQUIRED"});
+   const id=String(b.id||""),name=String(b.name||"").trim(),role=String(b.role||"").trim(),status=String(b.status||"active");
+   if(!id||!name||!role||!["active","paused","disabled"].includes(status))return res.status(400).json({ok:false,error:"INVALID_AGENT"});
+   const rows=await sql`UPDATE wf_agents SET name=${name},role=${role},department=${String(b.department||"").slice(0,100)},instructions=${String(b.instructions||"").slice(0,6000)},status=${status},project_id=${String(b.projectId||"")||null},updated_at=now() WHERE id=${id} AND company_id=${company} RETURNING *`;
+   if(rows[0])await sendAudit(sql,company,owner,"agent.updated","agent",id,{status});return res.status(200).json({ok:true,agent:rows[0]||null});
+  }
+  if(b.action==="shift.save"){
+   if(!["owner","admin"].includes(membershipRole))return res.status(403).json({ok:false,error:"ADMIN_REQUIRED"});
+   const agentId=String(b.agentId||""),weekday=Number(b.weekday),start=String(b.startTime||""),end=String(b.endTime||""),timezone=String(b.timezone||"Africa/Cairo");
+   if(!agentId||!Number.isInteger(weekday)||weekday<0||weekday>6||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end)||start===end)return res.status(400).json({ok:false,error:"INVALID_SHIFT"});
+   const agent=await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`;if(!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT"});
+   const id="sh_"+randomUUID();const rows=await sql`INSERT INTO wf_shifts(id,company_id,agent_id,weekday,start_time,end_time,timezone) VALUES(${id},${company},${agentId},${weekday},${start},${end},${timezone}) RETURNING *`;
+   await sendAudit(sql,company,owner,"shift.created","shift",id,{agentId,weekday});return res.status(201).json({ok:true,shift:rows[0]});
+  }
+  if(b.action==="attendance.checkin"||b.action==="attendance.checkout"){
+   const agentId=String(b.agentId||"");const agent=await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`;if(!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT"});
+   if(b.action==="attendance.checkin"){
+    const id="at_"+randomUUID();const rows=await sql`INSERT INTO wf_attendance(id,company_id,agent_id,notes) VALUES(${id},${company},${agentId},${String(b.notes||"").slice(0,500)}) RETURNING *`;
+    await sendAudit(sql,company,owner,"attendance.checkin","attendance",id,{agentId});return res.status(201).json({ok:true,attendance:rows[0]});
+   }
+   const rows=await sql`UPDATE wf_attendance SET check_out=now(),status='completed',notes=CASE WHEN ${String(b.notes||"")}='' THEN notes ELSE ${String(b.notes||"").slice(0,500)} END WHERE id=(SELECT id FROM wf_attendance WHERE company_id=${company} AND agent_id=${agentId} AND check_out IS NULL ORDER BY check_in DESC LIMIT 1) RETURNING *`;
+   if(rows[0])await sendAudit(sql,company,owner,"attendance.checkout","attendance",rows[0].id,{agentId});return res.status(200).json({ok:true,attendance:rows[0]||null});
+  }
+  if(b.action==="report.submit"){
+   const agentId=String(b.agentId||""),type=String(b.reportType||""),summary=String(b.summary||"").trim();
+   if(!["start","end"].includes(type)||!summary||summary.length>4000)return res.status(400).json({ok:false,error:"INVALID_REPORT"});
+   const agent=await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`;if(!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT"});
+   const id="rp_"+randomUUID();const completed=Array.isArray(b.completedItems)?b.completedItems.slice(0,30):[],pending=Array.isArray(b.pendingItems)?b.pendingItems.slice(0,30):[],evidence=Array.isArray(b.evidence)?b.evidence.slice(0,20):[];
+   const rows=await sql`INSERT INTO wf_daily_reports(id,company_id,agent_id,report_type,summary,completed_items,pending_items,evidence) VALUES(${id},${company},${agentId},${type},${summary},${JSON.stringify(completed)}::jsonb,${JSON.stringify(pending)}::jsonb,${JSON.stringify(evidence)}::jsonb) RETURNING *`;
+   await sendAudit(sql,company,owner,"report.submitted","daily_report",id,{agentId,type});return res.status(201).json({ok:true,report:rows[0]});
+  }
+  if(b.action==="knowledge.upload"){
+   if(!["owner","admin","operator"].includes(membershipRole))return res.status(403).json({ok:false,error:"INSUFFICIENT_ROLE"});
+   const filename=String(b.filename||"").trim(),mime=String(b.mimeType||"application/octet-stream"),data=String(b.dataBase64||"");
+   const allowed=["application/pdf","text/plain","text/markdown","text/csv","application/json","image/jpeg","image/png","image/webp"];
+   const bytes=Buffer.from(data,"base64");if(!filename||filename.length>240||!allowed.includes(mime)||!bytes.length||bytes.length>2097152)return res.status(400).json({ok:false,error:"INVALID_FILE"});
+   const projectId=String(b.projectId||"")||null,agentId=String(b.agentId||"")||null,id="kf_"+randomUUID();
+   if(projectId&&!((await sql`SELECT id FROM wf_projects WHERE id=${projectId} AND company_id=${company}`).length))return res.status(400).json({ok:false,error:"INVALID_PROJECT"});
+   if(agentId&&!((await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`).length))return res.status(400).json({ok:false,error:"INVALID_AGENT"});
+   const rows=await sql`INSERT INTO wf_knowledge_files(id,company_id,project_id,agent_id,filename,mime_type,size_bytes,content_base64,uploaded_by) VALUES(${id},${company},${projectId},${agentId},${filename},${mime},${bytes.length},${bytes.toString("base64")},${owner}) RETURNING id,filename,mime_type,size_bytes,project_id,agent_id,created_at`;
+   await sendAudit(sql,company,owner,"knowledge.uploaded","knowledge_file",id,{filename});return res.status(201).json({ok:true,file:rows[0]});
   }
   if(b.action==="task.create"){
    const title=String(b.title||"").trim(),agentId=String(b.agentId||"");
