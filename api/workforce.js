@@ -90,7 +90,7 @@ export default async function handler(req,res){
      const seedLock=await sql`INSERT INTO wf_team_seed_markers(company_id) VALUES(${company}) ON CONFLICT(company_id) DO NOTHING RETURNING company_id`;
      if(seedLock.length){
      const defaults=TEAM_DEFAULTS;
-     or(const [name,role,department,instructions] of defaults){const agentId="ag_"+randomUUID();await sql`INSERT INTO wf_agents(id,company_id,name,role,department,instructions,created_by) VALUES(${agentId},${company},${name},${role},${department},${instructions},${owner})`;}
+     for(const [name,role,department,instructions] of defaults){const agentId="ag_"+randomUUID();await sql`INSERT INTO wf_agents(id,company_id,name,role,department,instructions,created_by) VALUES(${agentId},${company},${name},${role},${department},${instructions},${owner})`;}
      await sendAudit(sql,company,owner,"team.seeded","team",company,{count:defaults.length});
      }
     }
