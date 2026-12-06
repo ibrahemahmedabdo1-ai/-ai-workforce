@@ -27,22 +27,27 @@ async function monitorShifts(sql) {
   )`;
   const shifts=await sql`SELECT s.*,a.name AS agent_name,
     (now() AT TIME ZONE s.timezone)::date AS local_date,
-    extract(dow FROM now() AT TIME ZONE s.timezone)::int AS local_weekday,
+    CASE WHEN s.end_time < s.start_time AND (now() AT TIME ZONE s.timezone)::time < s.end_time
+      THEN (now() AT TIME ZONE s.timezone)::date - 1
+      ELSE (now() AT TIME ZONE s.timezone)::date END AS shift_date,
+    extract(dow FROM CASE WHEN s.end_time < s.start_time AND (now() AT TIME ZONE s.timezone)::time < s.end_time
+      THEN (now() AT TIME ZONE s.timezone)::date - 1
+      ELSE (now() AT TIME ZONE s.timezone)::date END)::int AS shift_weekday,
     (now() AT TIME ZONE s.timezone)::time AS local_time
     FROM wf_shifts s JOIN wf_agents a ON a.id=s.agent_id AND a.company_id=s.company_id
     JOIN wf_companies c ON c.id=s.company_id AND c.status='active'
     WHERE s.active=true AND a.status='active'`;
   let alerts=0,reports=0;
   for(const s of shifts){
-    if(Number(s.weekday)!==Number(s.local_weekday))continue;
+    if(Number(s.weekday)!==Number(s.shift_weekday))continue;
     const nowM=minutes(s.local_time), startM=minutes(s.start_time), endM=minutes(s.end_time);
-    const day=String(s.local_date).slice(0,10);
+    const day=String(s.shift_date).slice(0,10);
     const attendance=await sql`SELECT id,check_in,check_out FROM wf_attendance
       WHERE company_id=${s.company_id} AND agent_id=${s.agent_id}
       AND check_in >= (${day}::date + ${s.start_time}) AT TIME ZONE ${s.timezone}
-      AND check_in < (${day}::date + ${s.end_time}) AT TIME ZONE ${s.timezone}
+      AND check_in < (${day}::date + CASE WHEN ${s.end_time}<${s.start_time} THEN 1 ELSE 0 END + ${s.end_time}) AT TIME ZONE ${s.timezone}
       ORDER BY check_in DESC LIMIT 1`;
-    if(nowM>=startM+10 && nowM<startM+70 && (!attendance.length || minutes(new Date(attendance[0].check_in).toLocaleTimeString("en-GB",{timeZone:s.timezone,hour12:false}))>startM+10)){
+    const overnight=endM<startM;\n    const missedWindow=(nowM>=startM+10 && nowM<startM+70)||(overnight && nowM<endM);\n    if(missedWindow && (!attendance.length || minutes(new Date(attendance[0].check_in).toLocaleTimeString("en-GB",{timeZone:s.timezone,hour12:false}))>startM+10)){
       const msg="تنبيه تأخر حضور: لم يُسجل بدء الوردية في موعدها للموظف "+s.agent_name+".";
       const n=await sql`INSERT INTO wf_notifications(id,company_id,agent_id,notification_type,reference_date,message)
         VALUES(${"nt_"+randomUUID()},${s.company_id},${s.agent_id},'missed_checkin',${day}::date,${msg})
