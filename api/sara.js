@@ -142,6 +142,7 @@ export default async function handler(req,res){
 const context=JSON.stringify({tasks,events,memory,history:history.reverse()});
       let teamContext="";
       const teamCompanyId=String(body.teamCompanyId||"");
+      const teamProjectName=String(body.teamProjectName||"").slice(0,160);
       if(teamCompanyId){
         const access=await workforceSql`SELECT m.membership_role FROM wf_memberships m JOIN wf_companies c ON c.id=m.company_id AND c.status='active' WHERE m.company_id=${teamCompanyId} AND m.user_id=${user.id} AND m.status='active' LIMIT 1`;
         if(access.length){
@@ -154,7 +155,7 @@ const context=JSON.stringify({tasks,events,memory,history:history.reverse()});
             workforceSql`SELECT at.id,at.agent_id,a.name AS agent_name,a.role,at.check_in,at.check_out,at.status FROM wf_attendance at JOIN wf_agents a ON a.id=at.agent_id AND a.company_id=at.company_id WHERE at.company_id=${teamCompanyId} ORDER BY at.check_in DESC LIMIT 60`,
             workforceSql`SELECT r.id,r.agent_id,a.name AS agent_name,a.role,r.report_type,r.report_date,r.summary,r.completed_items,r.pending_items,r.submitted_at FROM wf_daily_reports r JOIN wf_agents a ON a.id=r.agent_id AND a.company_id=r.company_id WHERE r.company_id=${teamCompanyId} ORDER BY r.report_date DESC,r.submitted_at DESC LIMIT 40`
           ]);
-          teamContext=JSON.stringify({company:companyInfo[0]?.name||"",agents:teamAgents,tasks:teamTasks,recentRuns:teamRuns,shifts:teamShifts,attendance:teamAttendance,dailyReports:teamReports});
+          teamContext=JSON.stringify({company:companyInfo[0]?.name||"",selectedProject:teamProjectName||null,agents:teamAgents,tasks:teamTasks,recentRuns:teamRuns,shifts:teamShifts,attendance:teamAttendance,dailyReports:teamReports});
         }
       }
       const response=await requestGemini("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":streamGenerateContent?alt=sse&key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
