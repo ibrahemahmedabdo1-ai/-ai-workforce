@@ -2,9 +2,9 @@
   const roles = [
     ["e0","عمر","مدير التشغيل"],["e1","ليلى","دعم عربي أول"],["e2","كريم","دعم عربي ثانٍ"],["e3","Emma","دعم إنجليزي"],["e4","نور","متابعة التذاكر"],["e5","أحمد","تشغيل OTP"],["e6","مريم","WhatsApp والموردون"],["e7","يوسف","فشل التسليم"],["e8","سارة المالية","المدفوعات"],["e9","محمود","المحافظ والفواتير"],["e10","جنى","متابعة العملاء"],["e11","زياد","مراقبة النظام"],["e12","خالد","الأمن والاحتيال"],["e13","دينا","الجودة والاختبارات"],["e14","مصطفى","المراجعة المالية"],["e15","ملك","التسويق والمبيعات"],["e16","سارة","السكرتيرة الشخصية"]
   ];
-  const teamRoles = roles.filter(r => r[0] !== "e16");
+  let teamRoles = roles.filter(r => r[0] !== "e16");
   const $ = (s) => document.querySelector(s);
-  const state = { employee:"e0", busy:false, endpoint:localStorage.getItem("aw_api_url") || "",  history:[] };
+  const state = { employee:"", companyId:"", busy:false, endpoint:localStorage.getItem("aw_api_url") || "", history:[] };
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const nav = document.querySelector('[data-view="reports"]');
   if (!nav || document.getElementById("view-agents")) return;
@@ -25,10 +25,15 @@
   $("#agentEndpoint").value = state.endpoint;
   async function loadTeam() {
     const url=endpoint("/api/workforce");
-    const r=await fetch(url,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"bootstrap"})});
+    const r=await fetch(url,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"bootstrap",companyId:state.companyId})});
     const d=await r.json();
     if(!r.ok) throw new Error(d.message||d.error||"تعذر تحميل بيانات الفريق");
     if(window.workforceApplyBootstrap) window.workforceApplyBootstrap(d);
+    state.companyId=d.company?.id||"";
+    teamRoles=(d.agents||[]).map(a=>[a.id,a.name,a.role]);
+    if(!teamRoles.some(x=>x[0]===state.employee))state.employee=teamRoles[0]?.[0]||"";
+    choices.innerHTML=teamRoles.map(r=>'<button class="agent-choice '+(r[0]===state.employee?'active':'')+'" data-employee="'+esc(r[0])+'"><b>'+esc(r[1])+'</b><small>'+esc(r[2])+'</small></button>').join("")||'<p class="notice">أنشئ شركة أولاً من لوحة القيادة ليتم تجهيز الموظفين.</p>';
+    if(state.employee){const active=teamRoles.find(x=>x[0]===state.employee);$("#agentSelected").textContent=active[1]+" — "+active[2];}
     $("#agentStatus").textContent="قاعدة بيانات الفريق متصلة • "+(d.agents||[]).length+" موظفاً";
     return d;
   }
@@ -70,10 +75,10 @@
     state.busy=true;$("#agentSend").disabled=true;$("#agentSend").textContent="جارٍ تسجيل المهمة...";
     try{
       const headers={"Content-Type":"application/json"};
-      const created=await fetch(url,{method:"POST",credentials:"include",headers,body:JSON.stringify({action:"task.create",agentId:state.employee,title:task.slice(0,240),description:task,priority:"normal"})});
+      const created=await fetch(url,{method:"POST",credentials:"include",headers,body:JSON.stringify({action:"task.create",companyId:state.companyId,agentId:state.employee,title:task.slice(0,240),description:task,priority:"normal"})});
       const td=await created.json();if(!created.ok)throw new Error(td.message||td.error||"تعذر تسجيل المهمة.");
       $("#agentSend").textContent="جارٍ تشغيل الموظف...";
-      const run=await fetch(url,{method:"POST",credentials:"include",headers,body:JSON.stringify({action:"task.run",id:td.task.id})});
+      const run=await fetch(url,{method:"POST",credentials:"include",headers,body:JSON.stringify({action:"task.run",companyId:state.companyId,id:td.task.id})});
       const d=await run.json();if(!run.ok)throw new Error(d.message||d.error||"تم تسجيل المهمة لكن تعذر تشغيلها.");
       addMessage(d.answer,"assistant","المهمة: "+d.taskId+" • التشغيل: "+d.runId+" • النموذج: "+d.model+" • النتيجة مسودة تحليلية فقط، ولم ينفذ إجراء خارجي.");await loadTeam();
     }catch(err){addMessage("لم تكتمل المهمة: "+err.message,"assistant");}
