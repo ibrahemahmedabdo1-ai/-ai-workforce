@@ -111,7 +111,8 @@ async function processOneTask(sql) {
   const runId=randomUUID();
   const rows=await sql`WITH candidate AS (
     SELECT t.id FROM wf_tasks t JOIN wf_companies c ON c.id=t.company_id AND c.status='active'
-    WHERE t.status='queued' AND (t.due_at IS NULL OR t.due_at<=now())
+    LEFT JOIN wf_agents a ON a.id=t.agent_id AND a.company_id=t.company_id
+    WHERE (t.agent_id IS NULL OR a.status='active') AND t.status='queued' AND (t.due_at IS NULL OR t.due_at<=now())
     ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,t.created_at
     FOR UPDATE OF t SKIP LOCKED LIMIT 1
   ), claimed AS (
