@@ -115,7 +115,7 @@ async function processOneTask(sql) {
     LEFT JOIN wf_agents a ON a.id=t.agent_id AND a.company_id=t.company_id
     WHERE (t.agent_id IS NULL OR a.status='active') AND t.status='queued' AND (t.due_at IS NULL OR t.due_at<=now())
     ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,t.created_at
-    FOR UPDATE OF t SKIP LOCKED LIMIT 1
+    LIMIT 1 FOR UPDATE OF t SKIP LOCKED
   ), claimed AS (
     UPDATE wf_tasks t SET status='in_progress',updated_at=now()
     FROM candidate c WHERE t.id=c.id RETURNING t.*
