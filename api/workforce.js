@@ -95,7 +95,7 @@ export default async function handler(req,res){
     sql`SELECT id,name,role,department,instructions,status,autonomy_level,project_id FROM wf_agents WHERE company_id=${company} ORDER BY created_at`,
     sql`SELECT * FROM wf_tasks WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT * FROM wf_approvals WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
-    sql`SELECT id,task_id,agent_id,status,created_at,finished_at FROM wf_runs WHERE company_id=${company} ORDER BY created_at DESC LIMIT 30`,
+    sql`SELECT id,task_id,agent_id,status,output,error,created_at,finished_at FROM wf_runs WHERE company_id=${company} ORDER BY created_at DESC LIMIT 50`,
     sql`SELECT id,event_type,resource_type,resource_id,details,created_at FROM wf_audit_events WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT * FROM wf_shifts WHERE company_id=${company} ORDER BY weekday,start_time`,
     sql`SELECT * FROM wf_attendance WHERE company_id=${company} ORDER BY check_in DESC LIMIT 100`,
