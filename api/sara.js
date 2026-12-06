@@ -143,7 +143,7 @@ const context=JSON.stringify({tasks,events,memory,history:history.reverse()});
       let teamContext="";
       const teamCompanyId=String(body.teamCompanyId||"");
       if(teamCompanyId){
-        const access=await workforceSql`SELECT membership_role FROM wf_memberships WHERE company_id=${teamCompanyId} AND user_id=${user.id} AND status='active' LIMIT 1`;
+        const access=await workforceSql`SELECT m.membership_role FROM wf_memberships m JOIN wf_companies c ON c.id=m.company_id AND c.status='active' WHERE m.company_id=${teamCompanyId} AND m.user_id=${user.id} AND m.status='active' LIMIT 1`;
         if(access.length){
           const [companyInfo,teamAgents,teamTasks,teamRuns]=await Promise.all([
             workforceSql`SELECT name FROM wf_companies WHERE id=${teamCompanyId} AND status='active'`,
