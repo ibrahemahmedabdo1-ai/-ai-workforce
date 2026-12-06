@@ -52,7 +52,7 @@ export default async function handler(req,res){
  if(!memberships.length)return res.status(403).json({ok:false,error:"COMPANY_ACCESS_DENIED"});
  const membershipRole=memberships[0].membership_role;
  const writeActions=["task.create","task.update","task.run","approval.request","agent.chat","meeting.create","meeting.update","meeting.run"];
- if(writeActions.includes(b.action)&&!["owner","admin","operator"].includes(user.role))return res.status(403).json({ok:false,error:"INSUFFICIENT_ROLE"});
+ if(writeActions.includes(b.action)&&(!["owner","admin","operator"].includes(user.role)||!["owner","admin","operator"].includes(membershipRole)))return res.status(403).json({ok:false,error:"INSUFFICIENT_ROLE"});
  if(b.action==="approval.decide"&&!["owner","admin"].includes(user.role))return res.status(403).json({ok:false,error:"OWNER_OR_ADMIN_REQUIRED"});
  try{
   if(b.action==="bootstrap"){
