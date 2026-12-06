@@ -111,5 +111,5 @@ test("Workforce: bootstrap data and notifications are company scoped", () => {
   const source=readFileSync(new URL("../api/workforce.js", import.meta.url),"utf8");
   assert.match(source,/WHERE company_id=\$\{company\} ORDER BY created_at DESC LIMIT 50/);
   assert.match(source,/FROM wf_notifications WHERE company_id=\$\{company\}/);
-  assert.match(source,/WHERE id=\\$\\{agentId\\} AND company_id=\\$\\{company\\}/);
+  assert.match(source,/WHERE id=\$\{agentId\} AND company_id=\$\{company\}/);
 });
