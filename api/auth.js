@@ -47,6 +47,10 @@ export default async function handler(req,res) {
   if(!process.env.WORKFORCE_DATABASE_URL) return jsonError(res,503,"DATABASE_NOT_CONFIGURED","قاعدة حسابات المنصة غير مضبوطة.");
   const sql=neon(process.env.WORKFORCE_DATABASE_URL), body=req.body||{}, action=String(body.action||"");
   try {
+    if(action==="status") {
+      const count=await sql`SELECT count(*)::int AS count FROM wf_users`;
+      return res.status(200).json({ok:true,ownerExists:Number(count[0]?.count)>0});
+    }
     if(action==="setup-owner") {
       const supplied=String(body.setupToken||""), expected=String(process.env.WORKFORCE_OWNER_SETUP_TOKEN||"");
       const a=Buffer.from(supplied),b=Buffer.from(expected);
