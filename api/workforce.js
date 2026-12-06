@@ -8,7 +8,7 @@ export default async function handler(req,res){
  const origin=String(req.headers.origin||"");if(allowedOrigins.has(origin))res.setHeader("Access-Control-Allow-Origin",origin);
  res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Workforce-Access-Code");
  if(req.method==="OPTIONS")return allowedOrigins.has(origin)?res.status(204).end():res.status(403).end();if(req.method!=="POST")return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
- const code=String(req.headers["x-workforce-access-code"]||"");const expected=String(process.env.WORKFORCE_ACCESS_CODE||"");const a=Buffer.from(code),b=Buffer.from(expected);if(!expected||a.length!==b.length||!timingSafeEqual(a,b))return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
+ const code=String(req.headers["x-workforce-access-code"]||"");const expected=String(process.env.WORKFORCE_ACCESS_CODE||"");const suppliedCode=Buffer.from(code),expectedCode=Buffer.from(expected);if(!expected||suppliedCode.length!==expectedCode.length||!timingSafeEqual(suppliedCode,expectedCode))return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
  if(!process.env.WORKFORCE_DATABASE_URL)return res.status(503).json({ok:false,error:"DATABASE_NOT_CONFIGURED"});
  const owner=createHash("sha256").update(code).digest("hex");const company="otpprovider";const sql=neon(process.env.WORKFORCE_DATABASE_URL);const b=req.body||{};
  try{
