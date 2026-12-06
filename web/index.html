@@ -14,6 +14,9 @@
   <button class="nav active" data-view="overview">▦ <span>نظرة عامة</span></button>
   <button class="nav" data-view="employees">♙ <span>الموظفون</span><em id="employeeCount">17</em></button>
   <button class="nav" data-view="tasks">✓ <span>المهام</span></button>
+  <button class="nav" data-view="projects">▣ <span>المشاريع</span></button>
+  <button class="nav" data-view="schedules">◷ <span>الورديات</span></button>
+  <button class="nav" data-view="attendance">◉ <span>الحضور والتقارير</span></button>
   <button class="nav" data-view="knowledge">▤ <span>ملفات المعرفة</span></button>
   <button class="nav" data-view="approvals">⚑ <span>الموافقات</span><em id="approvalCount">0</em></button>
   <button class="nav" data-view="reports">▥ <span>التقارير</span></button>
@@ -21,7 +24,7 @@
   <div class="sidebar-bottom"><div class="owner-chip"><div class="avatar owner">IA</div><div><b>المالك</b><small>صلاحية كاملة محلياً</small></div></div><span class="version">Foundation • v0.1</span></div>
 </aside>
 <main class="main">
-<header class="topbar"><div><div class="eyebrow">AI WORKFORCE / OTPPROVIDER</div><h1 id="pageTitle">نظرة عامة</h1></div><div class="top-actions"><span class="status"><i></i> خادم التشغيل متصل • تفعيل النموذج مطلوب</span><button class="primary" id="quickTask">＋ مهمة جديدة</button></div></header>
+<header class="topbar"><div><div class="eyebrow">AI WORKFORCE / OTPPROVIDER</div><h1 id="pageTitle">نظرة عامة</h1></div><div class="top-actions"><select id="companySelect" aria-label="الشركة النشطة"><option value="">اختر الشركة</option></select><button class="secondary" id="addCompany">＋ شركة</button><span class="status"><i></i> خادم التشغيل متصل • تفعيل النموذج مطلوب</span><button class="primary" id="quickTask">＋ مهمة جديدة</button></div></header>
 <section id="view-overview" class="view active">
   <div class="welcome"><div><span class="eyebrow light">مساحة الشركة النشطة</span><h2>إدارة فريقك بوضوح،<br>وتشغيل أكثر انضباطاً.</h2><p>اجمع الموظفين والمهام والمعرفة والموافقات في مركز واحد.</p></div><div class="welcome-art">✳<span>AI</span></div></div>
   <div class="stats"><article class="stat"><span>إجمالي الموظفين</span><strong id="statEmployees">17</strong><small>16 موظف تشغيل + سارة الشخصية</small></article><article class="stat"><span>المهام المفتوحة</span><strong id="statTasks">0</strong><small>تحتاج متابعة أو تنفيذ</small></article><article class="stat"><span>بانتظار الموافقة</span><strong id="statApprovals">0</strong><small>إجراءات لا تنفذ دون إذن</small></article><article class="stat"><span>ملفات المعرفة</span><strong id="statKnowledge">0</strong><small>ملفات مسجلة في هذا الجهاز</small></article></div>
@@ -39,9 +42,12 @@
  <div class="toolbar"><div><h2>المهام</h2><p>سجل المهام وحالتها والموظف المسؤول.</p></div><button class="primary" id="addTask">＋ إنشاء مهمة</button></div>
  <div id="taskList" class="task-list panel empty">لا توجد مهام مسجلة.</div>
 </section>
+<section id="view-projects" class="view"><div class="toolbar"><div><h2>المشاريع</h2><p>كل مشروع له موظفون ومهام وملفات معرفة خاصة به.</p></div><button class="primary" id="addProject">＋ مشروع جديد</button></div><div id="projectList" class="panel empty">لا توجد مشاريع بعد.</div></section>
+<section id="view-schedules" class="view"><div class="toolbar"><div><h2>الورديات</h2><p>جداول فردية بتوقيت القاهرة، مع إمكانية تداخل الورديات لتغطية اليوم.</p></div><button class="primary" id="addShift">＋ وردية</button></div><div id="shiftList" class="panel empty">لا توجد ورديات مسجلة.</div></section>
+<section id="view-attendance" class="view"><div class="toolbar"><div><h2>الحضور والتقارير اليومية</h2><p>تسجيل بداية ونهاية الوردية وتقارير الإنجاز والمتبقي.</p></div><button class="primary" id="addDailyReport">＋ تقرير يومي</button></div><div id="attendanceList" class="panel empty">لا توجد سجلات حضور.</div><div class="section-head"><div><h3>تقارير الموظفين</h3></div></div><div id="dailyReportList" class="panel empty">لا توجد تقارير.</div></section>
 <section id="view-knowledge" class="view">
  <div class="toolbar"><div><h2>ملفات المعرفة</h2><p>سجل الملفات والسياسات التي يحتاجها كل موظف.</p></div><label class="primary upload">＋ إضافة ملفات<input id="knowledgeFiles" type="file" multiple hidden></label></div>
- <div class="notice">في هذه النسخة تُسجل أسماء الملفات محلياً فقط. لم يتم رفع محتواها إلى خادم أو استخدامها لتدريب نموذج.</div>
+ <div class="notice">تُرفع الملفات إلى قاعدة بيانات الشركة وتُربط بمشروع أو موظف. الحد الأقصى 2 ميجابايت للملف.</div>
  <div id="knowledgeList" class="panel empty">لم تتم إضافة ملفات بعد.</div>
 </section>
 <section id="view-approvals" class="view">
