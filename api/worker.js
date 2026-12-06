@@ -48,7 +48,8 @@ async function monitorShifts(sql) {
       AND check_in < (${day}::date + CASE WHEN ${s.end_time}<${s.start_time} THEN 1 ELSE 0 END + ${s.end_time}) AT TIME ZONE ${s.timezone}
       ORDER BY check_in DESC LIMIT 1`;
     const overnight=endM<startM;
-    const missedWindow=(nowM>=startM+10 && nowM<startM+70)||(overnight && nowM<endM);\n    if(missedWindow && (!attendance.length || minutes(new Date(attendance[0].check_in).toLocaleTimeString("en-GB",{timeZone:s.timezone,hour12:false}))>startM+10)){
+    const missedWindow=(nowM>=startM+10 && nowM<startM+70)||(overnight && nowM<endM);
+    if(missedWindow && (!attendance.length || minutes(new Date(attendance[0].check_in).toLocaleTimeString("en-GB",{timeZone:s.timezone,hour12:false}))>startM+10)){
       const msg="تنبيه تأخر حضور: لم يُسجل بدء الوردية في موعدها للموظف "+s.agent_name+".";
       const n=await sql`INSERT INTO wf_notifications(id,company_id,agent_id,notification_type,reference_date,message)
         VALUES(${"nt_"+randomUUID()},${s.company_id},${s.agent_id},'missed_checkin',${day}::date,${msg})
