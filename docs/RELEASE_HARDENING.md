@@ -5,18 +5,22 @@ This branch is a pre-release hardening pass. It is not a production release.
 ## Changes in this branch
 - API CORS is restricted to the deployed web origin and local development origins.
 - OPTIONS preflight requests from unlisted origins are rejected.
-- Shared access-code comparisons use Node.js constant-time comparison.
+- Email/password authentication uses scrypt password hashes, HttpOnly session cookies, and server-side session expiry.
+- Exactly one Owner account is allowed; only Owner can create team accounts.
+- Sara requires the Owner session; workforce actions enforce role gates.
 - Responses remain no-store.
 
 ## Required configuration checks
-- `WORKFORCE_ACCESS_CODE`: Vercel Secret in Production and Preview; use a fresh value if any previous value was pasted into chat, logs, or screenshots.
+- `WORKFORCE_OWNER_SETUP_TOKEN`: one-time Vercel Secret used to create the first Owner; remove it after setup.
+- Apply `db/migrations/0001_authentication.sql` manually to the dedicated `ai-workforce-core` database only.
+- `WORKFORCE_DATABASE_URL`: dedicated Workforce database, never OTPProvider production.
 - `DATABASE_URL`: Sara database only.
-- `WORKFORCE_DATABASE_URL`: company workforce database only.
 - `GEMINI_API_KEY`: server-side Secret only; never expose it to browser code.
+- Owner chooses the initial email/password in first-run setup; passwords must be 12–128 characters. Owner can create Admin, Operator, Support, and Viewer accounts.
 - Confirm the deployed frontend origin is included in the API allowlist before testing from any custom domain.
 
 ## Known gaps — do not mark release-ready until closed
-1. Replace the shared access code with per-user authentication and server-side sessions; enforce owner/admin/support/agent permissions on every action.
+1. Add authentication rate limiting, account lockout/abuse controls, session revocation and CSRF review before public release.
 2. Add request rate limiting and abuse controls for authentication and Gemini usage.
 3. Add durable queue + worker for scheduled and long-running tasks; current task.run is synchronous.
 4. Add retry policy, idempotency keys, lease/lock handling, and dead-letter visibility.
