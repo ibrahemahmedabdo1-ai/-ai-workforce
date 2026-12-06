@@ -66,7 +66,7 @@ test("Auth: password hashes verify without storing plaintext", async () => {
   const password = "Correct-Horse-Battery-42";
   const encoded = await hashPassword(password);
   assert.notEqual(encoded, password);
-  assert.match(encoded, /^scrypt\\$16384\\$8\\$1\\$/);
+  assert.equal(encoded.startsWith("scrypt$16384$8$1$"), true);
   assert.equal(await verifyPassword(password, encoded), true);
   assert.equal(await verifyPassword("incorrect-password", encoded), false);
 });
