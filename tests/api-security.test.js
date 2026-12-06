@@ -119,7 +119,7 @@ test("Workforce: bootstrap data and notifications are company scoped", () => {
 test("Android: loads the hosted HTTPS origin so secure auth cookies are first-party", () => {
   const source = readFileSync(new URL("../android/app/src/main/java/com/aiworkforce/app/MainActivity.java", import.meta.url), "utf8");
   assert.match(source, /cookieManager\.setAcceptCookie\(true\)/);
-  assert.match(source, /webView\.loadUrl\(APP_URL\)/);
+  assert.match(source, /webView\.loadUrl\(APP_URL\s*\+\s*["\']sara\.html["\']\)/);
   assert.match(source, /https:\/\/ai-workforce-free-git-release-hardening-and-0ea7b5-otpprovider\.vercel\.app/);
   assert.doesNotMatch(source, /file:\/\/\/android_asset/);
 });
