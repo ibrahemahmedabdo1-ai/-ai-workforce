@@ -1,0 +1,35 @@
+name: API security checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "release/**"]
+
+jobs:
+  api-security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Check API syntax
+        run: |
+          node --check api/auth.js
+          node --check api/_session.js
+          node --check api/sara.js
+          node --check api/workforce.js
+          node --check api/worker.js
+          node --check api/health.js
+          node --check web/auth.js
+          node --check web/agent.js
+          node --check web/app.js
+          node --check web/sara.js
+          node --check tests/api-security.test.js
+      - name: Run API security tests
+        run: node --test tests/api-security.test.js

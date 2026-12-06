@@ -14,6 +14,9 @@
   <button class="nav active" data-view="overview">▦ <span>نظرة عامة</span></button>
   <button class="nav" data-view="employees">♙ <span>الموظفون</span><em id="employeeCount">17</em></button>
   <button class="nav" data-view="tasks">✓ <span>المهام</span></button>
+  <button class="nav" data-view="projects">▣ <span>المشاريع</span></button>
+  <button class="nav" data-view="schedules">◷ <span>الورديات</span></button>
+  <button class="nav" data-view="attendance">◉ <span>الحضور والتقارير</span></button>
   <button class="nav" data-view="knowledge">▤ <span>ملفات المعرفة</span></button>
   <button class="nav" data-view="approvals">⚑ <span>الموافقات</span><em id="approvalCount">0</em></button>
   <button class="nav" data-view="reports">▥ <span>التقارير</span></button>
@@ -21,7 +24,7 @@
   <div class="sidebar-bottom"><div class="owner-chip"><div class="avatar owner">IA</div><div><b>المالك</b><small>صلاحية كاملة محلياً</small></div></div><span class="version">Foundation • v0.1</span></div>
 </aside>
 <main class="main">
-<header class="topbar"><div><div class="eyebrow">AI WORKFORCE / OTPPROVIDER</div><h1 id="pageTitle">نظرة عامة</h1></div><div class="top-actions"><span class="status"><i></i> خادم التشغيل متصل • تفعيل النموذج مطلوب</span><button class="primary" id="quickTask">＋ مهمة جديدة</button></div></header>
+<header class="topbar"><div><div class="eyebrow">AI WORKFORCE / OTPPROVIDER</div><h1 id="pageTitle">نظرة عامة</h1></div><div class="top-actions"><select id="companySelect" aria-label="الشركة النشطة"><option value="">اختر الشركة</option></select><button class="secondary" id="addCompany">＋ شركة</button><button class="secondary" id="addMember">ربط مستخدم</button><span class="status"><i></i> خادم التشغيل متصل • تفعيل النموذج مطلوب</span><button class="primary" id="quickTask">＋ مهمة جديدة</button></div></header>
 <section id="view-overview" class="view active">
   <div class="welcome"><div><span class="eyebrow light">مساحة الشركة النشطة</span><h2>إدارة فريقك بوضوح،<br>وتشغيل أكثر انضباطاً.</h2><p>اجمع الموظفين والمهام والمعرفة والموافقات في مركز واحد.</p></div><div class="welcome-art">✳<span>AI</span></div></div>
   <div class="stats"><article class="stat"><span>إجمالي الموظفين</span><strong id="statEmployees">17</strong><small>16 موظف تشغيل + سارة الشخصية</small></article><article class="stat"><span>المهام المفتوحة</span><strong id="statTasks">0</strong><small>تحتاج متابعة أو تنفيذ</small></article><article class="stat"><span>بانتظار الموافقة</span><strong id="statApprovals">0</strong><small>إجراءات لا تنفذ دون إذن</small></article><article class="stat"><span>ملفات المعرفة</span><strong id="statKnowledge">0</strong><small>ملفات مسجلة في هذا الجهاز</small></article></div>
@@ -39,9 +42,12 @@
  <div class="toolbar"><div><h2>المهام</h2><p>سجل المهام وحالتها والموظف المسؤول.</p></div><button class="primary" id="addTask">＋ إنشاء مهمة</button></div>
  <div id="taskList" class="task-list panel empty">لا توجد مهام مسجلة.</div>
 </section>
+<section id="view-projects" class="view"><div class="toolbar"><div><h2>المشاريع</h2><p>كل مشروع له موظفون ومهام وملفات معرفة خاصة به.</p></div><button class="primary" id="addProject">＋ مشروع جديد</button></div><div id="projectList" class="panel empty">لا توجد مشاريع بعد.</div></section>
+<section id="view-schedules" class="view"><div class="toolbar"><div><h2>الورديات</h2><p>جداول فردية بتوقيت القاهرة، مع إمكانية تداخل الورديات لتغطية اليوم.</p></div><button class="primary" id="addShift">＋ وردية</button></div><div id="shiftList" class="panel empty">لا توجد ورديات مسجلة.</div></section>
+<section id="view-attendance" class="view"><div class="toolbar"><div><h2>الحضور والتقارير اليومية</h2><p>تسجيل بداية ونهاية الوردية وتقارير الإنجاز والمتبقي.</p></div><button class="primary" id="addDailyReport">＋ تقرير يومي</button></div><div id="attendanceList" class="panel empty">لا توجد سجلات حضور.</div><div class="section-head"><div><h3>تقارير الموظفين</h3></div></div><div id="dailyReportList" class="panel empty">لا توجد تقارير.</div></section>
 <section id="view-knowledge" class="view">
- <div class="toolbar"><div><h2>ملفات المعرفة</h2><p>سجل الملفات والسياسات التي يحتاجها كل موظف.</p></div><label class="primary upload">＋ إضافة ملفات<input id="knowledgeFiles" type="file" multiple hidden></label></div>
- <div class="notice">في هذه النسخة تُسجل أسماء الملفات محلياً فقط. لم يتم رفع محتواها إلى خادم أو استخدامها لتدريب نموذج.</div>
+ <div class="toolbar"><div><h2>ملفات المعرفة</h2><p>سجل الملفات والسياسات التي يحتاجها كل موظف.</p></div><select id="knowledgeProject"><option value="">كل الشركة</option></select><select id="knowledgeAgent"><option value="">كل الموظفين</option></select><label class="primary upload">＋ إضافة ملفات<input id="knowledgeFiles" type="file" multiple hidden></label></div>
+ <div class="notice">تُرفع الملفات إلى قاعدة بيانات الشركة وتُربط بمشروع أو موظف. الحد الأقصى 2 ميجابايت للملف.</div>
  <div id="knowledgeList" class="panel empty">لم تتم إضافة ملفات بعد.</div>
 </section>
 <section id="view-approvals" class="view">
@@ -49,12 +55,12 @@
  <div id="approvalList" class="panel empty">لا توجد طلبات موافقة.</div>
 </section>
 <section id="view-reports" class="view">
- <div class="toolbar"><div><h2>التقارير</h2><p>ملخص النشاط المسجل في هذا الجهاز.</p></div><button class="secondary" id="exportData">تصدير البيانات JSON</button></div>
+ <div class="toolbar"><div><h2>التقارير</h2><p>ملخص النشاط المسجل في قاعدة بيانات الشركة النشطة.</p></div><button class="secondary" id="exportData">تصدير البيانات JSON</button></div>
  <div class="stats"><article class="stat"><span>الموظفون</span><strong id="reportEmployees">17</strong></article><article class="stat"><span>إجمالي المهام</span><strong id="reportTasks">0</strong></article><article class="stat"><span>المهام المكتملة</span><strong id="reportDone">0</strong></article><article class="stat"><span>الملفات</span><strong id="reportFiles">0</strong></article></div>
- <div class="notice">التقارير هنا مبنية على بيانات هذا المتصفح فقط، وليست تقارير تشغيل إنتاجية.</div>
+ <div class="notice">التقارير الآلية مبنية على سجلات المهام والحضور الفعلية؛ وهي ملخصات نظامية وليست تقارير كتبها الموظفون بأنفسهم.</div>
 </section>
 <footer>AI Workforce <span>واجهة وخادم API منشوران • نموذج الذكاء الاصطناعي بانتظار مفتاح مجاني</span></footer>
 </main></div>
 <dialog id="modal"><form method="dialog" id="modalForm"><div class="modal-head"><h3 id="modalTitle">إضافة</h3><button class="icon-btn" value="cancel">×</button></div><div id="modalBody"></div><div class="modal-actions"><button class="secondary" value="cancel">إلغاء</button><button class="primary" id="modalSave" value="default">حفظ</button></div></form></dialog>
-<div id="toast" class="toast"></div><script src="app.js"></script><script src="agent.js"></script>
+<div id="toast" class="toast"></div><script src="auth.js"></script><script src="app.js"></script><script src="agent.js"></script>
 </body></html>

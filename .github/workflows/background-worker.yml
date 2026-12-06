@@ -1,0 +1,30 @@
+name: AI Workforce background worker
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * *"
+concurrency:
+  group: ai-workforce-background-worker
+  cancel-in-progress: false
+jobs:
+  run-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate worker secrets
+        env:
+          WORKFORCE_CRON_URL: ${{ secrets.WORKFORCE_CRON_URL }}
+          WORKFORCE_CRON_SECRET: ${{ secrets.WORKFORCE_CRON_SECRET }}
+        run: |
+          test -n "$WORKFORCE_CRON_URL" || (echo "Missing WORKFORCE_CRON_URL secret" && exit 1)
+          test -n "$WORKFORCE_CRON_SECRET" || (echo "Missing WORKFORCE_CRON_SECRET secret" && exit 1)
+      - name: Run one monitoring and queue cycle
+        env:
+          WORKFORCE_CRON_URL: ${{ secrets.WORKFORCE_CRON_URL }}
+          WORKFORCE_CRON_SECRET: ${{ secrets.WORKFORCE_CRON_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --max-time 35 \
+            --request POST "$WORKFORCE_CRON_URL" \
+            --header "x-cron-secret: $WORKFORCE_CRON_SECRET" \
+            --header "content-type: application/json" \
+            --data '{}'
