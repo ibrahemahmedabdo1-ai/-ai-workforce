@@ -20,6 +20,25 @@ export default async function handler(req,res){
   const name=String(b.name||"").trim();if(!name||name.length>120)return res.status(400).json({ok:false,error:"INVALID_COMPANY"});
   const id="co_"+randomUUID();await sql`INSERT INTO wf_companies(id,name,created_by) VALUES(${id},${name},${owner})`;
   await sql`INSERT INTO wf_memberships(company_id,user_id,membership_role) VALUES(${id},${owner},'owner')`;
+  const defaults=[
+   ["عمر","مدير التشغيل","الإدارة","تنسيق التشغيل وتوزيع الأولويات ومراجعة التقارير."],
+   ["ليلى","دعم عربي أول","الدعم","صياغة ردود دعم عربية ومتابعة الحالات المفتوحة."],
+   ["كريم","دعم عربي ثانٍ","الدعم","تحليل استفسارات العملاء وتجهيز مسودات الردود."],
+   ["Emma","English Support","الدعم","Prepare English support replies and case summaries."],
+   ["نور","متابعة التذاكر","الدعم","تصنيف التذاكر وتحديد الأولوية والمتابعة."],
+   ["أحمد","تشغيل OTP","التشغيل","تحليل حالات تشغيل OTP دون إرسال رموز أو تنفيذ معاملات."],
+   ["مريم","WhatsApp والموردون","التشغيل","متابعة حالة قنوات وموردي WhatsApp وإعداد تقارير."],
+   ["يوسف","فشل التسليم","التشغيل","تحليل أسباب الفشل واقتراح خطوات معالجة آمنة."],
+   ["سارة المالية","المدفوعات","المالية","مراجعة سجلات الدفع وتجهيز ملخصات دون تحريك أموال."],
+   ["محمود","المحافظ والفواتير","المالية","مطابقة أرصدة وفواتير تجريبية وإعداد مسودات."],
+   ["جنى","متابعة العملاء","الدعم","إعداد خطط متابعة العملاء وتلخيص المحادثات."],
+   ["زياد","مراقبة النظام","المراقبة والأمن","مراجعة مؤشرات الصحة والتنبيهات المتاحة."],
+   ["خالد","الأمن والاحتيال","المراقبة والأمن","تحليل إشارات المخاطر ورفع توصيات للمراجعة."],
+   ["دينا","الجودة والاختبارات","الجودة والنمو","إعداد حالات اختبار ومراجعة جودة المخرجات."],
+   ["مصطفى","المراجعة المالية","المالية","مراجعة التقارير المالية واكتشاف التناقضات."],
+   ["ملك","التسويق والمبيعات","الجودة والنمو","إعداد أفكار تسويقية ومسودات محتوى ومتابعة فرص."]
+  ];
+  for(const [name,role,department,instructions] of defaults){const agentId="ag_"+randomUUID();await sql`INSERT INTO wf_agents(id,company_id,name,role,department,instructions,created_by) VALUES(${agentId},${id},${name},${role},${department},${instructions},${owner})`;}
   await sendAudit(sql,id,owner,"company.created","company",id,{name});
   return res.status(201).json({ok:true,company:{id,name}});
  }
