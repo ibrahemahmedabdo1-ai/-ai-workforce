@@ -51,7 +51,7 @@ export default async function handler(req,res){
  const memberships=await sql`SELECT membership_role FROM wf_memberships WHERE company_id=${company} AND user_id=${owner} AND status='active' LIMIT 1`;
  if(!memberships.length)return res.status(403).json({ok:false,error:"COMPANY_ACCESS_DENIED"});
  const membershipRole=memberships[0].membership_role;
- const writeActions=["task.create","task.update","task.run","approval.request","agent.chat","meeting.create","meeting.update"];
+ const writeActions=["task.create","task.update","task.run","approval.request","agent.chat","meeting.create","meeting.update","meeting.run"];
  if(writeActions.includes(b.action)&&!["owner","admin","operator"].includes(user.role))return res.status(403).json({ok:false,error:"INSUFFICIENT_ROLE"});
  if(b.action==="approval.decide"&&!["owner","admin"].includes(user.role))return res.status(403).json({ok:false,error:"OWNER_OR_ADMIN_REQUIRED"});
  try{
@@ -100,6 +100,16 @@ export default async function handler(req,res){
    if(!title||title.length>180||!Number.isFinite(startsAt.getTime())||startsAt.getTime()<Date.now()-60000)return res.status(400).json({ok:false,error:"INVALID_MEETING"});
    if(ids.length){const valid=await sql`SELECT id FROM wf_agents WHERE company_id=${company} AND id=ANY(${ids}) AND status='active'`;if(valid.length!==ids.length)return res.status(400).json({ok:false,error:"INVALID_PARTICIPANTS"});}
    const id="mt_"+randomUUID();const rows=await sql`INSERT INTO wf_meetings(id,company_id,title,agenda,starts_at,ends_at,participant_agent_ids,created_by) VALUES(${id},${company},${title},${agenda},${startsAt},${b.endsAt?new Date(b.endsAt):null},${JSON.stringify(ids)}::jsonb,${owner}) RETURNING *`;await sendAudit(sql,company,owner,"meeting.created","meeting",id,{title,participants:ids.length});return res.status(201).json({ok:true,meeting:rows[0]});
+  }
+    if(b.action==="meeting.run"){
+   if(!process.env.GEMINI_API_KEY)return res.status(503).json({ok:false,error:"AI_NOT_CONFIGURED"});
+   const id=String(b.id||"");const rows=await sql`SELECT * FROM wf_meetings WHERE id=${id} AND company_id=${company} LIMIT 1`;const meeting=rows[0];if(!meeting)return res.status(404).json({ok:false,error:"MEETING_NOT_FOUND"});
+   if(meeting.status==="cancelled")return res.status(409).json({ok:false,error:"MEETING_CANCELLED"});
+   const ids=Array.isArray(meeting.participant_agent_ids)?meeting.participant_agent_ids:[];
+   const participants=ids.length?await sql`SELECT id,name,role,department,instructions FROM wf_agents WHERE company_id=${company} AND id=ANY(${ids}) AND status='active'`:[];
+   if(!participants.length)return res.status(400).json({ok:false,error:"NO_MEETING_PARTICIPANTS"});
+   const prompt="أنت منسق اجتماع AI Workforce. أنشئ محضر اجتماع محاكاة تعاوني واضح، بحيث يقدم كل موظف مشارك رأيه من منظور دوره ثم يرد المنسق بقرارات ومهام مقترحة. لا تدّع أن أشخاصاً حقيقيين حضروا؛ المشاركون وكلاء ذكاء اصطناعي. لا تعتمد أرقاماً أو وقائع غير موجودة. لا تنفذ معاملات خارجية أو مالية أو رسائل OTP.\nعنوان الاجتماع: "+meeting.title+"\nجدول الأعمال: "+meeting.agenda+"\nالمشاركون: "+JSON.stringify(participants)+"\nاكتب: مساهمة مختصرة لكل مشارك، نقاط الاتفاق والاختلاف، القرارات المقترحة، المهام التالية والموظف المسؤول عنها.";
+   try{const model=process.env.GEMINI_MODEL||"gemini-3.8-flash";const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:.45,maxOutputTokens:2200}})});const data=await response.json();if(!response.ok)throw new Error(data.error?.message||"MODEL_ERROR");const summary=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).map(p=>p.text||"").join("\n").trim();if(!summary)throw new Error("EMPTY_RESPONSE");const updated=await sql`UPDATE wf_meetings SET status='completed',summary=${summary},updated_at=now() WHERE id=${id} AND company_id=${company} RETURNING *`;await sendAudit(sql,company,owner,"meeting.completed","meeting",id,{participants:participants.length,model});return res.status(200).json({ok:true,meeting:updated[0],summary,model,meetingMode:"ai_roundtable_simulation"});}catch(e){return res.status(502).json({ok:false,error:"MEETING_RUN_FAILED",message:"تعذر إعداد محضر الاجتماع. تحقق من إعداد Gemini."});}
   }
   if(b.action==="meeting.update"){
    if(!["owner","admin"].includes(membershipRole))return res.status(403).json({ok:false,error:"ADMIN_REQUIRED"});
