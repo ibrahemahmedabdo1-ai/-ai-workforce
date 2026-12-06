@@ -24,6 +24,10 @@
 - قاعدة Sara الشخصية منفصلة عن قاعدة Workforce.
 - يمنع توصيل قاعدة OTPProvider الإنتاجية أو استخدام بيانات عملاء حقيقية في الاختبارات.
 
+## التشغيل المحلي الفوري على Windows
+
+شغّل `RUN_LOCAL_WINDOWS.bat` وفق الخطوات في `docs/LOCAL_RUN_WINDOWS.md`. هذا يستخدم Vercel Development env فقط ويشغّل `vercel dev` محلياً؛ لا ينشر Production.
+
 ## التطوير والاختبار
 
 يتطلب Node.js 22. لتشغيل اختبارات API:
