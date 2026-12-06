@@ -83,3 +83,7 @@ body{background:radial-gradient(ellipse at 50% 0%,#40304c 0%,#17182d 42%,#090d1b
 @keyframes avatarListen{50%{transform:translateY(-5px) scale(1.012)}}
 @media(max-width:700px){.live-stage{min-height:750px;grid-template-columns:1fr;grid-template-rows:auto 1fr auto;padding:14px}.world-stage{grid-template-columns:1fr;grid-template-rows:390px auto;min-height:640px}.avatar-wrap{grid-column:1;grid-row:1;height:390px;width:min(100%,330px)}.room-dialogue{grid-column:1;grid-row:2;margin:0 12px 14px;padding:18px}.room-window{width:34%;height:28%}.stage-actions{grid-row:3}.room-bed{width:55%}}
 @media(prefers-reduced-motion:reduce){.avatar-wrap{animation:none!important}}
+
+.world-stage.room-moving .avatar-wrap{animation:roomWalk .95s cubic-bezier(.2,.7,.2,1) both}
+@keyframes roomWalk{0%{opacity:1;transform:translateX(0) translateY(0) scale(1)}35%{opacity:.45;transform:translateX(34px) translateY(-9px) scale(.97)}65%{opacity:.75;transform:translateX(-18px) translateY(-5px) scale(.99)}100%{opacity:1;transform:translateX(0) translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.world-stage.room-moving .avatar-wrap{animation:none}}
