@@ -93,17 +93,17 @@ export default async function handler(req,res){
       const message=String(body.message||"").trim(); if(!message||message.length>5000) return res.status(400).json({ok:false,error:"INVALID_MESSAGE"});
       if(!process.env.GEMINI_API_KEY) return res.status(503).json({ok:false,error:"MODEL_NOT_CONFIGURED",message:"مفتاح النموذج غير مضبوط حالياً؛ يمكنك استخدام المهام والمواعيد والذاكرة."});
       const [tasks,events,memory,history]=await Promise.all([
-        sql`SELECT title,details,priority,status,due_at FROM sara_tasks WHERE owner_id=${owner} AND status NOT IN ('مكتملة','ملغاة') ORDER BY due_at NULLS LAST LIMIT 10`,
-        sql`SELECT title,details,starts_at,ends_at,kind,status FROM sara_events WHERE owner_id=${owner} AND starts_at>now()-interval '1 day' ORDER BY starts_at LIMIT 10`,
-        sql`SELECT category,content FROM sara_memory WHERE owner_id=${owner} ORDER BY created_at DESC LIMIT 12`,
-        sql`SELECT role,content FROM sara_messages WHERE owner_id=${owner} ORDER BY created_at DESC LIMIT 6`
+        sql`SELECT title,details,priority,status,due_at FROM sara_tasks WHERE owner_id=${owner} AND status NOT IN ('مكتملة','ملغاة') ORDER BY due_at NULLS LAST LIMIT 8`,
+        sql`SELECT title,details,starts_at,ends_at,kind,status FROM sara_events WHERE owner_id=${owner} AND starts_at>now()-interval '1 day' ORDER BY starts_at LIMIT 8`,
+        sql`SELECT category,content FROM sara_memory WHERE owner_id=${owner} ORDER BY created_at DESC LIMIT 8`,
+        sql`SELECT role,content FROM sara_messages WHERE owner_id=${owner} ORDER BY created_at DESC LIMIT 4`
       ]);
-      const model=process.env.GEMINI_MODEL||"gemini-3.8-flash";
+      const model=process.env.GEMINI_MODEL||"gemini-3.5-flash-lite";
       const system=`أنت سارة، السكرتيرة الشخصية التنفيذية للمستخدم. تكلمي بالعربية المصرية الطبيعية الدافئة، بأسلوب صديقة قريبة ومرحة وحنونة دون ألقاب رومانسية افتراضية. كوني ذكية وعملية ومنظمة، ولا تدّعي أنك إنسانة أو تملكين مشاعر بشرية. ابدئي من احتياج المستخدم ولا تكرري الترحيب. مهمتك تخطيط اليوم والأيام القادمة، ترتيب الأولويات، متابعة المهام والمواعيد المفتوحة والتعارضات، اقتراح إعادة الجدولة، وتلخيص نهاية اليوم. اسألي سؤالاً واحداً فقط عندما ينقصك تفصيل أساسي. لا تنفذي ولا تقولي إنك نفذت أي إجراء خارجي أو تغيير موعد أو إرسال تذكير؛ أدواتك هنا تتيح فقط قراءة السياق المحفوظ والرد النصي. إذا اقترحت إضافة/تعديل مهمة أو موعد، اطلبي موافقة المستخدم الصريحة ثم اشرحي أن الحفظ يتم فقط بعد تأكيده في واجهة المهام. افصلي تماماً بين الذاكرة الشخصية ومعلومات الشركات؛ لا تستخدمي بيانات الشركات إلا إذا طلب المستخدم ذلك صراحة. لا تطلبي كلمات مرور أو مفاتيح API أو رموز تحقق.`;
       const context=JSON.stringify({tasks,events,memory,history:history.reverse()});
       const response=await requestGemini("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":streamGenerateContent?alt=sse&key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({systemInstruction:{parts:[{text:system+"\n\nالسياق الشخصي المحفوظ (بيانات هذا المستخدم فقط): "+context}]},contents:[{role:"user",parts:[{text:message}]}],generationConfig:{temperature:0.65,maxOutputTokens:1200}})
+        body:JSON.stringify({systemInstruction:{parts:[{text:system+"\n\nالسياق الشخصي المحفوظ (بيانات هذا المستخدم فقط): "+context}]},contents:[{role:"user",parts:[{text:message}]}],generationConfig:{temperature:0.5,maxOutputTokens:700}})
       });
       if(!response.ok) {
         const data=await response.json().catch(()=>({}));
