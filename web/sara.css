@@ -296,3 +296,10 @@ header .back{display:none!important}
 @keyframes typingDots{0%{opacity:.35;clip-path:inset(0 70% 0 0)}50%{opacity:1;clip-path:inset(0 35% 0 0)}100%{opacity:.55;clip-path:inset(0 0 0 0)}}
 @media(max-width:700px){.world-stage{min-height:500px;background-position:center}.avatar-wrap{height:360px;width:min(78vw,340px)}.room-dialogue{margin:12px;padding:17px;align-self:end;grid-column:1/-1}.room-dialogue h2{font-size:22px}.room-dialogue p{font-size:13px;min-height:0}}
 @media(prefers-reduced-motion:reduce){.avatar-wrap,#saraAvatar,.bubble.sara.typing:after{animation:none!important}}
+
+/* Sara execution controls and company connection */
+#teamCompanySelect{width:auto;min-width:150px;max-width:240px;border-color:#756184;background:#171a30;color:#f7e9dd}
+#teamLinkStatus{display:inline-flex;align-items:center;min-height:34px;padding:6px 10px;border:1px solid #49405d;border-radius:10px;color:#d9c5dc;background:#171a30;font-size:12px}
+.chat-head{align-items:flex-start;flex-wrap:wrap}
+.voice-actions{align-items:center}
+@media(max-width:650px){#teamCompanySelect{flex:1 1 100%;max-width:none}.chat-head{gap:10px}.voice-actions{align-items:stretch}.voice-actions #teamLinkStatus{flex:1 1 100%;justify-content:center}}
