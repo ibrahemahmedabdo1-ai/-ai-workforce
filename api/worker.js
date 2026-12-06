@@ -81,6 +81,31 @@ async function monitorShifts(sql) {
   return {shifts:shifts.length,alerts,reports};
 }
 
+async function generateWithFallback(prompt) {
+  const primary=process.env.GEMINI_MODEL||"gemini-3.8-flash";
+  const models=[...new Set([primary,"gemini-3.6-flash","gemini-3.5-flash-lite"])];
+  let lastError=null;
+  for(let i=0;i<models.length;i++){
+    const model=models[i],attempts=i===0?2:1;
+    for(let attempt=0;attempt<attempts;attempt++){
+      try{
+        const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
+          method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:.35,maxOutputTokens:1400}})
+        });
+        const data=await response.json().catch(()=>({}));
+        if(response.ok)return {data,model};
+        lastError=Object.assign(new Error(data.error?.message||"MODEL_ERROR"),{status:response.status});
+        if([400,401,403].includes(response.status))break;
+        if(![429,500,502,503,504].includes(response.status)||attempt+1===attempts)break;
+      }catch(error){lastError=error;if(attempt+1===attempts)break;}
+      await new Promise(resolve=>setTimeout(resolve,600*(attempt+1)));
+    }
+    if([400,401,403].includes(Number(lastError?.status)))throw lastError;
+  }
+  throw lastError||new Error("MODEL_UNAVAILABLE");
+}
+
 async function processOneTask(sql) {
   if(!process.env.GEMINI_API_KEY)return {processed:false,reason:"MODEL_NOT_CONFIGURED"};
   const runId=randomUUID();
@@ -108,10 +133,8 @@ async function processOneTask(sql) {
       ORDER BY created_at DESC LIMIT 4`;
     const knowledge=files.map(f=>"\\n"+f.filename+":\\n"+Buffer.from(f.content_base64,"base64").toString("utf8").slice(0,5000)).join("\\n").slice(0,12000);
     const prompt="أنت موظف متخصص في AI Workforce. قدّم تحليلاً ومخرجات قابلة للمراجعة فقط. لا تنفذ إجراءات خارجية أو مالية أو إرسال OTP أو تعديل بيانات. لا تدّع إنجازاً غير مثبت.\\nالموظف: "+(t.agent_name||"مساعد عام")+" — "+(t.agent_role||"محلل")+"\\nتعليمات الدور: "+(t.agent_instructions||"حلل المهمة")+"\\nالمهمة: "+t.title+"\\nالتفاصيل: "+t.description+"\\nملفات المعرفة:"+knowledge;
-    const model=process.env.GEMINI_MODEL||"gemini-3.5-flash-lite";
-    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:.35,maxOutputTokens:1400}})});
-    const data=await response.json().catch(()=>({}));
-    if(!response.ok)throw Object.assign(new Error(data.error?.message||"MODEL_ERROR"),{status:response.status});
+    const generated=await generateWithFallback(prompt);
+    const {data,model}=generated;
     const answer=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).map(p=>p.text||"").join("\\n").trim();
     if(!answer)throw new Error("EMPTY_MODEL_RESPONSE");
     await sql`UPDATE wf_runs SET status='completed',output=${JSON.stringify({answer,model,execution:"analysis_only",worker:true})}::jsonb,evidence=${JSON.stringify([{type:"scheduled_worker",model}])}::jsonb,finished_at=now() WHERE id=${runId}`;
