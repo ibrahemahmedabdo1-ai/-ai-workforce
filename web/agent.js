@@ -24,6 +24,7 @@
   choices.innerHTML = teamRoles.map(r => '<button class="agent-choice '+(r[0]===state.employee?'active':'')+'" data-employee="'+r[0]+'"><b>'+esc(r[1])+'</b><small>'+esc(r[2])+'</small></button>').join("");
   $("#agentEndpoint").value = state.endpoint;
   async function loadTeam() {
+    state.companyId=window.workforceActiveCompanyId||state.companyId;
     const url=endpoint("/api/workforce");
     const r=await fetch(url,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"bootstrap",companyId:state.companyId})});
     const d=await r.json();
