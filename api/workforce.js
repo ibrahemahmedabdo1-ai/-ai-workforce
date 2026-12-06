@@ -95,6 +95,18 @@ export default async function handler(req,res){
      }
     }
    }
+   if(["owner","admin"].includes(membershipRole)){
+    const extras=TEAM_DEFAULTS.slice(16);
+    const present=await sql`SELECT role FROM wf_agents WHERE company_id=${company}`;
+    const roles=new Set(present.map(row=>row.role));
+    for(const [name,role,department,instructions] of extras){
+     if(roles.has(role))continue;
+     const agentId="ag_"+randomUUID();
+     await sql`INSERT INTO wf_agents(id,company_id,name,role,department,instructions,created_by) VALUES(${agentId},${company},${name},${role},${department},${instructions},${owner})`;
+     roles.add(role);
+    }
+    if(extras.some(row=>roles.has(row[1])))await sendAudit(sql,company,owner,"team.specialists_synced","team",company,{added:extras.length});
+   }
    await sql`CREATE TABLE IF NOT EXISTS wf_notifications(id text PRIMARY KEY,company_id text NOT NULL,agent_id text NOT NULL,notification_type text NOT NULL,reference_date date NOT NULL,message text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),read_at timestamptz,UNIQUE(company_id,agent_id,notification_type,reference_date))`;
    const [companyRows,companies,projects,agents,tasks,approvals,runs,audit,shifts,attendance,reports,files,meetings]=await Promise.all([
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
