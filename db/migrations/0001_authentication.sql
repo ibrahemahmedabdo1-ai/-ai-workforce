@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS wf_users (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX IF NOT EXISTS wf_single_owner_idx ON wf_users ((role)) WHERE role='owner';
 CREATE TABLE IF NOT EXISTS wf_sessions (
   id uuid PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES wf_users(id) ON DELETE CASCADE,
