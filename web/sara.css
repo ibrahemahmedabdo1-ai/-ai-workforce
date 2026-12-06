@@ -87,3 +87,58 @@ body{background:radial-gradient(ellipse at 50% 0%,#40304c 0%,#17182d 42%,#090d1b
 .world-stage.room-moving .avatar-wrap{animation:roomWalk .95s cubic-bezier(.2,.7,.2,1) both}
 @keyframes roomWalk{0%{opacity:1;transform:translateX(0) translateY(0) scale(1)}35%{opacity:.45;transform:translateX(34px) translateY(-9px) scale(.97)}65%{opacity:.75;transform:translateX(-18px) translateY(-5px) scale(.99)}100%{opacity:1;transform:translateX(0) translateY(0) scale(1)}}
 @media(prefers-reduced-motion:reduce){.world-stage.room-moving .avatar-wrap{animation:none}}
+
+
+/* Mobile viewport and keyboard-safe layout */
+html{width:100%;max-width:100%;overflow-x:hidden}
+body{width:100%;max-width:100%;min-height:100dvh;overflow-x:hidden}
+.shell{width:100%;min-width:0;max-width:1180px}
+header,.brand,.section-title,.chat-head{min-width:0}
+header{flex-wrap:wrap}
+header>*{min-width:0}
+.live-stage,.world-stage,.pane,.messages,.room-dialogue{min-width:0;max-width:100%}
+textarea,input,select,button{max-width:100%}
+img,video,canvas,model-viewer{max-width:100%}
+.messages{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+.bubble{min-width:0;overflow-wrap:anywhere;word-break:break-word}
+#chatForm textarea{min-width:0;max-width:100%}
+@media(max-width:700px){
+  .shell{padding:10px}
+  header{gap:8px}
+  .back{flex:0 0 auto}
+  .brand{flex:1 1 120px;justify-content:center}
+  header>.ghost{flex:0 0 auto;padding:8px 10px;font-size:12px}
+  .live-stage{width:100%;min-height:0;height:auto;padding:12px;grid-template-columns:minmax(0,1fr);overflow:hidden}
+  .world-stage{width:100%;min-height:0;height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(230px,48vh) auto;overflow:hidden}
+  .avatar-wrap{width:min(100%,280px);height:min(48vh,330px);min-height:220px}
+  .room-dialogue{width:calc(100% - 12px);margin:0 6px 10px;padding:14px;overflow-wrap:anywhere}
+  .room-dialogue h2{font-size:clamp(21px,6vw,28px)}
+  .room-dialogue p{min-height:0}
+  .stage-top{flex-wrap:wrap;font-size:12px}
+  .stage-mode{font-size:9px}
+  .stage-actions{width:100%;gap:7px}
+  .stage-actions button{min-width:0;flex:1 1 110px}
+  nav{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+  .pane{padding:12px;min-height:0}
+  .messages{height:clamp(220px,42dvh,420px);min-height:0;padding:12px}
+  #chatForm{display:flex;flex-direction:row;align-items:flex-end;gap:7px}
+  #chatForm textarea{flex:1 1 auto;width:1%;min-height:48px;max-height:112px}
+  #chatForm button{flex:0 0 auto;width:auto;white-space:nowrap}
+  .composer-tools,.selected-files,.voice-actions{max-width:100%}
+  .image-bubble{max-width:100%}
+  dialog{max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);overflow:auto}
+  .gate{width:100%;max-width:390px;margin:5vh auto;padding:22px}
+}
+@media(max-width:380px){
+  .shell{padding:8px}
+  .brand h1{font-size:16px}
+  .brand p{display:none}
+  header>.ghost{font-size:11px;padding:7px}
+  .live-stage{padding:9px}
+  .world-stage{grid-template-rows:minmax(205px,42vh) auto}
+  .avatar-wrap{height:min(42vh,270px);min-height:200px}
+  .room-dialogue{padding:11px}
+  #chatForm{flex-direction:column;align-items:stretch}
+  #chatForm textarea{width:100%}
+  #chatForm button{width:100%}
+}
