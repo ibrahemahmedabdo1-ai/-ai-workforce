@@ -24,6 +24,7 @@ jobs:
           node --check api/_session.js
           node --check api/sara.js
           node --check api/workforce.js
+          node --check api/worker.js
           node --check api/health.js
           node --check web/auth.js
           node --check web/agent.js
