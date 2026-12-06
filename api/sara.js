@@ -149,7 +149,7 @@ const context=JSON.stringify({tasks,events,memory,history:history.reverse()});
             workforceSql`SELECT name FROM wf_companies WHERE id=${teamCompanyId} AND status='active'`,
             workforceSql`SELECT id,name,role,department,instructions,status FROM wf_agents WHERE company_id=${teamCompanyId} AND status='active' ORDER BY created_at`,
             workforceSql`SELECT t.id,t.title,t.status,t.agent_id,a.name AS agent_name,t.priority,t.created_at,t.updated_at FROM wf_tasks t LEFT JOIN wf_agents a ON a.id=t.agent_id AND a.company_id=t.company_id WHERE t.company_id=${teamCompanyId} AND t.status NOT IN ('cancelled') ORDER BY t.created_at ASC LIMIT 100`,
-            workforceSql`SELECT id,task_id,agent_id,status,created_at,finished_at FROM wf_runs WHERE company_id=${teamCompanyId} ORDER BY created_at DESC LIMIT 30`
+            workforceSql`SELECT id,task_id,agent_id,status,output,error,created_at,finished_at FROM wf_runs WHERE company_id=${teamCompanyId} ORDER BY created_at DESC LIMIT 30`
           ]);
           teamContext=JSON.stringify({company:companyInfo[0]?.name||"",agents:teamAgents,tasks:teamTasks,recentRuns:teamRuns});
         }
