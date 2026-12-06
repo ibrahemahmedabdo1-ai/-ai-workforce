@@ -1,7 +1,8 @@
 import { neon } from "@neondatabase/serverless";
 import { createHash, randomUUID } from "node:crypto";
 import { getSessionUser } from "./_session.js";
-const trustedOrigin=req=>{const origin=String(req.headers.origin||"");if(!origin||["https://ai-workforce-free.vercel.app","http://localhost:3000","http://127.0.0.1:3000"].includes(origin))return true;try{const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim();return !!host&&new URL(origin).host===host}catch{return false}};\nconst sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
+const trustedOrigin=req=>{const origin=String(req.headers.origin||"");if(!origin||["https://ai-workforce-free.vercel.app","http://localhost:3000","http://127.0.0.1:3000"].includes(origin))return true;try{const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim();return !!host&&new URL(origin).host===host}catch{return false}};
+const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'user',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 export default async function handler(req,res){
  const allowedOrigins=new Set(["https://ai-workforce-free.vercel.app","http://localhost:3000","http://127.0.0.1:3000"]);
