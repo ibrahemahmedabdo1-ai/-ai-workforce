@@ -28,11 +28,11 @@ export async function verifyPassword(password, encoded) {
 }
 const hashToken = token => createHash("sha256").update(token).digest("hex");
 const cookie = (token,maxAge=SESSION_SECONDS) => `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
-function headers(req,res) {
+function trustedOrigin(req) {\n  const origin=String(req.headers.origin||"");\n  if(!origin) return true;\n  if(ALLOWED_ORIGINS.has(origin)) return true;\n  try { const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim(); return !!host && new URL(origin).host===host; } catch { return false; }\n}\nfunction headers(req,res) {
   res.setHeader("Cache-Control","no-store");
   res.setHeader("Vary","Origin");
   const origin=String(req.headers.origin||"");
-  if(ALLOWED_ORIGINS.has(origin)) res.setHeader("Access-Control-Allow-Origin",origin);
+  if(trustedOrigin(req) && origin) res.setHeader("Access-Control-Allow-Origin",origin);
   res.setHeader("Access-Control-Allow-Credentials","true");
   res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers","Content-Type");
@@ -41,9 +41,9 @@ function jsonError(res,status,error,message) { return res.status(status).json({o
 export default async function handler(req,res) {
   headers(req,res);
   const origin=String(req.headers.origin||"");
-  if(req.method==="OPTIONS") return ALLOWED_ORIGINS.has(origin)?res.status(204).end():res.status(403).end();
+  if(req.method==="OPTIONS") return trustedOrigin(req)?res.status(204).end():res.status(403).end();
   if(req.method!=="POST") return jsonError(res,405,"METHOD_NOT_ALLOWED","استخدم POST فقط.");
-  if(origin && !ALLOWED_ORIGINS.has(origin)) return jsonError(res,403,"ORIGIN_FORBIDDEN","المصدر غير مسموح.");
+  if(!trustedOrigin(req)) return jsonError(res,403,"ORIGIN_FORBIDDEN","المصدر غير مسموح.");
   if(!process.env.WORKFORCE_DATABASE_URL) return jsonError(res,503,"DATABASE_NOT_CONFIGURED","قاعدة حسابات المنصة غير مضبوطة.");
   const sql=neon(process.env.WORKFORCE_DATABASE_URL), body=req.body||{}, action=String(body.action||"");
   try {
