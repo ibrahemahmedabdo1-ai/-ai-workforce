@@ -29,6 +29,10 @@ cd ai-workforce-local
 
 لا يشغّل `vercel deploy` ولا ينشئ Production deployment. لا ترفع `.env.local` إلى GitHub أو تشارك محتواه.
 
+## إعداد قاعدة بيانات الشركة
+- بعد التأكد من أن `WORKFORCE_DATABASE_URL` يشير إلى مشروع Neon المخصص `ai-workforce-core`، طبّق migration `db/migrations/0003_employee_operations.sql` على قاعدة `neondb` في ذلك المشروع فقط.
+- لا تطبق هذا الملف على قاعدة OTPProvider أو قاعدة Sara. لا يحتوي على بيانات جاهزة؛ ينشأ فريق الـ16 موظفًا عند إنشاء أول شركة من لوحة المنصة.
+
 ## أول دخول
 - افتح `http://localhost:3000`.
 - أنشئ حساب Owner الأول بالبريد وكلمة مرور من 12 إلى 128 حرفاً باستخدام رمز التأسيس الموجود في بيئة Development.
