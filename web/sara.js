@@ -15,7 +15,7 @@ async function streamChat(message){
   const bubble=addBubble("سارة بتكتب لك…","sara");bubble.classList.add("typing");
   try{
     const apiBase=localStorage.getItem("aw_api_url")||(location.protocol==="file:"?"https://ai-workforce-free.vercel.app":"");
-    const response=await fetch(apiBase+"/api/sara",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"chat",message,fileIds:state.selectedFiles.map(f=>f.id),teamCompanyId:state.teamCompanyId,teamProjectId:state.teamProjectId,executionRequested:/نفذ(?:ي|وا|ه|ها|هم)?|نفّذ(?:ي|وا|ه|ها|هم)?|شغّل(?:ي|وا)?|كلف(?:ي|ه|وا)?|وزّع(?:ي|ه|وا)?|ابدأ(?:ي)?\s+التنفيذ/i.test(message)})});
+    const response=await fetch(apiBase+"/api/sara",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"chat",message,fileIds:state.selectedFiles.map(f=>f.id),teamCompanyId:state.teamCompanyId,teamProjectId:state.teamProjectId,teamProjectName:$("#teamProjectSelect")?.selectedOptions?.[0]?.textContent||"",executionRequested:/نفذ(?:ي|وا|ه|ها|هم)?|نفّذ(?:ي|وا|ه|ها|هم)?|شغّل(?:ي|وا)?|كلف(?:ي|ه|وا)?|وزّع(?:ي|ه|وا)?|ابدأ(?:ي)?\s+التنفيذ/i.test(message)})});
     if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.message||data.error||"تعذر الاتصال بسارة")}
     if(!response.body||!response.headers.get("content-type")?.includes("text/event-stream"))throw new Error("الخادم لم يبدأ بث الرد. أعد تشغيل النسخة المحلية.");
     let started=false,buffer="";
