@@ -1,11 +1,14 @@
 import { neon } from "@neondatabase/serverless";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'owner',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 export default async function handler(req,res){
- res.setHeader("Cache-Control","no-store");res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Workforce-Access-Code");
- if(req.method==="OPTIONS")return res.status(204).end();if(req.method!=="POST")return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
- const code=String(req.headers["x-workforce-access-code"]||"");if(!process.env.WORKFORCE_ACCESS_CODE||code!==process.env.WORKFORCE_ACCESS_CODE)return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
+ const allowedOrigins=new Set(["https://ai-workforce-free.vercel.app","http://localhost:3000","http://127.0.0.1:3000"]);
+ res.setHeader("Cache-Control","no-store");res.setHeader("Vary","Origin");
+ const origin=String(req.headers.origin||"");if(allowedOrigins.has(origin))res.setHeader("Access-Control-Allow-Origin",origin);
+ res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Workforce-Access-Code");
+ if(req.method==="OPTIONS")return allowedOrigins.has(origin)?res.status(204).end():res.status(403).end();if(req.method!=="POST")return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
+ const code=String(req.headers["x-workforce-access-code"]||"");const expected=String(process.env.WORKFORCE_ACCESS_CODE||"");const a=Buffer.from(code),b=Buffer.from(expected);if(!expected||a.length!==b.length||!timingSafeEqual(a,b))return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
  if(!process.env.WORKFORCE_DATABASE_URL)return res.status(503).json({ok:false,error:"DATABASE_NOT_CONFIGURED"});
  const owner=createHash("sha256").update(code).digest("hex");const company="otpprovider";const sql=neon(process.env.WORKFORCE_DATABASE_URL);const b=req.body||{};
  try{
