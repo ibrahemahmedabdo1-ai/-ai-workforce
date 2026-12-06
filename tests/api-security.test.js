@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import sara from "../api/sara.js";
 import workforce from "../api/workforce.js";
+import health from "../api/health.js";
 
 function response() {
   return {
@@ -39,3 +40,23 @@ for (const [name, handler] of [["Sara", sara], ["Workforce", workforce]]) {
     assert.equal(res.body?.error, "UNAUTHORIZED");
   });
 }
+
+test("Health: exposes configuration booleans without revealing secret values", async () => {
+  const res = response();
+  health({ method: "GET", headers: { origin: "https://attacker.example" } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body?.ok, true);
+  assert.equal(typeof res.body?.checks?.saraDatabaseConfigured, "boolean");
+  assert.equal(typeof res.body?.checks?.workforceDatabaseConfigured, "boolean");
+  assert.equal(typeof res.body?.checks?.modelConfigured, "boolean");
+  assert.equal(res.headers["Access-Control-Allow-Origin"], undefined);
+  assert.equal(res.headers["Cache-Control"], "no-store");
+  assert.match(res.body?.note || "", /not tested/i);
+});
+
+test("Health: rejects non-GET methods", async () => {
+  const res = response();
+  health({ method: "POST", headers: {} }, res);
+  assert.equal(res.statusCode, 405);
+  assert.equal(res.body?.error, "METHOD_NOT_ALLOWED");
+});
