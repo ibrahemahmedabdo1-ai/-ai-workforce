@@ -1,14 +1,14 @@
 import { neon } from "@neondatabase/serverless";
 import { createHash, randomUUID } from "node:crypto";
 import { getSessionUser } from "./_session.js";
-const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
+const trustedOrigin=req=>{const origin=String(req.headers.origin||"");if(!origin||["https://ai-workforce-free.vercel.app","http://localhost:3000","http://127.0.0.1:3000"].includes(origin))return true;try{const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim();return !!host&&new URL(origin).host===host}catch{return false}};\nconst sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'user',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 export default async function handler(req,res){
  const allowedOrigins=new Set(["https://ai-workforce-free.vercel.app","http://localhost:3000","http://127.0.0.1:3000"]);
  res.setHeader("Cache-Control","no-store");res.setHeader("Vary","Origin");
- const origin=String(req.headers.origin||"");if(allowedOrigins.has(origin))res.setHeader("Access-Control-Allow-Origin",origin);
+ const origin=String(req.headers.origin||"");if(trustedOrigin(req)&&origin)res.setHeader("Access-Control-Allow-Origin",origin);
  res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type");res.setHeader("Access-Control-Allow-Credentials","true");
- if(req.method==="OPTIONS")return allowedOrigins.has(origin)?res.status(204).end():res.status(403).end();if(req.method!=="POST")return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
+ if(req.method==="OPTIONS")return trustedOrigin(req)?res.status(204).end():res.status(403).end();if(req.method!=="POST")return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
  if(!process.env.WORKFORCE_DATABASE_URL)return res.status(503).json({ok:false,error:"DATABASE_NOT_CONFIGURED"});
  const company="otpprovider";const sql=neon(process.env.WORKFORCE_DATABASE_URL);const b=req.body||{};
  let user;try{user=await getSessionUser(req,sql)}catch{return res.status(503).json({ok:false,error:"AUTH_STORAGE_UNAVAILABLE"})}
