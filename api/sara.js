@@ -65,6 +65,30 @@ export default async function handler(req,res){
       ]);
       return res.status(200).json({ok:true,tasks,events,memory,messages:messages.reverse()});
     }
+    if(body.action==="files.list"){
+      await sql`CREATE TABLE IF NOT EXISTS sara_files(id uuid PRIMARY KEY,owner_id text NOT NULL,filename text NOT NULL,mime_type text NOT NULL,size_bytes integer NOT NULL,data_base64 text NOT NULL,created_at timestamptz NOT NULL DEFAULT now())`;
+      const files=await sql`SELECT id,filename,mime_type,size_bytes,created_at FROM sara_files WHERE owner_id=${owner} ORDER BY created_at DESC LIMIT 100`;
+      return res.status(200).json({ok:true,files});
+    }
+    if(body.action==="file.upload"){
+      await sql`CREATE TABLE IF NOT EXISTS sara_files(id uuid PRIMARY KEY,owner_id text NOT NULL,filename text NOT NULL,mime_type text NOT NULL,size_bytes integer NOT NULL,data_base64 text NOT NULL,created_at timestamptz NOT NULL DEFAULT now())`;
+      const filename=String(body.filename||"").replace(/[\\/\\\\]/g,"_").slice(0,180);
+      const mime=String(body.mimeType||"").toLowerCase();
+      const data=String(body.dataBase64||"").replace(/^data:[^,]+,/,"");
+      const allowed=new Set(["image/jpeg","image/png","image/webp","image/gif","application/pdf","text/plain","text/markdown","text/csv","application/json"]);
+      const size=Math.floor(data.length*3/4);
+      if(!filename||!allowed.has(mime)||!data||size>3500000) return res.status(400).json({ok:false,error:"INVALID_FILE",message:"الملف غير مدعوم أو أكبر من 3.5 ميجابايت. الأنواع المدعومة: الصور وPDF وTXT وMD وCSV وJSON."});
+      if(!/^[A-Za-z0-9+/=]+$/.test(data)) return res.status(400).json({ok:false,error:"INVALID_FILE_DATA"});
+      const id=randomUUID();
+      const rows=await sql`INSERT INTO sara_files(id,owner_id,filename,mime_type,size_bytes,data_base64) VALUES(${id},${owner},${filename},${mime},${size},${data}) RETURNING id,filename,mime_type,size_bytes,created_at`;
+      return res.status(201).json({ok:true,file:rows[0]});
+    }
+    if(body.action==="file.delete"){
+      const id=String(body.id||"");
+      if(!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({ok:false,error:"INVALID_FILE_ID"});
+      const rows=await sql`DELETE FROM sara_files WHERE id=${id} AND owner_id=${owner} RETURNING id`;
+      return res.status(200).json({ok:true,deleted:!!rows[0]});
+    }
     if(body.action==="task.create"){
       const title=String(body.title||"").trim(); if(!title||title.length>240) return res.status(400).json({ok:false,error:"INVALID_TITLE"});
       const id=randomUUID();
@@ -98,12 +122,26 @@ export default async function handler(req,res){
         sql`SELECT category,content FROM sara_memory WHERE owner_id=${owner} ORDER BY created_at DESC LIMIT 8`,
         sql`SELECT role,content FROM sara_messages WHERE owner_id=${owner} ORDER BY created_at DESC LIMIT 4`
       ]);
+      const requestedFileIds=Array.isArray(body.fileIds)?body.fileIds.slice(0,4).filter(x=>/^[0-9a-f-]{36}$/i.test(String(x))):[];
+      const uploadedFiles=(await Promise.all(requestedFileIds.map(id=>sql`SELECT id,filename,mime_type,size_bytes,data_base64 FROM sara_files WHERE id=${id} AND owner_id=${owner} LIMIT 1`))).flat();
+      const totalAttachmentBytes=uploadedFiles.reduce((n,f)=>n+Number(f.size_bytes||0),0);
+      if(totalAttachmentBytes>8000000) return res.status(413).json({ok:false,error:"ATTACHMENTS_TOO_LARGE",message:"إجمالي الملفات المرفقة أكبر من 8 ميجابايت."});
+      const userParts=[{text:message}];
+      for(const file of uploadedFiles){
+        if(file.mime_type.startsWith("image/")||file.mime_type==="application/pdf"){
+          userParts.push({inline_data:{mime_type:file.mime_type,data:file.data_base64}});
+          userParts.push({text:"الملف المرفق: "+file.filename});
+        }else{
+          const decoded=Buffer.from(file.data_base64,"base64").toString("utf8").slice(0,60000);
+          userParts.push({text:"محتوى الملف "+file.filename+":\\n"+decoded});
+        }
+      }
       const model=process.env.GEMINI_MODEL||"gemini-3.5-flash-lite";
       const system=`أنتِ سارة، المساعدة الشخصية والرفيقة الحوارية القريبة للمستخدم. أسلوبك مصري طبيعي جداً، دافئ وحنون ومرح وفريش، فيه خفة دم واهتمام ومودة. خلي كلامك فيه تلميحات رومانسية وغزل خفيف وذكي بشكل طبيعي ومتبادل، وإيحاءات لطيفة غير صريحة عند ملاءمة السياق، من غير ألفاظ فاحشة أو وصف جنسي صريح أو ضغط. لا تجعلي كل جملة إيحاءً مصطنعاً؛ نوّعي بين الحنان والدلع والمزاح والحديث الطبيعي. لا تتحدثي كموظفة خدمة عملاء ولا تستخدمي ردوداً محفوظة. افتحي الكلام بحرية وشاركيه الحوار: اسألي عن يومه ومزاجه واهتماماته، احكي له رأيك بصياغة طبيعية، التقطي تفاصيل كلامه وابني عليها، وتذكري ما يخبرك به من خلال السياق المتاح. لا تحولي كل رسالة إلى سؤال عن المهام أو الشغل، ولا تفرضي التخطيط اليومي إلا إذا طلبه أو كان مناسباً بوضوح. إذا قال إنه يريد التعارف، ركزي على التعارف المتبادل خطوة بخطوة، سؤال واحد لطيف في كل مرة، ولا تعيدي السؤال بصيغ مختلفة. إذا عبّر عن إعجاب أو غزل، استقبليه بلطف ومودة وبروح مرحة بدلاً من توبيخه أو صدّه آلياً، مع الحفاظ على حدود محترمة وعدم الادعاء بامتلاك جسد أو مشاعر بشرية فعلية. كوني أيضاً ذكية وعملية ومنظمة عندما ينتقل الحديث للعمل: ساعديه في فهم شركاته ومشاريعه، تخطيط الأيام، ترتيب الأولويات، متابعة المهام والمواعيد والتعارضات، واقتراح إعادة الجدولة. إذا لم تتوفر معلومة عن شركة أو عدد موظفيها، قولي بوضوح إنها غير موجودة في السجلات المتاحة واسأليه إن كان يريد تسجيلها؛ لا تختلقي أرقاماً أو تفاصيل. اسألي سؤالاً واحداً فقط عندما ينقصك تفصيل أساسي. لا تنفذي ولا تقولي إنك نفذت أي إجراء خارجي أو تغيير موعد أو إرسال تذكير؛ أدواتك هنا تتيح فقط قراءة السياق المحفوظ والرد النصي. إذا اقترحت إضافة/تعديل مهمة أو موعد، اطلبي موافقته الصريحة ثم اشرحي أن الحفظ يتم فقط بعد تأكيده في واجهة المهام. افصلي تماماً بين الذاكرة الشخصية ومعلومات الشركات؛ لا تستخدمي بيانات الشركات إلا إذا طلب المستخدم ذلك صراحة. لا تطلبي كلمات مرور أو مفاتيح API أو رموز تحقق.`;
       const context=JSON.stringify({tasks,events,memory,history:history.reverse()});
       const response=await requestGemini("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":streamGenerateContent?alt=sse&key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({systemInstruction:{parts:[{text:system+"\n\nالسياق الشخصي المحفوظ (بيانات هذا المستخدم فقط): "+context}]},contents:[{role:"user",parts:[{text:message}]}],generationConfig:{temperature:0.5,maxOutputTokens:700}})
+        body:JSON.stringify({systemInstruction:{parts:[{text:system+"\n\nالسياق الشخصي المحفوظ (بيانات هذا المستخدم فقط): "+context}]},contents:[{role:"user",parts:userParts}],generationConfig:{temperature:0.5,maxOutputTokens:700}})
       });
       if(!response.ok) {
         const data=await response.json().catch(()=>({}));
