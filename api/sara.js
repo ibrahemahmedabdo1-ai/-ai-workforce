@@ -7,11 +7,11 @@ const ALLOWED_ORIGINS = new Set([
   "http://localhost:3000",
   "http://127.0.0.1:3000"
 ]);
-const headers = (req,res) => {
+const trustedOrigin = req => { const origin=String(req.headers.origin||""); if(!origin||ALLOWED_ORIGINS.has(origin)) return true; try { const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim(); return !!host && new URL(origin).host===host; } catch { return false; } };\nconst headers = (req,res) => {
   res.setHeader("Cache-Control","no-store");
   res.setHeader("Vary","Origin");
   const origin=String(req.headers.origin||"");
-  if(ALLOWED_ORIGINS.has(origin)) res.setHeader("Access-Control-Allow-Origin",origin);
+  if(trustedOrigin(req)&&origin) res.setHeader("Access-Control-Allow-Origin",origin);
   res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers","Content-Type");
   res.setHeader("Access-Control-Allow-Credentials","true");
@@ -19,7 +19,7 @@ const headers = (req,res) => {
 const iso = (v) => v ? new Date(v).toISOString() : null;
 export default async function handler(req,res){
   headers(req,res);
-  if(req.method==="OPTIONS") return ALLOWED_ORIGINS.has(String(req.headers.origin||"")) ? res.status(204).end() : res.status(403).end();
+  if(req.method==="OPTIONS") return trustedOrigin(req) ? res.status(204).end() : res.status(403).end();
   if(req.method!=="POST") return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
   if(!process.env.DATABASE_URL || !process.env.WORKFORCE_DATABASE_URL || !process.env.GEMINI_API_KEY) return res.status(503).json({ok:false,error:"NOT_CONFIGURED",message:"تأكد من إعداد قواعد البيانات ومفتاح النموذج."});
   const workforceSql=neon(process.env.WORKFORCE_DATABASE_URL);
