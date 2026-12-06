@@ -142,3 +142,86 @@ img,video,canvas,model-viewer{max-width:100%}
   #chatForm textarea{width:100%}
   #chatForm button{width:100%}
 }
+
+
+/* Compact responsive Sara app: fit the viewport without oversized panels */
+html,body{width:100%;max-width:100%;min-width:0;overflow-x:hidden}
+body{min-height:100dvh}
+.shell{width:100%;max-width:980px;min-width:0;margin-inline:auto;padding:clamp(8px,2vw,18px)}
+header{min-width:0;flex-wrap:wrap;gap:8px}
+header .brand{min-width:0}
+.live-stage{width:100%;min-width:0;min-height:0;max-height:none;margin:12px 0;padding:14px;display:flex;flex-direction:column;gap:10px}
+.stage-top{width:100%;min-width:0}
+.world-stage{width:100%;min-width:0;min-height:clamp(250px,48dvh,390px);max-height:430px;margin-top:0;display:block;position:relative}
+.avatar-wrap{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(54%,300px);height:92%;max-height:360px;z-index:2}
+.room-dialogue{position:absolute;right:10px;bottom:10px;width:min(48%,340px);margin:0;padding:clamp(10px,2vw,18px);z-index:3}
+.room-dialogue h2{font-size:clamp(16px,2.3vw,25px);margin:8px 0}
+.room-dialogue p{font-size:12px;min-height:0;margin:5px 0;line-height:1.6}
+.world-shortcuts{gap:5px;margin-top:8px}
+.world-shortcuts button{font-size:11px;padding:7px 9px}
+.stage-copy{max-width:100%;text-align:center}
+.stage-copy h2{font-size:clamp(20px,3vw,30px);margin:4px 0}
+.stage-copy p{font-size:13px;line-height:1.6}
+.stage-actions{width:100%;justify-content:center;margin-top:0}
+.stage-actions button{padding:9px 12px;font-size:12px}
+nav{max-width:100%;padding:5px 0 10px;gap:6px;overscroll-behavior-x:contain}
+.tab{padding:8px 11px;font-size:12px}
+.pane{width:100%;min-width:0;min-height:0;padding:clamp(10px,2vw,16px)}
+.chat-head{align-items:flex-start;flex-wrap:wrap}
+.chat-head>div:first-child{min-width:0}
+.voice-actions{min-width:0;max-width:100%;gap:5px}
+.voice-actions>*{min-width:0;max-width:100%}
+.voice-actions select{flex:1 1 140px}
+.messages{height:min(38dvh,330px);min-height:170px;max-height:330px;padding:10px;margin:8px 0;overflow-y:auto}
+.bubble{max-width:100%;font-size:14px;line-height:1.7}
+#chatForm{min-width:0;gap:7px}
+#chatForm textarea{min-width:0;min-height:48px;max-height:110px}
+.composer-tools{min-width:0}
+.setting,.section-title,.item{min-width:0;flex-wrap:wrap}
+.setting>div{min-width:0;flex:1 1 180px}
+dialog{max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);overflow:auto}
+@media(max-width:700px){
+ .shell{padding:9px}
+ header{gap:7px}
+ header .back{font-size:11px}
+ header .brand{gap:7px}
+ header .brand h1{font-size:17px}
+ header .brand p{font-size:10px}
+ header .orb{width:36px;height:36px;border-radius:12px;font-size:19px}
+ #lockNow{font-size:11px;padding:8px}
+ .live-stage{padding:10px;gap:8px;border-radius:18px}
+ .world-stage{min-height:clamp(230px,42dvh,320px);max-height:340px}
+ .avatar-wrap{width:58%;height:88%;max-height:300px}
+ .room-dialogue{right:7px;bottom:7px;width:48%;padding:9px;border-radius:13px}
+ .room-dialogue h2{font-size:15px;margin:6px 0}
+ .room-dialogue p{font-size:10px;line-height:1.45}
+ .dialogue-live{font-size:9px}
+ .world-shortcuts button{font-size:9px;padding:5px 6px}
+ .stage-mode{font-size:8px;letter-spacing:1px}
+ .stage-copy h2{font-size:21px}
+ .stage-copy p{font-size:12px}
+ .stage-actions{gap:6px}
+ .stage-actions button{flex:1 1 28%;min-width:0;padding:8px 6px;font-size:11px}
+ nav{margin-inline:-2px}
+ .tab{font-size:11px;padding:8px 9px}
+ .pane{border-radius:14px}
+ .chat-head{gap:8px}
+ .voice-actions{width:100%}
+ .voice-actions button{flex:1 1 42%;font-size:10px;padding:8px 6px}
+ .voice-actions select{flex:1 1 100%;font-size:11px}
+ #chatForm{flex-direction:column;align-items:stretch}
+ #chatForm textarea{width:100%;min-height:58px}
+ #chatForm button{width:100%}
+ .messages{height:34dvh;min-height:160px}
+ .section-title{align-items:flex-start}
+}
+@media(max-width:380px){
+ .shell{padding:6px}
+ .world-stage{min-height:215px}
+ .avatar-wrap{width:56%}
+ .room-dialogue{width:50%;padding:7px}
+ .room-dialogue h2{font-size:13px}
+ .world-shortcuts{gap:3px}
+ .world-shortcuts button{font-size:8px;padding:4px}
+ .stage-actions button{font-size:10px}
+}
