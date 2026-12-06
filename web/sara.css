@@ -49,3 +49,37 @@ body{background:radial-gradient(ellipse at 50% 0%,#40304c 0%,#17182d 42%,#090d1b
 .bubble.sara{background:linear-gradient(135deg,#30283f,#29283e);box-shadow:0 8px 24px #06081244}
 @media(max-width:700px){.live-stage{min-height:590px;grid-template-columns:1fr;grid-template-rows:auto 235px auto auto;padding:18px}.sara-presence{grid-column:1;grid-row:2;width:220px;height:220px}.presence-core{transform:scale(.86)}.stage-copy{grid-column:1;grid-row:3;text-align:center}.stage-copy h2{font-size:27px}.stage-actions{grid-column:1;grid-row:4;justify-content:center}.stage-actions button{flex:1;min-width:110px}.stage-top{grid-column:1}.stage-stars{inset:22% 0}}
 @media(prefers-reduced-motion:reduce){.live-stage *{animation:none!important;transition:none!important}}
+
+/* Sara immersive 3D rooms */
+.live-stage{min-height:570px;grid-template-columns:minmax(280px,.95fr) minmax(300px,1.05fr);grid-template-rows:auto 1fr auto;padding:20px 24px}
+.world-stage{grid-column:1/-1;grid-row:2;position:relative;min-height:440px;display:grid;grid-template-columns:1fr 1fr;align-items:center;overflow:hidden;border-radius:22px;margin-top:14px;background:linear-gradient(180deg,#18243b 0%,#27364b 55%,#806b66 56%,#423b49 100%);transition:background 1s ease}
+.room-set{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.room-window{position:absolute;top:8%;left:8%;width:28%;height:37%;border:9px solid #d6c4ad;border-radius:8px;background:linear-gradient(140deg,#9fc8d4,#e8d7bd 65%,#a4b7a0);box-shadow:0 0 0 2px #5a5260,0 12px 32px #0b102a66}
+.room-window:before,.room-window:after{content:"";position:absolute;background:#e5d6c4}.room-window:before{width:7px;height:100%;left:50%}.room-window:after{height:7px;width:100%;top:50%}
+.room-lamp{position:absolute;right:13%;top:9%;width:8px;height:125px;background:#302b38}.room-lamp:before{content:"";position:absolute;top:-8px;left:-28px;width:64px;height:42px;border-radius:50% 50% 12px 12px;background:#e6c99a;box-shadow:0 0 50px #f5d69a88}
+.room-desk{position:absolute;left:3%;bottom:19%;width:43%;height:15px;background:#6e4b3d;border-radius:5px;box-shadow:0 12px 0 -3px #49352f,0 55px 0 -5px #49352f}
+.room-chair{position:absolute;left:22%;bottom:8%;width:75px;height:105px;border-radius:22px 22px 10px 10px;background:#34445a;box-shadow:inset 0 0 0 7px #53647a}
+.room-plant{position:absolute;right:5%;bottom:13%;font-size:70px;color:#83a68b;text-shadow:0 0 20px #8bb89c}
+.room-bed,.room-team-desk{display:none;position:absolute}
+.avatar-wrap{position:relative;z-index:2;grid-column:1;grid-row:1;align-self:end;justify-self:center;width:min(100%,390px);height:430px;display:flex;align-items:end;justify-content:center;animation:avatarArrive .9s ease both}
+#saraAvatar{width:100%;height:100%;background:transparent;--poster-color:transparent}
+.room-dialogue{position:relative;z-index:3;grid-column:2;grid-row:1;align-self:center;margin:25px 26px 25px 0;padding:25px;border:1px solid #ffffff35;border-radius:22px;background:#12182acc;backdrop-filter:blur(16px);box-shadow:0 18px 50px #070b1b66;color:#fff}
+.dialogue-live{display:flex;align-items:center;gap:8px;color:#bfe9d4;font-size:12px}.dialogue-live i{width:8px;height:8px;border-radius:50%;background:#7ce0ad;box-shadow:0 0 12px #7ce0ad}
+.room-dialogue h2{font-size:clamp(23px,3vw,34px);margin:18px 0 8px}.room-dialogue p{color:#e1d8df;line-height:1.9;min-height:52px}
+.world-shortcuts{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.world-shortcuts button{background:#ffffff16;border:1px solid #ffffff32;color:#fff;padding:10px 13px}.world-shortcuts button.active{background:#ead1a8;color:#282039}
+#saraWorld[data-room="bedroom"]{background:linear-gradient(180deg,#25243d 0%,#3e3650 58%,#9a7b83 59%,#51414c 100%)}
+#saraWorld[data-room="bedroom"] .room-window{background:linear-gradient(140deg,#202943,#6e6284 55%,#c39a9b)}
+#saraWorld[data-room="bedroom"] .room-desk,#saraWorld[data-room="bedroom"] .room-chair{display:none}
+#saraWorld[data-room="bedroom"] .room-bed{display:block;right:3%;bottom:13%;width:52%;height:100px;border-radius:28px 28px 8px 8px;background:linear-gradient(180deg,#d6b9c4 0 24%,#66516e 25%);box-shadow:0 -18px 0 -8px #e5d5d4}
+#saraWorld[data-room="bedroom"] .room-lamp:before{background:#e9b8a7;box-shadow:0 0 55px #e9b8a788}
+#saraWorld[data-room="team"]{background:linear-gradient(180deg,#172d40 0%,#365064 56%,#858b87 57%,#39434c 100%)}
+#saraWorld[data-room="team"] .room-window{width:40%;height:28%;background:linear-gradient(135deg,#91b4be,#d6e0d5)}
+#saraWorld[data-room="team"] .room-desk{left:0;width:100%;bottom:22%;height:18px;background:#5d5147;box-shadow:0 65px 0 -5px #403b3c}
+#saraWorld[data-room="team"] .room-chair{left:9%;bottom:7%;background:#263e52}
+#saraWorld[data-room="team"] .room-team-desk{display:block;right:5%;bottom:18%;width:35%;height:18px;background:#6c584a;box-shadow:0 52px 0 -5px #493e39}
+#saraStage[data-state="speaking"] #saraAvatar{filter:brightness(1.08)}
+#saraStage[data-state="listening"] .avatar-wrap{animation:avatarListen 1.6s ease-in-out infinite}
+@keyframes avatarArrive{from{opacity:0;transform:translateY(24px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes avatarListen{50%{transform:translateY(-5px) scale(1.012)}}
+@media(max-width:700px){.live-stage{min-height:750px;grid-template-columns:1fr;grid-template-rows:auto 1fr auto;padding:14px}.world-stage{grid-template-columns:1fr;grid-template-rows:390px auto;min-height:640px}.avatar-wrap{grid-column:1;grid-row:1;height:390px;width:min(100%,330px)}.room-dialogue{grid-column:1;grid-row:2;margin:0 12px 14px;padding:18px}.room-window{width:34%;height:28%}.stage-actions{grid-row:3}.room-bed{width:55%}}
+@media(prefers-reduced-motion:reduce){.avatar-wrap{animation:none!important}}
