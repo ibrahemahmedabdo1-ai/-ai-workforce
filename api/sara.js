@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { getSessionUser } from "./_session.js";
 
 const ALLOWED_ORIGINS = new Set([
   "https://ai-workforce-free.vercel.app",
@@ -12,7 +13,8 @@ const headers = (req,res) => {
   const origin=String(req.headers.origin||"");
   if(ALLOWED_ORIGINS.has(origin)) res.setHeader("Access-Control-Allow-Origin",origin);
   res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Workforce-Access-Code");
+  res.setHeader("Access-Control-Allow-Headers","Content-Type");
+  res.setHeader("Access-Control-Allow-Credentials","true");
 };
 const safeEqual = (a,b) => {
   const left=Buffer.from(String(a));
@@ -24,10 +26,12 @@ export default async function handler(req,res){
   headers(req,res);
   if(req.method==="OPTIONS") return ALLOWED_ORIGINS.has(String(req.headers.origin||"")) ? res.status(204).end() : res.status(403).end();
   if(req.method!=="POST") return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
-  const code=String(req.headers["x-workforce-access-code"]||"");
-  if(!process.env.WORKFORCE_ACCESS_CODE || !safeEqual(code,process.env.WORKFORCE_ACCESS_CODE)) return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
-  if(!process.env.DATABASE_URL || !process.env.GEMINI_API_KEY) return res.status(503).json({ok:false,error:"NOT_CONFIGURED",message:"تأكد من إعداد DATABASE_URL وGEMINI_API_KEY."});
-  const owner=createHash("sha256").update(code).digest("hex");
+  if(!process.env.DATABASE_URL || !process.env.WORKFORCE_DATABASE_URL || !process.env.GEMINI_API_KEY) return res.status(503).json({ok:false,error:"NOT_CONFIGURED",message:"تأكد من إعداد قواعد البيانات ومفتاح النموذج."});
+  const workforceSql=neon(process.env.WORKFORCE_DATABASE_URL);
+  let user; try { user=await getSessionUser(req,workforceSql); } catch { return res.status(503).json({ok:false,error:"AUTH_STORAGE_UNAVAILABLE"}); }
+  if(!user) return res.status(401).json({ok:false,error:"UNAUTHENTICATED"});
+  if(user.role!=="owner") return res.status(403).json({ok:false,error:"OWNER_REQUIRED"});
+  const owner=createHash("sha256").update(user.id).digest("hex");
   const sql=neon(process.env.DATABASE_URL);
   const body=req.body||{};
   try{
