@@ -24,9 +24,9 @@ async function streamChat(message){
       for(const line of block.split(/\r?\n/)){if(line.startsWith("event:"))event=line.slice(6).trim();else if(line.startsWith("data:"))data+=line.slice(5).trim()}
       if(!data)return;
       const payload=JSON.parse(data);
-      if(event==="token"){stageState("speaking","سارة بتتكلم معاك…");if(!started){bubble.textContent="";started=true}bubble.textContent+=payload.text||"";$("#messages").scrollTop=$("#messages").scrollHeight}
+      if(event==="token"){stageState("speaking","سارة بتتكلم معاك…");bubble.classList.remove("typing");if(!started){bubble.textContent="";started=true}bubble.textContent+=payload.text||"";$("#messages").scrollTop=$("#messages").scrollHeight}
       if(event==="done"){
-        bubble.textContent=payload.answer||bubble.textContent;
+        bubble.classList.remove("typing");bubble.textContent=payload.answer||bubble.textContent;
         const delegation=bubble.textContent.match(/\[\[SARA_DELEGATE:([^|]+)\|([^|]{1,180})\|([\s\S]{1,2500}?)\]\]/);
         if(delegation&&state.teamCompanyId){
           const agentId=delegation[1].trim(),title=delegation[2].trim(),description=delegation[3].trim();
