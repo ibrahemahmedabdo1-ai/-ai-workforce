@@ -22,6 +22,8 @@ jobs:
         run: |
           node --check api/sara.js
           node --check api/workforce.js
+          node --check api/health.js
+          node --check web/agent.js
           node --check tests/api-security.test.js
       - name: Run API security tests
         run: node --test tests/api-security.test.js
