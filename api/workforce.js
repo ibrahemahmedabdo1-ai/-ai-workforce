@@ -72,6 +72,16 @@ export default async function handler(req,res){
    ]);
    return res.status(200).json({ok:true,company:companyRows[0]||null,companies,projects,agents,tasks,approvals,runs,audit,shifts,attendance,reports,files});
   }
+    if(b.action==="company.member.add"){
+   if(user.role!=="owner"||membershipRole!=="owner")return res.status(403).json({ok:false,error:"OWNER_REQUIRED"});
+   const email=String(b.email||"").trim().toLowerCase(),role=String(b.role||"operator");
+   if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||!["admin","operator","support","viewer"].includes(role))return res.status(400).json({ok:false,error:"INVALID_MEMBER"});
+   const target=await sql`SELECT id,email FROM wf_users WHERE email=${email} AND status='active' LIMIT 1`;
+   if(!target.length)return res.status(404).json({ok:false,error:"USER_NOT_FOUND",message:"أنشئ حساب المستخدم أولاً من إدارة الحسابات."});
+   await sql`INSERT INTO wf_memberships(company_id,user_id,membership_role) VALUES(${company},${target[0].id},${role}) ON CONFLICT(company_id,user_id) DO UPDATE SET membership_role=EXCLUDED.membership_role,status='active'`;
+   await sendAudit(sql,company,owner,"company.member.added","membership",target[0].id,{email,role});
+   return res.status(200).json({ok:true,member:{email,role}});
+  }
   if(b.action==="project.create"){
    if(!["owner","admin"].includes(membershipRole))return res.status(403).json({ok:false,error:"ADMIN_REQUIRED"});
    const name=String(b.name||"").trim();if(!name||name.length>120)return res.status(400).json({ok:false,error:"INVALID_PROJECT"});
