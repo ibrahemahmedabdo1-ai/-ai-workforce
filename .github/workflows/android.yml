@@ -2,7 +2,7 @@ name: Android APK 0.2.1
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - 'web/**'
       - 'android/**'
