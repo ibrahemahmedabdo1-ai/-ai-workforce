@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import sara from "../api/sara.js";
 import workforce from "../api/workforce.js";
 import health from "../api/health.js";
+import auth, { hashPassword, verifyPassword, validEmail, validPassword, parseCookies } from "../api/auth.js";
 
 function response() {
   return {
@@ -33,11 +34,11 @@ for (const [name, handler] of [["Sara", sara], ["Workforce", workforce]]) {
     assert.equal(res.headers["Cache-Control"], "no-store");
   });
 
-  test(name + ": rejects requests without the shared access code", async () => {
+  test(name + ": refuses API access when auth database is not configured", async () => {
     const res = response();
     await handler({ method: "POST", headers: {}, body: {} }, res);
-    assert.equal(res.statusCode, 401);
-    assert.equal(res.body?.error, "UNAUTHORIZED");
+    assert.equal(res.statusCode, 503);
+    assert.ok(["NOT_CONFIGURED","DATABASE_NOT_CONFIGURED"].includes(res.body?.error));
   });
 }
 
@@ -59,4 +60,27 @@ test("Health: rejects non-GET methods", async () => {
   health({ method: "POST", headers: {} }, res);
   assert.equal(res.statusCode, 405);
   assert.equal(res.body?.error, "METHOD_NOT_ALLOWED");
+});
+
+test("Auth: password hashes verify without storing plaintext", async () => {
+  const password = "Correct-Horse-Battery-42";
+  const encoded = await hashPassword(password);
+  assert.notEqual(encoded, password);
+  assert.match(encoded, /^scrypt\\$16384\\$8\\$1\\$/);
+  assert.equal(await verifyPassword(password, encoded), true);
+  assert.equal(await verifyPassword("incorrect-password", encoded), false);
+});
+test("Auth: validates email and password policy", () => {
+  assert.equal(validEmail("Owner@Example.com"), true);
+  assert.equal(validEmail("not-an-email"), false);
+  assert.equal(validPassword("long-enough-password"), true);
+  assert.equal(validPassword("short"), false);
+});
+test("Auth: parses the HttpOnly session cookie", () => {
+  assert.equal(parseCookies("other=x; aw_session=abc123").aw_session, "abc123");
+});
+test("Auth: rejects unknown CORS preflight origins", async () => {
+  const res=response();
+  await auth({method:"OPTIONS",headers:{origin:"https://attacker.example"}},res);
+  assert.equal(res.statusCode,403);
 });
