@@ -9,7 +9,7 @@ const rooms={
 };
 function moveRoom(name){
  const room=rooms[name];if(!room)return;
- world.dataset.room=name;
+ world.dataset.room=name;\n world.classList.remove("room-moving");void world.offsetWidth;world.classList.add("room-moving");
  if(greeting)greeting.textContent=room.title;
  if(caption)caption.textContent=room.caption;
  document.querySelectorAll("[data-room]").forEach(b=>b.classList.toggle("active",b.dataset.room===name));
@@ -32,5 +32,5 @@ if(form&&input){
 }
 const saved=(()=>{try{return localStorage.getItem("sara_active_room")}catch{return null}})();
 moveRoom(rooms[saved]?saved:"office");
-window.SaraWorld={go:moveRoom,current:()=>world.dataset.room};
+const sourceCaption=$("#stageCaption");if(sourceCaption&&caption){new MutationObserver(()=>{const value=sourceCaption.textContent.trim();if(value&&value!==rooms[world.dataset.room]?.stage)caption.textContent=value}).observe(sourceCaption,{childList:true,characterData:true,subtree:true})}\nwindow.SaraWorld={go:moveRoom,current:()=>world.dataset.room};
 })();
