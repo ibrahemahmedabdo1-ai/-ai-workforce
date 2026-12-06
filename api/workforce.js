@@ -75,7 +75,7 @@ export default async function handler(req,res){
     if(b.action==="company.member.add"){
    if(user.role!=="owner"||membershipRole!=="owner")return res.status(403).json({ok:false,error:"OWNER_REQUIRED"});
    const email=String(b.email||"").trim().toLowerCase(),role=String(b.role||"operator");
-   if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||!["admin","operator","support","viewer"].includes(role))return res.status(400).json({ok:false,error:"INVALID_MEMBER"});
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["admin","operator","support","viewer"].includes(role))return res.status(400).json({ok:false,error:"INVALID_MEMBER"});
    const target=await sql`SELECT id,email FROM wf_users WHERE email=${email} AND status='active' LIMIT 1`;
    if(!target.length)return res.status(404).json({ok:false,error:"USER_NOT_FOUND",message:"أنشئ حساب المستخدم أولاً من إدارة الحسابات."});
    await sql`INSERT INTO wf_memberships(company_id,user_id,membership_role) VALUES(${company},${target[0].id},${role}) ON CONFLICT(company_id,user_id) DO UPDATE SET membership_role=EXCLUDED.membership_role,status='active'`;
