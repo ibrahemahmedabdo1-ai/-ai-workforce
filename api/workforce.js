@@ -3,6 +3,30 @@ import { createHash, randomUUID } from "node:crypto";
 import { getSessionUser } from "./_session.js";
 const trustedOrigin=req=>{const origin=String(req.headers.origin||"");if(!origin||["https://ai-workforce-free.vercel.app","http://localhost:3000","http://127.0.0.1:3000"].includes(origin))return true;try{const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim();return !!host&&new URL(origin).host===host}catch{return false}};
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
+const TEAM_DEFAULTS=[
+ ["عمر","مدير التشغيل","الإدارة","تنسيق التشغيل وتوزيع الأولويات ومراجعة التقارير."],
+ ["ليلى","دعم عربي أول","الدعم","صياغة ردود دعم عربية ومتابعة الحالات المفتوحة."],
+ ["كريم","دعم عربي ثانٍ","الدعم","تحليل استفسارات العملاء وتجهيز مسودات الردود."],
+ ["Emma","English Support","الدعم","Prepare English support replies and case summaries."],
+ ["نور","متابعة التذاكر","الدعم","تصنيف التذاكر وتحديد الأولوية والمتابعة."],
+ ["أحمد","تشغيل OTP","التشغيل","تحليل حالات تشغيل OTP دون إرسال رموز أو تنفيذ معاملات."],
+ ["مريم","WhatsApp والموردون","التشغيل","متابعة حالة قنوات وموردي WhatsApp وإعداد تقارير."],
+ ["يوسف","فشل التسليم","التشغيل","تحليل أسباب الفشل واقتراح خطوات معالجة آمنة."],
+ ["سارة المالية","المدفوعات","المالية","مراجعة سجلات الدفع وتجهيز ملخصات دون تحريك أموال."],
+ ["محمود","المحافظ والفواتير","المالية","مطابقة أرصدة وفواتير تجريبية وإعداد مسودات."],
+ ["جنى","متابعة العملاء","الدعم","إعداد خطط متابعة العملاء وتلخيص المحادثات."],
+ ["زياد","مراقبة النظام","المراقبة والأمن","مراجعة مؤشرات الصحة والتنبيهات المتاحة."],
+ ["خالد","الأمن والاحتيال","المراقبة والأمن","تحليل إشارات المخاطر ورفع توصيات للمراجعة."],
+ ["دينا","الجودة والاختبارات","الجودة والنمو","إعداد حالات اختبار ومراجعة جودة المخرجات."],
+ ["مصطفى","المراجعة المالية","المالية","مراجعة التقارير المالية واكتشاف التناقضات."],
+ ["ملك","التسويق والمبيعات","الجودة والنمو","إعداد أفكار تسويقية ومسودات محتوى ومتابعة فرص."],
+ ["هدى","الموارد البشرية","الإدارة","إدارة ملفات الفريق والحضور والإجازات وتقييم الأداء؛ لا تتخذ قرارات توظيف أو جزاءات دون موافقة المالك."],
+ ["يوسف القانوني","الامتثال والسياسات","الحوكمة","مراجعة مسودات السياسات والعقود والخصوصية ورصد نقاط تحتاج مراجعة محامٍ."],
+ ["ريم","المطابقة المالية","المالية","مطابقة الدفعات والمحافظ والفواتير والاستردادات واكتشاف الفروق دون تحريك أموال."],
+ ["آدم","تكاملات API","الهندسة","تحليل وثائق API واختبار التكاملات في بيئة تطوير دون تغيير الإنتاج."],
+ ["علي","DevOps والموثوقية","الهندسة","مراقبة التوافر والسجلات والنسخ الاحتياطي والحوادث؛ لا ينشر أو يغير الإنتاج دون موافقة."],
+ ["نادين","تحليل البيانات","التحليلات","إعداد مؤشرات الأداء والتكلفة والربحية وجودة التسليم اعتماداً على البيانات المسجلة فقط."]
+];
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'user',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 async function generateGeminiWithFallback(contents,generationConfig){
  const primary=process.env.GEMINI_MODEL||"gemini-3.8-flash";
@@ -41,24 +65,7 @@ export default async function handler(req,res){
   const name=String(b.name||"").trim();if(!name||name.length>120)return res.status(400).json({ok:false,error:"INVALID_COMPANY"});
   const id="co_"+randomUUID();await sql`INSERT INTO wf_companies(id,name,created_by) VALUES(${id},${name},${owner})`;
   await sql`INSERT INTO wf_memberships(company_id,user_id,membership_role) VALUES(${id},${owner},'owner')`;
-  const defaults=[
-   ["عمر","مدير التشغيل","الإدارة","تنسيق التشغيل وتوزيع الأولويات ومراجعة التقارير."],
-   ["ليلى","دعم عربي أول","الدعم","صياغة ردود دعم عربية ومتابعة الحالات المفتوحة."],
-   ["كريم","دعم عربي ثانٍ","الدعم","تحليل استفسارات العملاء وتجهيز مسودات الردود."],
-   ["Emma","English Support","الدعم","Prepare English support replies and case summaries."],
-   ["نور","متابعة التذاكر","الدعم","تصنيف التذاكر وتحديد الأولوية والمتابعة."],
-   ["أحمد","تشغيل OTP","التشغيل","تحليل حالات تشغيل OTP دون إرسال رموز أو تنفيذ معاملات."],
-   ["مريم","WhatsApp والموردون","التشغيل","متابعة حالة قنوات وموردي WhatsApp وإعداد تقارير."],
-   ["يوسف","فشل التسليم","التشغيل","تحليل أسباب الفشل واقتراح خطوات معالجة آمنة."],
-   ["سارة المالية","المدفوعات","المالية","مراجعة سجلات الدفع وتجهيز ملخصات دون تحريك أموال."],
-   ["محمود","المحافظ والفواتير","المالية","مطابقة أرصدة وفواتير تجريبية وإعداد مسودات."],
-   ["جنى","متابعة العملاء","الدعم","إعداد خطط متابعة العملاء وتلخيص المحادثات."],
-   ["زياد","مراقبة النظام","المراقبة والأمن","مراجعة مؤشرات الصحة والتنبيهات المتاحة."],
-   ["خالد","الأمن والاحتيال","المراقبة والأمن","تحليل إشارات المخاطر ورفع توصيات للمراجعة."],
-   ["دينا","الجودة والاختبارات","الجودة والنمو","إعداد حالات اختبار ومراجعة جودة المخرجات."],
-   ["مصطفى","المراجعة المالية","المالية","مراجعة التقارير المالية واكتشاف التناقضات."],
-   ["ملك","التسويق والمبيعات","الجودة والنمو","إعداد أفكار تسويقية ومسودات محتوى ومتابعة فرص."]
-  ];
+  const defaults=TEAM_DEFAULTS;
   for(const [name,role,department,instructions] of defaults){const agentId="ag_"+randomUUID();await sql`INSERT INTO wf_agents(id,company_id,name,role,department,instructions,created_by) VALUES(${agentId},${id},${name},${role},${department},${instructions},${owner})`;}
   await sendAudit(sql,id,owner,"company.created","company",id,{name});
   return res.status(201).json({ok:true,company:{id,name}});
@@ -82,8 +89,8 @@ export default async function handler(req,res){
     if(Number(existing[0]?.total||0)===0){
      const seedLock=await sql`INSERT INTO wf_team_seed_markers(company_id) VALUES(${company}) ON CONFLICT(company_id) DO NOTHING RETURNING company_id`;
      if(seedLock.length){
-     const defaults=[["عمر","مدير التشغيل","الإدارة","تنسيق التشغيل وتوزيع الأولويات ومراجعة التقارير."],["ليلى","دعم عربي أول","الدعم","صياغة ردود دعم عربية ومتابعة الحالات المفتوحة."],["كريم","دعم عربي ثانٍ","الدعم","تحليل استفسارات العملاء وتجهيز مسودات الردود."],["Emma","English Support","الدعم","Prepare English support replies and case summaries."],["نور","متابعة التذاكر","الدعم","تصنيف التذاكر وتحديد الأولوية والمتابعة."],["أحمد","تشغيل OTP","التشغيل","تحليل حالات تشغيل OTP دون إرسال رموز أو تنفيذ معاملات."],["مريم","WhatsApp والموردون","التشغيل","متابعة حالة قنوات وموردي WhatsApp وإعداد تقارير."],["يوسف","فشل التسليم","التشغيل","تحليل أسباب الفشل واقتراح خطوات معالجة آمنة."],["سارة المالية","المدفوعات","المالية","مراجعة سجلات الدفع وتجهيز ملخصات دون تحريك أموال."],["محمود","المحافظ والفواتير","المالية","مطابقة أرصدة وفواتير تجريبية وإعداد مسودات."],["جنى","متابعة العملاء","الدعم","إعداد خطط متابعة العملاء وتلخيص المحادثات."],["زياد","مراقبة النظام","المراقبة والأمن","مراجعة مؤشرات الصحة والتنبيهات المتاحة."],["خالد","الأمن والاحتيال","المراقبة والأمن","تحليل إشارات المخاطر ورفع توصيات للمراجعة."],["دينا","الجودة والاختبارات","الجودة والنمو","إعداد حالات اختبار ومراجعة جودة المخرجات."],["مصطفى","المراجعة المالية","المالية","مراجعة التقارير المالية واكتشاف التناقضات."],["ملك","التسويق والمبيعات","الجودة والنمو","إعداد أفكار تسويقية ومسودات محتوى ومتابعة فرص."]];
-     for(const [name,role,department,instructions] of defaults){const agentId="ag_"+randomUUID();await sql`INSERT INTO wf_agents(id,company_id,name,role,department,instructions,created_by) VALUES(${agentId},${company},${name},${role},${department},${instructions},${owner})`;}
+     const defaults=TEAM_DEFAULTS;
+     or(const [name,role,department,instructions] of defaults){const agentId="ag_"+randomUUID();await sql`INSERT INTO wf_agents(id,company_id,name,role,department,instructions,created_by) VALUES(${agentId},${company},${name},${role},${department},${instructions},${owner})`;}
      await sendAudit(sql,company,owner,"team.seeded","team",company,{count:defaults.length});
      }
     }
