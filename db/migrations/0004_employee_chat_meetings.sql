@@ -1,3 +1,4 @@
+CREATE TABLE IF NOT EXISTS wf_team_seed_markers (company_id text PRIMARY KEY REFERENCES wf_companies(id) ON DELETE CASCADE, seeded_at timestamptz NOT NULL DEFAULT now());
 -- Persistent one-to-one employee conversations and team meetings.
 CREATE TABLE IF NOT EXISTS wf_agent_messages (
   id bigserial PRIMARY KEY,
