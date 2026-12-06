@@ -7,7 +7,7 @@ const rooms={
  bedroom:{title:"أهلاً بيك في مساحتي الخاصة",caption:"دي مساحة هادية للراحة والكلام الودي بعيد عن ضغط الشغل.",status:"سارة في غرفتها",stage:"المساحة الخاصة"},
  team:{title:"يلا نتابع فريق الموظفين",caption:"هنا مساحة متابعة الفريق والاجتماعات والمهام اليومية.",status:"سارة في مكتب الموظفين",stage:"مكتب الموظفين"}
 };
-function moveRoom(name){
+function moveRoom(name,announce=true){
  const room=rooms[name];if(!room)return;
  world.dataset.room=name;
  world.classList.remove("room-moving");void world.offsetWidth;world.classList.add("room-moving");
@@ -19,7 +19,7 @@ function moveRoom(name){
  try{localStorage.setItem("sara_active_room",name)}catch{}
  const avatar=$("#saraAvatar");
  if(avatar){avatar.cameraOrbit=name==="team"?"-8deg 75deg 3.2m":name==="bedroom"?"8deg 75deg 3.2m":"0deg 75deg 3.2m"}
- if(stage){stage.dataset.state="thinking";setTimeout(()=>{if(stage.dataset.state==="thinking")stage.dataset.state="idle"},850)}
+ if(stage&&announce){stage.dataset.state="moving";setTimeout(()=>{if(stage.dataset.state==="moving")stage.dataset.state="idle"},1100)}
 }
 document.querySelectorAll("[data-room]").forEach(button=>button.addEventListener("click",()=>moveRoom(button.dataset.room)));
 const form=$("#chatForm"),input=$("#chatInput");
@@ -34,5 +34,12 @@ if(form&&input){
 const saved=(()=>{try{return localStorage.getItem("sara_active_room")}catch{return null}})();
 moveRoom(rooms[saved]?saved:"office");
 const sourceCaption=$("#stageCaption");if(sourceCaption&&caption){new MutationObserver(()=>{const value=sourceCaption.textContent.trim();if(value&&value!==rooms[world.dataset.room]?.stage)caption.textContent=value}).observe(sourceCaption,{childList:true,characterData:true,subtree:true})}
-window.SaraWorld={go:moveRoom,current:()=>world.dataset.room};
+function inferRoom(text){
+ const s=String(text||"").toLowerCase().replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/[ًٌٍَُِّْـ]/g,"");
+ if(/مكتب الموظفين|مكتب الفريق|الفريق|اجتماع الموظفين|شؤون الموظفين|فريق العمل/.test(s))return "team";
+ if(/غرفه النوم|اوضه النوم|وقت الراحه|نرتاح|استرخاء|الخصوصيه|كلام شخصي|مساحه خاصه/.test(s))return "bedroom";
+ if(/المكتب|مكتبي|مكتبك|الشغل|العمل|المشروع|المهام|نخطط|نشتغل/.test(s))return "office";
+ return null;
+}
+window.SaraWorld={go:moveRoom,current:()=>world.dataset.room,fromConversation:inferRoom};
 })();
