@@ -71,8 +71,10 @@ export default async function handler(req,res){
   }
   if(b.action==="shifts.coverage"){
    const rows=await sql`SELECT s.weekday,s.start_time,s.end_time FROM wf_shifts s JOIN wf_agents a ON a.id=s.agent_id AND a.company_id=s.company_id WHERE s.company_id=${company} AND s.active=true AND a.status='active'`;
-   const days=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
-   const coverage=days.map((day,weekday)=>{const minuteCount=new Array(1440).fill(0);let scheduled=0;for(const shift of rows.filter(x=>Number(x.weekday)===weekday)){const parse=v=>{const m=String(v).match(/^(\\d{1,2}):(\\d{2})/);return m?Number(m[1])*60+Number(m[2]):0};const start=parse(shift.start_time);let end=parse(shift.end_time);if(end<=start)end+=1440;scheduled++;for(let m=start;m<Math.min(end,1440);m++)minuteCount[m]++;if(end>1440)for(let m=0;m<end-1440;m++)minuteCount[m]++;}let gaps=0,overlaps=0,maxConcurrent=0;for(const n of minuteCount){if(n===0)gaps++;if(n>1)overlaps++;if(n>maxConcurrent)maxConcurrent=n;}return{weekday,day,scheduled,gapHours:Number((gaps/60).toFixed(1)),overlapHours:Number((overlaps/60).toFixed(1)),maxConcurrent};});
+   const days=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"],minuteCounts=days.map(()=>new Array(1440).fill(0)),scheduledCounts=new Array(7).fill(0);
+   const parseTime=v=>{const m=String(v).match(/^(\\d{1,2}):(\\d{2})/);return m?Number(m[1])*60+Number(m[2]):0};
+   for(const shift of rows){const weekday=Number(shift.weekday),start=parseTime(shift.start_time);let end=parseTime(shift.end_time);if(end<=start)end+=1440;scheduledCounts[weekday]++;for(let minute=start;minute<end;minute++){const dayIndex=(weekday+Math.floor(minute/1440))%7;minuteCounts[dayIndex][minute%1440]++;}}
+   const coverage=days.map((day,weekday)=>{let gaps=0,overlaps=0,maxConcurrent=0;for(const n of minuteCounts[weekday]){if(n===0)gaps++;if(n>1)overlaps++;if(n>maxConcurrent)maxConcurrent=n;}return{weekday,day,scheduled:scheduledCounts[weekday],gapHours:Number((gaps/60).toFixed(1)),overlapHours:Number((overlaps/60).toFixed(1)),maxConcurrent};});
    return res.status(200).json({ok:true,coverage});
   }
   if(b.action==="shifts.list"){
