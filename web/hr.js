@@ -4,6 +4,7 @@
   const code=()=>localStorage.getItem("aw_access_code")||"";
   const company=()=>localStorage.getItem("aw_company_id")||"otpprovider";
   let employees=[];
+  let activeAgentId=null;
   const photoFallback={
     e0:"https://randomuser.me/api/portraits/men/32.jpg",e1:"https://randomuser.me/api/portraits/women/44.jpg",
     e2:"https://randomuser.me/api/portraits/men/46.jpg",e3:"https://randomuser.me/api/portraits/women/68.jpg",
@@ -50,6 +51,7 @@
   async function refresh(){try{const d=await api("hr.snapshot");employees=d.employees||[];render()}catch(e){$("#hrGrid").innerHTML='<div class="panel empty">'+esc(e.message)+'</div>'}}
   function openProfile(id){
     const e=employees.find(x=>x.id===id);if(!e)return;
+    activeAgentId=id;
     const p=e.profile_json||{};
     const fields=[
       ["fullName","الاسم الكامل",p.fullName||e.name],["age","العمر",p.age??""],["gender","النوع",p.gender||""],
@@ -58,9 +60,22 @@
       ["bio","السيرة والمسؤوليات",p.bio||""],["photoUrl","رابط الصورة الرمزية",p.photoUrl||personPhoto(e)]
     ];
     $("#hrDialogTitle").textContent="السيرة الذاتية — "+(p.fullName||e.name);
-    $("#hrFormBody").innerHTML='<input type="hidden" name="agentId" value="'+esc(e.id)+'"><div class="hr-profile-warning">ملف اصطناعي لوكيل AI — لا يمثل شخصاً حقيقياً ولا مؤهلاً دراسياً حقيقياً.</div><div class="hr-fields">'+fields.map(([n,l,v])=>'<label class="hr-field"><span>'+l+'</span><'+(n==="education"||n==="bio"||n==="skills"?"textarea":"input")+' name="'+n+'" '+(n==="age"?'type="number" min="18" max="90"':'')+((n==="education"||n==="bio"||n==="skills")?'>'+esc(v)+'</textarea>':' value="'+esc(v)+'">')+'</label>').join("")+'</div><h4>نموذج الذكاء الاصطناعي</h4><div class="hr-fields"><label class="hr-field"><span>النموذج حسب الدور والتكلفة</span><select name="modelId"><option value="gemini-3.5-flash-lite" '+((p.modelId||"gemini-3.5-flash-lite")==="gemini-3.5-flash-lite"?"selected":"")+' >Flash-Lite — سريع واقتصادي</option><option value="gemini-3.5-flash" '+(p.modelId==="gemini-3.5-flash"?"selected":"")+' >Flash — متوازن</option><option value="gemini-3.8-flash" '+(p.modelId==="gemini-3.8-flash"?"selected":"")+' >Flash 3.8 — تحليل أعمق</option></select></label></div><h4>الدرجة والخبرة والميزانية</h4><div class="hr-fields"><label class="hr-field"><span>الدرجة الوظيفية</span><select name="grade">'+Object.entries(gradeLabels).map(([v,l])=>'<option value="'+v+'" '+(e.grade===v?'selected':'')+'>'+l+'</option>').join("")+'</select></label><label class="hr-field"><span>سنوات الخبرة الافتراضية</span><input name="experienceYears" type="number" min="0" max="30" step=".5" value="'+Number(e.experience_years||0)+'"></label><label class="hr-field"><span>الميزانية الشهرية بالدولار</span><input name="monthlyBudgetUsd" type="number" min="0" max="10000" step="10" value="'+Number(e.monthly_budget_usd||0)+'"></label><label class="hr-field"><span>سبب التعديل أو الترقية</span><input name="reason" maxlength="300" value="مراجعة أداء وترقية افتراضية"></label></div><h4>سجل تغييرات الميزانية</h4><div class="hr-history">'+(e.salary_history||[]).slice().reverse().map(x=>'<div><b>$'+Number(x.monthlyBudgetUSD||0)+'</b><small>'+esc(x.effectiveDate||"")+' · '+esc(x.reason||"تحديث")+'</small></div>').join("")+'</div>';
+    $("#hrFormBody").innerHTML='<input type="hidden" name="agentId" value="'+esc(e.id)+'"><div class="hr-profile-warning">ملف اصطناعي لوكيل AI — لا يمثل شخصاً حقيقياً ولا مؤهلاً دراسياً حقيقياً.</div><h4>الحضور والانصراف</h4><div class="hr-fields"><div class="hr-field"><span id="hrAttendanceStatus">جارٍ تحميل حالة الحضور...</span><div><button type="button" class="secondary" id="hrCheckIn">تسجيل حضور</button> <button type="button" class="secondary" id="hrCheckOut">تسجيل انصراف</button></div></div></div><div class="hr-fields">'+fields.map(([n,l,v])=>'<label class="hr-field"><span>'+l+'</span><'+(n==="education"||n==="bio"||n==="skills"?"textarea":"input")+' name="'+n+'" '+(n==="age"?'type="number" min="18" max="90"':'')+((n==="education"||n==="bio"||n==="skills")?'>'+esc(v)+'</textarea>':' value="'+esc(v)+'">')+'</label>').join("")+'</div><h4>نموذج الذكاء الاصطناعي</h4><div class="hr-fields"><label class="hr-field"><span>النموذج حسب الدور والتكلفة</span><select name="modelId"><option value="gemini-3.5-flash-lite" '+((p.modelId||"gemini-3.5-flash-lite")==="gemini-3.5-flash-lite"?"selected":"")+' >Flash-Lite — سريع واقتصادي</option><option value="gemini-3.5-flash" '+(p.modelId==="gemini-3.5-flash"?"selected":"")+' >Flash — متوازن</option><option value="gemini-3.8-flash" '+(p.modelId==="gemini-3.8-flash"?"selected":"")+' >Flash 3.8 — تحليل أعمق</option></select></label></div><h4>الدرجة والخبرة والميزانية</h4><div class="hr-fields"><label class="hr-field"><span>الدرجة الوظيفية</span><select name="grade">'+Object.entries(gradeLabels).map(([v,l])=>'<option value="'+v+'" '+(e.grade===v?'selected':'')+'>'+l+'</option>').join("")+'</select></label><label class="hr-field"><span>سنوات الخبرة الافتراضية</span><input name="experienceYears" type="number" min="0" max="30" step=".5" value="'+Number(e.experience_years||0)+'"></label><label class="hr-field"><span>الميزانية الشهرية بالدولار</span><input name="monthlyBudgetUsd" type="number" min="0" max="10000" step="10" value="'+Number(e.monthly_budget_usd||0)+'"></label><label class="hr-field"><span>سبب التعديل أو الترقية</span><input name="reason" maxlength="300" value="مراجعة أداء وترقية افتراضية"></label></div><h4>سجل تغييرات الميزانية</h4><div class="hr-history">'+(e.salary_history||[]).slice().reverse().map(x=>'<div><b>$'+Number(x.monthlyBudgetUSD||0)+'</b><small>'+esc(x.effectiveDate||"")+' · '+esc(x.reason||"تحديث")+'</small></div>').join("")+'</div>';
     $("#hrDialog").showModal();
+    loadAttendance(id,e.status==="active");
   }
+  async function loadAttendance(id,isActive=true){
+    const status=$("#hrAttendanceStatus"),checkIn=$("#hrCheckIn"),checkOut=$("#hrCheckOut");
+    if(!status||!checkIn||!checkOut)return;
+    try{
+      const d=await api("attendance.current",{agentId:id}),record=d.attendance;
+      status.textContent=record?"حاضر منذ "+new Date(record.check_in).toLocaleString("ar-EG"):"غير مسجل حضور حاليًا";
+      checkIn.disabled=!!record||!isActive;checkOut.disabled=!record;
+      if(!isActive)status.textContent+=" · الموظف غير نشط";
+    }catch(err){status.textContent="تعذر تحميل الحضور: "+err.message;checkIn.disabled=true;checkOut.disabled=true}
+  }
+  $("#hrCheckIn").onclick=async()=>{const btn=$("#hrCheckIn");btn.disabled=true;try{await api("attendance.checkin",{agentId:activeAgentId});await loadAttendance(activeAgentId,true)}catch(err){alert(err.message);await loadAttendance(activeAgentId,false)}};
+  $("#hrCheckOut").onclick=async()=>{const btn=$("#hrCheckOut");btn.disabled=true;try{await api("attendance.checkout",{agentId:activeAgentId});await loadAttendance(activeAgentId,true)}catch(err){alert(err.message);await loadAttendance(activeAgentId,true)}};
   $("#hrGrid").addEventListener("click",e=>{const b=e.target.closest("[data-hr-id]");if(b)openProfile(b.dataset.hrId)});
   $("#hrSearch").addEventListener("input",render);$("#hrDepartment").addEventListener("change",render);
   $("#hrRefresh").onclick=refresh;$("#hrClose").onclick=()=>$("#hrDialog").close();$("#hrCancel").onclick=()=>$("#hrDialog").close();
