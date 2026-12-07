@@ -99,7 +99,7 @@ export default async function handler(req,res){
   if(b.action==="agent.create"){
    const name=String(b.name||"").trim(),role=String(b.role||"").trim(),department=String(b.department||"").trim(),instructions=String(b.instructions||"").trim(),projectId=String(b.projectId||"");
    if(!name||name.length>100||!role||role.length>120||!department||department.length>100||!projectId||instructions.length>12000)return res.status(400).json({ok:false,error:"INVALID_AGENT"});
-   const project=await sql`SELECT p.id FROM wf_projects p WHERE p.id=${projectId} AND (p.company_id=${company} OR p.company_id=(SELECT parent_company_id FROM wf_companies WHERE id=${company})) AND p.status='active'`;
+   const project=await sql`SELECT p.id FROM wf_projects p WHERE p.id=${projectId} AND (p.company_id=${company} OR p.company_id=(SELECT parent_company_id FROM wf_companies WHERE id=${company}) OR p.company_id IN (SELECT id FROM wf_companies WHERE parent_company_id=${company})) AND p.status='active'`;
    if(!project.length)return res.status(400).json({ok:false,error:"PROJECT_NOT_AVAILABLE"});
    const id="agent_"+randomUUID();
    const rows=await sql`INSERT INTO wf_agents(id,company_id,name,role,department,instructions,status,autonomy_level,project_id,created_by) VALUES(${id},${company},${name},${role},${department},${instructions},'configured','draft_only',${projectId},${owner}) RETURNING id,company_id,name,role,department,instructions,status,autonomy_level,project_id`;
