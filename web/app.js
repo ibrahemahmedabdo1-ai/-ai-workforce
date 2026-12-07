@@ -5,7 +5,7 @@ const state={employees:seedEmployees,tasks:[],files:[],approvals:[],runs:[],audi
 const $=s=>document.querySelector(s);
 const labels={queued:"بانتظار التشغيل",in_progress:"قيد التنفيذ",review:"بانتظار المراجعة",completed:"مكتملة",blocked:"متوقفة",cancelled:"ملغاة"};
 const priorities={urgent:"عاجلة",high:"عالية",normal:"عادية"};
-async function api(action,payload={}){const apiBase=localStorage.getItem("aw_api_url")||(location.protocol==="file:"?"https://ai-workforce-free.vercel.app":"");const r=await fetch(apiBase+"/api/workforce",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,companyId:state.companyId,...payload})});const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر الاتصال بخادم الفريق");return d}
+async function api(action,payload={}){const apiBase=location.protocol==="file:"?"https://ai-workforce-free.vercel.app":"";const r=await fetch(apiBase+"/api/workforce",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,companyId:state.companyId,...payload})});const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر الاتصال بخادم الفريق");return d}
 const saveLocal=()=>localStorage.setItem("aw_files",JSON.stringify(state.files));
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2400)}
