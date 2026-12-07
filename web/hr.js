@@ -1,0 +1,77 @@
+(() => {
+  const $=s=>document.querySelector(s);
+  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const code=()=>localStorage.getItem("aw_access_code")||"";
+  const company=()=>localStorage.getItem("aw_company_id")||"otpprovider";
+  let employees=[];
+  const photoFallback={
+    e0:"https://randomuser.me/api/portraits/men/32.jpg",e1:"https://randomuser.me/api/portraits/women/44.jpg",
+    e2:"https://randomuser.me/api/portraits/men/46.jpg",e3:"https://randomuser.me/api/portraits/women/68.jpg",
+    e4:"https://randomuser.me/api/portraits/women/21.jpg",e5:"https://randomuser.me/api/portraits/men/52.jpg",
+    e6:"https://randomuser.me/api/portraits/women/32.jpg",e7:"https://randomuser.me/api/portraits/men/75.jpg",
+    e8:"https://randomuser.me/api/portraits/women/55.jpg",e9:"https://randomuser.me/api/portraits/men/15.jpg",
+    e10:"https://randomuser.me/api/portraits/women/12.jpg",e11:"https://randomuser.me/api/portraits/men/22.jpg",
+    e12:"https://randomuser.me/api/portraits/men/64.jpg",e13:"https://randomuser.me/api/portraits/women/65.jpg",
+    e14:"https://randomuser.me/api/portraits/men/41.jpg",e15:"https://randomuser.me/api/portraits/women/79.jpg"
+  };
+  const gradeLabels={"Junior":"مبتدئ","Mid-Level":"متوسط","Senior":"خبير","Expert":"خبير متقدم","Lead":"قيادي"};
+  const nav=$('[data-view="office"]');
+  if(!nav||$("#view-hr"))return;
+  nav.insertAdjacentHTML("afterend",'<button class="nav" data-view="hr">♙ <span>الموارد البشرية</span><em>22</em></button>');
+  const main=$("main.main");
+  main.insertAdjacentHTML("beforeend",`
+    <section id="view-hr" class="view">
+      <div class="toolbar"><div><h2>الموارد البشرية — Code Empire / OTPProvider</h2><p>ملفات تعريف وسير افتراضية لوكلاء الذكاء الاصطناعي، مع درجات وميزانيات وسجل ترقيات.</p></div><button class="secondary" id="hrRefresh">تحديث القائمة</button></div>
+      <div class="notice">تنبيه: هذه شخصيات اصطناعية وليست موظفين بشريين. الصور رمزية، والعمر والجنسية والتعليم والخبرة بيانات تمثيلية وليست هويات أو شهادات حقيقية. المبالغ ميزانيات تشغيل افتراضية وليست رواتب مدفوعة.</div>
+      <div class="hr-stats" id="hrStats"></div>
+      <div class="hr-company-tree"><div class="hr-parent"><b>Code Empire</b><small>الشركة الأم · البرمجة والإدارة</small></div><div class="hr-child"><b>OTPProvider</b><small>شركة تابعة · 22 وكيلًا و18 مهمة محفوظة</small></div><div class="hr-projects"><span>Near Me</span><span>Loma Travel</span><span>Central Support</span></div><small>سارة: منسقة شخصية تربط المالك بالمجموعة، مع فصل الذاكرة الشخصية عن بيانات الشركات.</small></div>
+      <div class="hr-filters"><input id="hrSearch" placeholder="ابحث بالاسم أو الدور أو المهارات"><select id="hrDepartment"><option value="all">كل الأقسام</option></select></div>
+      <div class="hr-grid" id="hrGrid"><div class="panel empty">جارٍ تحميل الملفات...</div></div>
+      <dialog id="hrDialog" class="hr-dialog"><form id="hrForm"><div class="modal-head"><h3 id="hrDialogTitle">ملف الموظف</h3><button type="button" class="icon-btn" id="hrClose">×</button></div><div id="hrFormBody"></div><div class="modal-actions"><button type="button" class="secondary" id="hrCancel">إلغاء</button><button class="primary" type="submit" id="hrSave">حفظ الملف والترقية</button></div></form></dialog>
+    </section>`);
+  const link=document.createElement("link");link.rel="stylesheet";link.href="hr.css?v=1";document.head.appendChild(link);
+  async function api(action,payload={}){const r=await fetch(location.origin+"/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":code()},body:JSON.stringify({action,...payload,companyId:company()})});const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر الاتصال بالموارد البشرية");return d}
+  function personPhoto(e){return e.profile_json?.photoUrl&&e.profile_json.photoUrl.includes("randomuser.me")?e.profile_json.photoUrl:(photoFallback[e.id]||"https://randomuser.me/api/portraits/lego/1.jpg")}
+  function render(){
+    const total=employees.reduce((s,e)=>s+Number(e.monthly_budget_usd||0),0);
+    const avg=employees.length?total/employees.length:0;
+    $("#hrStats").innerHTML='<div><b>'+employees.length+'</b><small>وكلاء في OTPProvider</small></div><div><b>$'+total.toLocaleString("en-US")+'</b><small>إجمالي الميزانية الشهرية</small></div><div><b>$'+avg.toFixed(0)+'</b><small>متوسط الميزانية لكل وكيل</small></div><div><b>'+employees.filter(e=>e.grade==="Senior"||e.grade==="Expert"||e.grade==="Lead").length+'</b><small>درجات متقدمة</small></div>';
+    const dept=$("#hrDepartment"),selected=dept.value;
+    dept.innerHTML='<option value="all">كل الأقسام</option>'+[...new Set(employees.map(e=>e.department))].sort().map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join("");
+    if([...dept.options].some(o=>o.value===selected))dept.value=selected;
+    const q=($("#hrSearch").value||"").toLowerCase(),d=dept.value;
+    const rows=employees.filter(e=>(d==="all"||e.department===d)&&[e.name,e.role,e.department,JSON.stringify(e.profile_json?.skills||[])].join(" ").toLowerCase().includes(q));
+    $("#hrGrid").innerHTML=rows.map(e=>{
+      const p=e.profile_json||{};
+      return '<button class="hr-card" data-hr-id="'+esc(e.id)+'"><img src="'+esc(personPhoto(e))+'" alt="" onerror="this.src=\'https://randomuser.me/api/portraits/lego/1.jpg\'"><div class="hr-card-main"><b>'+esc(p.fullName||e.name)+'</b><small>'+esc(e.role)+' · '+esc(e.department)+'</small><span>'+esc(gradeLabels[e.grade]||e.grade)+' · '+Number(e.experience_years||0)+' سنة خبرة افتراضية</span><strong>$'+Number(e.monthly_budget_usd||0).toLocaleString("en-US")+' / شهر</strong></div><span class="hr-open">عرض CV</span></button>'
+    }).join("")||'<div class="panel empty">لا توجد نتائج مطابقة.</div>';
+  }
+  async function refresh(){try{const d=await api("hr.snapshot");employees=d.employees||[];render()}catch(e){$("#hrGrid").innerHTML='<div class="panel empty">'+esc(e.message)+'</div>'}}
+  function openProfile(id){
+    const e=employees.find(x=>x.id===id);if(!e)return;
+    const p=e.profile_json||{};
+    const fields=[
+      ["fullName","الاسم الكامل",p.fullName||e.name],["age","العمر",p.age??""],["gender","النوع",p.gender||""],
+      ["nationality","الجنسية",p.nationality||""],["city","المدينة",p.city||""],["education","التعليم والمؤهل الافتراضي",p.education||""],
+      ["languages","اللغات (افصل بفاصلة)",(p.languages||[]).join(", ")],["skills","المهارات (افصل بفاصلة)",(p.skills||[]).join(", ")],
+      ["bio","السيرة والمسؤوليات",p.bio||""],["photoUrl","رابط الصورة الرمزية",p.photoUrl||personPhoto(e)]
+    ];
+    $("#hrDialogTitle").textContent="السيرة الذاتية — "+(p.fullName||e.name);
+    $("#hrFormBody").innerHTML='<input type="hidden" name="agentId" value="'+esc(e.id)+'"><div class="hr-profile-warning">ملف اصطناعي لوكيل AI — لا يمثل شخصاً حقيقياً ولا مؤهلاً دراسياً حقيقياً.</div><div class="hr-fields">'+fields.map(([n,l,v])=>'<label class="hr-field"><span>'+l+'</span><'+(n==="education"||n==="bio"||n==="skills"?"textarea":"input")+' name="'+n+'" '+(n==="age"?'type="number" min="18" max="90"':'')+'>'+((n==="education"||n==="bio"||n==="skills")?esc(v)+'</textarea>':'')+'</label>').join("")+'</div><h4>الدرجة والخبرة والميزانية</h4><div class="hr-fields"><label class="hr-field"><span>الدرجة الوظيفية</span><select name="grade">'+Object.entries(gradeLabels).map(([v,l])=>'<option value="'+v+'" '+(e.grade===v?'selected':'')+'>'+l+'</option>').join("")+'</select></label><label class="hr-field"><span>سنوات الخبرة الافتراضية</span><input name="experienceYears" type="number" min="0" max="30" step=".5" value="'+Number(e.experience_years||0)+'"></label><label class="hr-field"><span>الميزانية الشهرية بالدولار</span><input name="monthlyBudgetUsd" type="number" min="0" max="10000" step="10" value="'+Number(e.monthly_budget_usd||0)+'"></label><label class="hr-field"><span>سبب التعديل أو الترقية</span><input name="reason" maxlength="300" value="مراجعة أداء وترقية افتراضية"></label></div><h4>سجل تغييرات الميزانية</h4><div class="hr-history">'+(e.salary_history||[]).slice().reverse().map(x=>'<div><b>$'+Number(x.monthlyBudgetUSD||0)+'</b><small>'+esc(x.effectiveDate||"")+' · '+esc(x.reason||"تحديث")+'</small></div>').join("")+'</div>';
+    $("#hrDialog").showModal();
+  }
+  $("#hrGrid").addEventListener("click",e=>{const b=e.target.closest("[data-hr-id]");if(b)openProfile(b.dataset.hrId)});
+  $("#hrSearch").addEventListener("input",render);$("#hrDepartment").addEventListener("change",render);
+  $("#hrRefresh").onclick=refresh;$("#hrClose").onclick=()=>$("#hrDialog").close();$("#hrCancel").onclick=()=>$("#hrDialog").close();
+  $("#hrForm").onsubmit=async e=>{
+    e.preventDefault();const f=new FormData(e.currentTarget),get=k=>String(f.get(k)||"");
+    const parseList=k=>get(k).split(",").map(x=>x.trim()).filter(Boolean);
+    const profile={fullName:get("fullName"),age:get("age"),gender:get("gender"),nationality:get("nationality"),city:get("city"),education:get("education"),languages:parseList("languages"),skills:parseList("skills"),bio:get("bio"),photoUrl:get("photoUrl")};
+    const btn=$("#hrSave");btn.disabled=true;
+    try{await api("hr.profile.update",{agentId:get("agentId"),profile,grade:get("grade"),experienceYears:Number(get("experienceYears")),monthlyBudgetUsd:Number(get("monthlyBudgetUsd")),reason:get("reason")});$("#hrDialog").close();await refresh();}
+    catch(err){alert(err.message)}finally{btn.disabled=false}
+  };
+  document.addEventListener("click",e=>{const n=e.target.closest('[data-view="hr"]');if(n){$("#pageTitle").textContent="الموارد البشرية";refresh()}});
+  window.addEventListener("storage",e=>{if(e.key==="aw_company_id"&&$("#view-hr").classList.contains("active"))refresh()});
+  refresh();
+})();
