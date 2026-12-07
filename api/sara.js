@@ -50,7 +50,7 @@ export default async function handler(req,res){
   if(!process.env.DATABASE_URL || !process.env.WORKFORCE_DATABASE_URL) return res.status(503).json({ok:false,error:"NOT_CONFIGURED",message:"تأكد من إعداد قواعد البيانات."});
   const workforceSql=neon(process.env.WORKFORCE_DATABASE_URL);
   let user; try { user=await getSessionUser(req,workforceSql); } catch { return res.status(503).json({ok:false,error:"AUTH_STORAGE_UNAVAILABLE"}); }
-  if(!user) return res.status(401).json({ok:false,error:"UNAUTHENTICATED"});
+  if(!user) { res.setHeader("Set-Cookie","aw_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"); return res.status(401).json({ok:false,error:"SESSION_EXPIRED",message:"انتهت جلسة الدخول. سجّل الدخول من شاشة AI Workforce ثم افتح سارة مرة أخرى."}); }
   if(user.role!=="owner") return res.status(403).json({ok:false,error:"OWNER_REQUIRED"});
   const owner=createHash("sha256").update(user.id).digest("hex");
   const sql=neon(process.env.DATABASE_URL);
