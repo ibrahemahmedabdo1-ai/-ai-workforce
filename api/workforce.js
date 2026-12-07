@@ -13,7 +13,7 @@ export default async function handler(req,res){
   if(ownerRows.length!==1)return res.status(503).json({ok:false,error:"OWNER_MAPPING_INVALID",message:"تعذر تحديد حساب المالك بأمان."});
   const owner=ownerRows[0].id;
   if(b.action==="companies.list"){
-   const companies=await sql`SELECT c.id,c.name,c.status,COUNT(DISTINCT a.id)::int AS agent_count,COUNT(DISTINCT t.id)::int AS task_count FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' LEFT JOIN wf_agents a ON a.company_id=c.id LEFT JOIN wf_tasks t ON t.company_id=c.id WHERE c.status='active' GROUP BY c.id,c.name,c.status ORDER BY CASE WHEN c.id='otpprovider' THEN 0 ELSE 1 END,c.created_at ASC`;
+   const companies=await sql`SELECT c.id,c.name,c.status,COUNT(DISTINCT a.id)::int AS agent_count,COUNT(DISTINCT t.id)::int AS task_count FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' LEFT JOIN wf_agents a ON a.company_id=c.id LEFT JOIN wf_tasks t ON t.company_id=c.id WHERE c.status='active' GROUP BY c.id,c.name,c.status ORDER BY CASE WHEN c.id='otpprovider' THEN 0 ELSE 1 END,c.id ASC`;
    return res.status(200).json({ok:true,companies});
   }
   const company=String(b.companyId||"otpprovider");
