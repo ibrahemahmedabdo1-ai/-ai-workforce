@@ -65,7 +65,7 @@
     $("#agentMessages").appendChild(el);
     $("#agentMessages").scrollTop = $("#agentMessages").scrollHeight;
   }
-  function endpoint(path) { return location.origin + path; }
+  function endpoint(path) { return (window.API_BASE_URL||location.origin) + path; }
     choices.addEventListener("click", e => {
     const b=e.target.closest("[data-employee]"); if(!b)return;
     state.employee=b.dataset.employee;
