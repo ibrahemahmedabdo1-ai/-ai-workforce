@@ -1,2 +1,2 @@
-// Android bundled interface uses the immutable, tested Vercel preview backend.
-window.API_BASE_URL = "https://ai-workforce-free-aic75h94i-otpprovider.vercel.app";
+// Bundled Android UI uses the currently configured production API until the preview environment receives its secrets.
+window.API_BASE_URL = "https://ai-workforce-free.vercel.app";
