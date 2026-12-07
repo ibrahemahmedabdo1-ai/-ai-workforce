@@ -6,7 +6,7 @@
 export const DEFAULT_PRIMARY_MODEL = "gemini-3.5-flash-lite";
 // Current free-tier models; older 2.5/2.0 IDs have passed their retirement dates.
 // Override with GEMINI_FALLBACK_MODELS (comma separated).
-export const DEFAULT_FALLBACK_MODELS = ["gemini-3.5-flash"];
+export const DEFAULT_FALLBACK_MODELS = ["gemini-3.8-flash"];
 
 const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504]);
 const BUSY_TEXT = /high demand|overloaded|temporarily unavailable|try again later|resource.?exhausted|unavailable/i;
