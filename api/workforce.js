@@ -73,9 +73,10 @@ export default async function handler(req,res){
     skills:Array.isArray(profile.skills)?profile.skills.map(x=>String(x).slice(0,80)).slice(0,20):[],
     bio:String(profile.bio||"").slice(0,1200),
     photoUrl:String(profile.photoUrl||"").slice(0,500),
+    modelId:["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-3.8-flash"].includes(String(profile.modelId||previous[0]?.profile_json?.modelId||""))?String(profile.modelId||previous[0]?.profile_json?.modelId):"gemini-3.5-flash-lite",
     profileDisclaimer:"شخصية افتراضية لوكيل ذكاء اصطناعي؛ ليست بيانات موظف بشري أو مؤهلات حقيقية."
    };
-   const previous=await sql`SELECT monthly_budget_usd FROM wf_agent_profiles WHERE agent_id=${agentId} AND company_id=${company}`;
+   const previous=await sql`SELECT monthly_budget_usd,profile_json FROM wf_agent_profiles WHERE agent_id=${agentId} AND company_id=${company}`;
    if(!previous.length)return res.status(404).json({ok:false,error:"HR_PROFILE_NOT_FOUND"});
    const history=Number(previous[0].monthly_budget_usd)!==budget;
    const rows=await sql`UPDATE wf_agent_profiles SET profile_json=${JSON.stringify(safeProfile)}::jsonb,experience_years=${years},grade=${grade},monthly_budget_usd=${budget},salary_history=CASE WHEN ${history} THEN salary_history || jsonb_build_array(jsonb_build_object('effectiveDate',CURRENT_DATE,'monthlyBudgetUSD',${budget},'previousBudgetUSD',monthly_budget_usd,'reason',${reason})) ELSE salary_history END,updated_at=now() WHERE agent_id=${agentId} AND company_id=${company} RETURNING agent_id,company_id,profile_type,profile_json,experience_years,grade,monthly_budget_usd,salary_history,performance_score`;
