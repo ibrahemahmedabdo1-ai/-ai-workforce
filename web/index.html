@@ -12,6 +12,7 @@
   <div class="brand"><div class="brand-mark">✳</div><div><b>AI WORKFORCE</b><small>مركز قيادة الموظفين</small></div></div>
   <div class="workspace-label">مساحة العمل</div>
   <button class="nav active" data-view="overview">▦ <span>نظرة عامة</span></button>
+  <button class="nav" data-view="companies">🏢 <span>الشركات والمشروعات</span></button>
   <button class="nav" data-view="office">▣ <span>المكتب</span><em>17</em></button>
   <button class="nav" data-view="hr">♙ <span>الموارد البشرية</span><em id="hrCount">22</em></button>
   <button class="nav" data-view="employees">♙ <span>الموظفون</span><em id="employeeCount">17</em></button>
@@ -33,6 +34,12 @@
   <div id="featuredEmployees" class="employee-grid"></div>
   <div class="section-head"><div><h3>آخر المهام</h3><p>متابعة العمل المسجل</p></div><button class="text-btn" data-go="tasks">كل المهام ←</button></div>
   <div id="recentTasks" class="panel empty">لا توجد مهام بعد. أنشئ أول مهمة للفريق.</div>
+</section>
+<section id="view-companies" class="view">
+ <div class="toolbar"><div><h2>الشركات والمشروعات</h2><p>أنشئ شركة ثم مشاريعها، واربط كل موظف بمشروع محدد.</p></div><button class="primary" id="addCompany">＋ شركة</button><button class="secondary" id="addProject">＋ مشروع</button></div>
+ <div class="field"><label for="orgCompany">الشركة النشطة</label><select id="orgCompany"></select></div>
+ <div class="section-head"><div><h3>الشركات</h3><p>الشركات التي تملك صلاحية إدارتها.</p></div></div><div id="companyList" class="employee-grid"></div>
+ <div class="section-head"><div><h3>المشروعات</h3><p>مشروعات الشركة النشطة أو الشركة الأم.</p></div></div><div id="projectList" class="employee-grid"></div>
 </section>
 <section id="view-office" class="view">
  <div class="toolbar"><div><h2>مكتب OTPProvider</h2><p>حالة الموظفين الفعلية من سجل التشغيل والمهام — تتحدث تلقائياً.</p></div><button class="secondary" id="officeRefresh">تحديث الآن</button></div>
