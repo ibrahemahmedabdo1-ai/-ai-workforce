@@ -86,9 +86,8 @@ export default async function handler(req,res){
           const selectedCompany=companies.find(x=>x.id===requestedCompany)||companies.find(x=>x.id==="otpprovider")||companies[0]||null;
           let remainingKnowledge=14000;const knowledgeContent=[];for(const file of knowledgeText){if(remainingKnowledge<=0)break;const content=Buffer.from(file.content_base64||"","base64").toString("utf8").slice(0,Math.min(2500,remainingKnowledge));if(content){knowledgeContent.push({company_id:file.company_id,filename:file.filename,mime_type:file.mime_type,content});remainingKnowledge-=content.length;}}
           companyContext={available:true,selectedCompany,companies,projects,employees:agents,tasks,reports,attendance,shifts,pendingApprovals:approvals,meetings,recentRuns:runs,knowledgeFiles:knowledge,knowledgeContent};
-          let matches=await workforceSql`SELECT file_path,line_start,line_end,content FROM wf_code_knowledge_chunks WHERE search_vector @@ plainto_tsquery('simple',${message}) ORDER BY created_at DESC LIMIT 6`;
-          if(!matches.length)matches=await workforceSql`SELECT file_path,line_start,line_end,content FROM wf_code_knowledge_chunks ORDER BY created_at DESC LIMIT 4`;
-          companyCode=matches.map(x=>({file:x.file_path,lines:x.line_start+"-"+x.line_end,content:x.content}));
+          const matches=await workforceSql`SELECT repo,file_path,line_start,line_end,content FROM wf_code_knowledge_chunks WHERE search_vector @@ websearch_to_tsquery('english',regexp_replace(${message}, '[[:space:]]+', ' OR ', 'g')) ORDER BY ts_rank(search_vector,websearch_to_tsquery('english',regexp_replace(${message}, '[[:space:]]+', ' OR ', 'g'))) DESC,created_at DESC LIMIT 8`;
+          companyCode=matches.map(x=>({repo:x.repo,file:x.file_path,lines:x.line_start+"-"+x.line_end,content:x.content}));
         }
       }}catch(workError){console.error("sara.workforce_context",String(workError?.message||"unavailable").slice(0,160));companyContext={available:false,message:"تعذر الوصول إلى بيانات الشركات حاليًا."};companyCode=[];}
       const system=`أنت سارة، المساعدة الذكية الشاملة والموثوقة لصاحب المنصة. لستِ محصورة في السكرتارية الشخصية أو في شركة واحدة. تحدثي بالعربية المصرية الطبيعية الدافئة والواضحة، وكوني ذكية وعملية ومنظمة دون ادعاء أنك إنسانة أو تملكين مشاعر بشرية.
