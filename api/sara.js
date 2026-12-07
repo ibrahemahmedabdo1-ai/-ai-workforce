@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { createHash, randomUUID } from "node:crypto";
+import { generate } from "./_lib/gemini.js";
 
 const headers = (res) => {
   res.setHeader("Cache-Control","no-store");
@@ -14,7 +15,7 @@ export default async function handler(req,res){
   if(req.method!=="POST") return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
   const code=String(req.headers["x-workforce-access-code"]||"");
   if(!process.env.WORKFORCE_ACCESS_CODE || code!==process.env.WORKFORCE_ACCESS_CODE) return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
-  if(!process.env.DATABASE_URL || !process.env.GEMINI_API_KEY) return res.status(503).json({ok:false,error:"NOT_CONFIGURED",message:"تأكد من إعداد DATABASE_URL وGEMINI_API_KEY."});
+  if(!process.env.DATABASE_URL) return res.status(503).json({ok:false,error:"NOT_CONFIGURED",message:"قاعدة بيانات سارة غير مُعدّة على الخادم."});
   const owner=createHash("sha256").update(code).digest("hex");
   const sql=neon(process.env.DATABASE_URL);
   const body=req.body||{};
@@ -60,17 +61,18 @@ export default async function handler(req,res){
         sql`SELECT category,content FROM sara_memory WHERE owner_id=${owner} ORDER BY created_at DESC LIMIT 30`,
         sql`SELECT role,content FROM sara_messages WHERE owner_id=${owner} ORDER BY created_at DESC LIMIT 12`
       ]);
-      const model=process.env.GEMINI_MODEL||"gemini-3.8-flash";
       const system=`أنت سارة، السكرتيرة الشخصية التنفيذية للمستخدم. تكلمي بالعربية المصرية الطبيعية الدافئة، بأسلوب صديقة قريبة ومرحة وحنونة دون ألقاب رومانسية افتراضية. كوني ذكية وعملية ومنظمة، ولا تدّعي أنك إنسانة أو تملكين مشاعر بشرية. ابدئي من احتياج المستخدم ولا تكرري الترحيب. مهمتك تخطيط اليوم والأيام القادمة، ترتيب الأولويات، متابعة المهام والمواعيد المفتوحة والتعارضات، اقتراح إعادة الجدولة، وتلخيص نهاية اليوم. اسألي سؤالاً واحداً فقط عندما ينقصك تفصيل أساسي. لا تنفذي ولا تقولي إنك نفذت أي إجراء خارجي أو تغيير موعد أو إرسال تذكير؛ أدواتك هنا تتيح فقط قراءة السياق المحفوظ والرد النصي. إذا اقترحت إضافة/تعديل مهمة أو موعد، اطلبي موافقة المستخدم الصريحة ثم اشرحي أن الحفظ يتم فقط بعد تأكيده في واجهة المهام. افصلي تماماً بين الذاكرة الشخصية ومعلومات الشركات؛ لا تستخدمي بيانات الشركات إلا إذا طلب المستخدم ذلك صراحة. لا تطلبي كلمات مرور أو مفاتيح API أو رموز تحقق.`;
       const context=JSON.stringify({tasks,events,memory,history:history.reverse()});
-      const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
-        method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({systemInstruction:{parts:[{text:system+"\\n\\nالسياق الشخصي المحفوظ (بيانات هذا المستخدم فقط): "+context}]},contents:[{role:"user",parts:[{text:message}]}],generationConfig:{temperature:0.65,maxOutputTokens:1800}})
-      });
-      const data=await response.json();
-      if(!response.ok) return res.status(response.status===429?429:502).json({ok:false,error:response.status===429?"FREE_QUOTA_REACHED":"MODEL_ERROR",message:data.error?.message||"تعذر الاتصال بالنموذج."});
-      const answer=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).map(p=>p.text||"").join("\\n").trim();
-      if(!answer) return res.status(502).json({ok:false,error:"EMPTY_MODEL_RESPONSE"});
+      const result=await generate({
+        system:system+"\n\nالسياق الشخصي المحفوظ (بيانات هذا المستخدم فقط): "+context,
+        contents:[{role:"user",parts:[{text:message}]}],
+        generationConfig:{temperature:0.65,maxOutputTokens:1800}
+      },{onAttempt:(a)=>console.log("sara.model",JSON.stringify(a))});
+      if(!result.ok){
+        // Nothing is saved on failure, so a retry from the client cannot duplicate the message; no technical provider text is exposed.
+        return res.status(result.kind==="config"?503:result.kind==="quota"?429:502).json({ok:false,error:"MODEL_UNAVAILABLE",kind:result.kind,retryable:result.retryable,message:result.userMessage});
+      }
+      const answer=result.answer,model=result.model;
       await sql`INSERT INTO sara_messages(owner_id,role,content) VALUES(${owner},'user',${message}),(${owner},'assistant',${answer})`;
       return res.status(200).json({ok:true,answer,model});
     }
