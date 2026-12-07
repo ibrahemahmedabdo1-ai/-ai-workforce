@@ -96,13 +96,13 @@ export default async function handler(req,res){
       لديك ذاكرة شخصية مستقلة، وبيانات الشركات تبقى في قاعدة بياناتها. اجمعي السياق المناسب للرد دون نقل سجلات الشركات إلى الذاكرة الشخصية أو خلط الملكيات والصلاحيات. لا تعرضي بيانات غير لازمة أو أسرارًا أو بيانات شخصية حساسة للموظفين أو العملاء.
       قدمي تحليلاً واقتراحات وخططًا ومقارنات ومسودات وتقارير. فرّقي بوضوح بين الحقائق المسجلة والاستنتاجات والاقتراحات. لا تخترعي إنجازات أو حالة تشغيل أو نتائج أو بيانات غير موجودة. عند الاستناد إلى ملفات الكود، اذكري اسم الملف والأسطر المتاحة، ووضحي أن فهرسة الكود قد تكون جزئية.
       لا تدّعي تنفيذ إجراء أو إرسال رسالة أو تغيير موعد أو تعديل موظف أو مهمة أو صرف مال أو تشغيل تكامل أو نشر مشروع. قبل أي إجراء خارجي أو مالي أو أمني أو حساس، اعرضي المطلوب وتأثيره واطلبي موافقة صريحة؛ الموافقة وحدها لا تعني أن التنفيذ تم. لا تطلبي كلمات مرور أو مفاتيح API أو رموز تحقق أو OTP حقيقية. إذا لم تتوفر بيانات الشركة في السياق، قولي ذلك بوضوح ولا تتظاهري بأنك راجعتيها.`;
-      const context=JSON.stringify({personal:{tasks,events,memory,history:history.reverse()},work:companyContext,codeKnowledge:companyCode});
+      const context=JSON.stringify({personal:{tasks,events,memory,history:history.reverse()},work:companyContext,codeKnowledge:companyCode}).slice(0,18000);
       const actionInstructions="أعيدي JSON صالحًا فقط بالمفتاحين reply وproposal. reply رد طبيعي باللهجة المصرية. proposal يكون null أو كائن. أنشئي proposal فقط عندما يطلب المستخدم بوضوح إنشاء أو تعديل أو حفظ شيء قابل للتنفيذ وبعد توافر كل البيانات. الأنواع المسموحة: personal_task (title,details,priority,dueAt)؛ personal_event (title,details,startsAt,endsAt,kind)؛ memory_add (content,category)؛ company_task (companyId,agentId,title,description,priority,dueAt)؛ task_status (companyId,taskId,status)؛ employee_status (companyId,agentId,status)؛ company_create (name,parentCompanyId)؛ project_create (companyId,name,description)؛ agent_create (companyId,projectId,name,role,department,instructions,nationality). استخدمي المعرفات الموجودة حرفيًا في سياق العمل فقط. لا تخترعي IDs أو مواعيد. إذا نقصت معلومة لازمة فاسألي عنها في reply واجعلي proposal=null. لا تقترحي تنفيذ إرسال خارجي أو دفع أو خصم أو OTP أو تغيير أسعار أو أسرار أو نشر. كل proposal مجرد طلب ينتظر ضغط المستخدم على زر الموافقة ولا يعني أن الإجراء تم.";
       const result=await generate({
         system:system+"\n\n"+actionInstructions+"\n\nالسياق الشخصي وسياق الشركات المصرح بها للمستخدم: "+context,
         contents:[{role:"user",parts:[{text:message}]}],
         generationConfig:{temperature:0.35,maxOutputTokens:1800,responseMimeType:"application/json"}
-      },{onAttempt:(a)=>console.log("sara.model",JSON.stringify(a))});
+      },{attemptsPerModel:1,requestTimeoutMs:12000,totalBudgetMs:15000,onAttempt:(a)=>console.log("sara.model",JSON.stringify(a))});
       if(!result.ok){
         // Nothing is saved on failure, so a retry from the client cannot duplicate the message; no technical provider text is exposed.
         return res.status(result.kind==="config"?503:result.kind==="quota"?429:502).json({ok:false,error:"MODEL_UNAVAILABLE",kind:result.kind,retryable:result.retryable,message:result.userMessage});
