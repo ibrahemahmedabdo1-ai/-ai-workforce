@@ -100,7 +100,7 @@ export default async function handler(req,res){
       const context=JSON.stringify({personal:{tasks,events,memory,history:history.reverse()},work:companyContext,codeKnowledge:companyCode});
       const actionInstructions="أعيدي JSON صالحًا فقط بالمفتاحين reply وproposal. reply رد طبيعي باللهجة المصرية. proposal يكون null أو كائن. أنشئي proposal فقط عندما يطلب المستخدم بوضوح إنشاء أو تعديل أو حفظ شيء قابل للتنفيذ وبعد توافر كل البيانات. الأنواع المسموحة: personal_task (title,details,priority,dueAt)؛ personal_event (title,details,startsAt,endsAt,kind)؛ memory_add (content,category)؛ company_task (companyId,agentId,title,description,priority,dueAt)؛ task_status (companyId,taskId,status)؛ employee_status (companyId,agentId,status)؛ company_create (name,parentCompanyId)؛ project_create (companyId,name,description)؛ agent_create (companyId,projectId,name,role,department,instructions,nationality). استخدمي المعرفات الموجودة حرفيًا في سياق العمل فقط. لا تخترعي IDs أو مواعيد. إذا نقصت معلومة لازمة فاسألي عنها في reply واجعلي proposal=null. لا تقترحي تنفيذ إرسال خارجي أو دفع أو خصم أو OTP أو تغيير أسعار أو أسرار أو نشر. كل proposal مجرد طلب ينتظر ضغط المستخدم على زر الموافقة ولا يعني أن الإجراء تم.";
       const result=await generate({
-        system:system+"\\n\\n"+actionInstructions+"\\n\\nالسياق الشخصي وسياق الشركات المصرح بها للمستخدم: "+context,
+        system:system+"\n\n"+actionInstructions+"\n\nالسياق الشخصي وسياق الشركات المصرح بها للمستخدم: "+context,
         contents:[{role:"user",parts:[{text:message}]}],
         generationConfig:{temperature:0.35,maxOutputTokens:1800,responseMimeType:"application/json"}
       },{onAttempt:(a)=>console.log("sara.model",JSON.stringify(a))});
