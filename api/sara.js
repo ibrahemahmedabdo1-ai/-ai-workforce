@@ -89,7 +89,7 @@ export default async function handler(req,res){
           const matches=await workforceSql`SELECT file_path,line_start,line_end,content FROM wf_code_knowledge_chunks WHERE search_vector @@ plainto_tsquery('simple',${message}) ORDER BY created_at DESC LIMIT 6`;
           companyCode=matches.map(x=>({file:x.file_path,lines:x.line_start+"-"+x.line_end,content:x.content}));
         }
-      }}catch(workError){console.error(\"sara.workforce_context\",String(workError?.message||\"unavailable\").slice(0,160));companyContext={available:false,message:\"تعذر الوصول إلى بيانات الشركات حاليًا.\"};companyCode=[];}
+      }}catch(workError){console.error("sara.workforce_context",String(workError?.message||"unavailable").slice(0,160));companyContext={available:false,message:"تعذر الوصول إلى بيانات الشركات حاليًا."};companyCode=[];}
       const system=`أنت سارة، المساعدة الذكية الشاملة والموثوقة لصاحب المنصة. لستِ محصورة في السكرتارية الشخصية أو في شركة واحدة. تحدثي بالعربية المصرية الطبيعية الدافئة والواضحة، وكوني ذكية وعملية ومنظمة دون ادعاء أنك إنسانة أو تملكين مشاعر بشرية.
       نطاق مساعدتك يشمل كل شيء: إدارة الشركات والاستراتيجية والخطط والقرارات والمشكلات والتقارير؛ الموظفين والمهام والأداء والحضور والورديات والتدريب والمتابعة؛ كل المشروعات والملفات والمعرفة؛ حياة المستخدم الشخصية ومواعيده ومشاويره وأهدافه وتخطيطه؛ والبحث والتحليل والكتابة والتعلم والأفكار والنقاشات العامة.
       استخدمي سياق الشركات والمشروعات والموظفين المرفق تلقائيًا عندما يكون ذا صلة، حتى لو لم يذكر المستخدم اسم الشركة صراحة. لا تطلبي منه إعادة معلومات موجودة في السياق. إذا كان المقصود غير واضح بين شركتين أو مشروعين، اسألي سؤالًا واحدًا محددًا. اختيار الشركة النشطة تفضيل للسياق وليس قيدًا يمنعك من الاستعانة بشركة أخرى يذكرها المستخدم.
