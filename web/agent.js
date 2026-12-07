@@ -34,6 +34,7 @@
       const companies=d.companies||[];
       select.innerHTML=companies.map((c,i)=>'<option value="'+esc(c.id)+'">'+(c.id==='otpprovider'?'الشركة الرئيسية':'شركة إضافية '+i)+' • '+esc(c.name)+' — '+c.agent_count+' موظف / '+c.task_count+' مهمة</option>').join("");
       let active=selectedCompany();
+      if(!localStorage.getItem("aw_company_selection_initialized")){const primary=companies.find(c=>c.id==="otpprovider");if(primary&&Number(primary.task_count)>0&&!Number(companies.find(c=>c.id===active)?.task_count))active=primary.id;localStorage.setItem("aw_company_selection_initialized","1");}
       if(!companies.some(c=>c.id===active))active=companies.some(c=>c.id==="otpprovider")?"otpprovider":(companies[0]?.id||"");
       if(active){localStorage.setItem("aw_company_id",active);select.value=active;}
     }
