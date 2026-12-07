@@ -18,6 +18,9 @@
     },
     "api/worker.js": {
       "maxDuration": 30
+    },
+    "api/team.js": {
+      "maxDuration": 60
     }
   },
   "crons": [
