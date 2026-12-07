@@ -17,9 +17,33 @@ export default async function handler(req,res){
    const companies=await sql`SELECT c.id,c.name,c.status,(SELECT COUNT(DISTINCT a.id)::int FROM wf_agents a JOIN wf_companies child ON child.id=a.company_id WHERE child.id=c.id OR child.parent_company_id=c.id) AS agent_count,(SELECT COUNT(DISTINCT t.id)::int FROM wf_tasks t JOIN wf_companies child ON child.id=t.company_id WHERE child.id=c.id OR child.parent_company_id=c.id) AS task_count FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' WHERE c.status='active' ORDER BY CASE WHEN c.id='code-empire' THEN 0 WHEN c.id='otpprovider' THEN 1 ELSE 2 END,c.id ASC`;
    return res.status(200).json({ok:true,companies});
   }
+  if(b.action==="company.create"){
+   const name=String(b.name||"").trim(),parentId=String(b.parentCompanyId||"");
+   if(!name||name.length>120)return res.status(400).json({ok:false,error:"INVALID_COMPANY"});
+   if(parentId){const parent=await sql`SELECT c.id FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' WHERE c.id=${parentId} AND c.status='active'`;if(!parent.length)return res.status(403).json({ok:false,error:"PARENT_COMPANY_ACCESS_DENIED"});}
+   const duplicate=await sql`SELECT id FROM wf_companies WHERE lower(name)=lower(${name}) AND status='active' LIMIT 1`;if(duplicate.length)return res.status(409).json({ok:false,error:"COMPANY_NAME_EXISTS"});
+   const id="co_"+randomUUID();
+   const rows=await sql`INSERT INTO wf_companies(id,name,status,created_by,parent_company_id) VALUES(${id},${name},'active',${owner},${parentId||null}) RETURNING id,name,status,parent_company_id`;
+   await sql`INSERT INTO wf_memberships(company_id,user_id,membership_role,status) VALUES(${id},${owner},'owner','active')`;
+   return res.status(201).json({ok:true,company:rows[0]});
+  }
   const company=String(b.companyId||"otpprovider");
   const membership=await sql`SELECT c.id FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' WHERE c.id=${company} AND c.status='active' LIMIT 1`;
   if(!membership.length)return res.status(403).json({ok:false,error:"COMPANY_ACCESS_DENIED",message:"لا تملك صلاحية الوصول إلى هذه الشركة."});
+  if(b.action==="projects.list"){
+   const projects=await sql`SELECT p.id,p.company_id,p.name,p.description,p.status,c.name company_name FROM wf_projects p JOIN wf_companies c ON c.id=p.company_id WHERE p.status='active' AND (p.company_id=${company} OR p.company_id=(SELECT parent_company_id FROM wf_companies WHERE id=${company}) OR EXISTS(SELECT 1 FROM wf_companies child WHERE child.parent_company_id=${company} AND child.id=p.company_id)) ORDER BY c.name,p.name`;
+   return res.status(200).json({ok:true,projects});
+  }
+  if(b.action==="project.create"){
+   const name=String(b.name||"").trim(),description=String(b.description||"").trim(),targetCompany=String(b.targetCompanyId||company);
+   if(!name||name.length>120||description.length>2000)return res.status(400).json({ok:false,error:"INVALID_PROJECT"});
+   const allowed=await sql`SELECT c.id FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' WHERE c.id=${targetCompany} AND c.status='active'`;
+   if(!allowed.length)return res.status(403).json({ok:false,error:"COMPANY_ACCESS_DENIED"});
+   const id="proj_"+randomUUID();
+   const rows=await sql`INSERT INTO wf_projects(id,company_id,name,description,status,created_by) VALUES(${id},${targetCompany},${name},${description},'active',${owner}) RETURNING *`;
+   await sendAudit(sql,targetCompany,owner,"project.created","project",id,{name});
+   return res.status(201).json({ok:true,project:rows[0]});
+  }
   if(b.action==="office.snapshot"){
    const agents=await sql`SELECT a.id,CASE WHEN a.id='e8' THEN 'سلمى' ELSE a.name END AS name,a.role,a.department,a.status,a.autonomy_level,a.project_id,p.name AS project_name,pr.profile_json,r.status AS last_run_status,r.created_at AS last_activity,r.finished_at,r.error,t.title AS task_title,t.status AS task_status FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id LEFT JOIN wf_agent_profiles pr ON pr.agent_id=a.id AND pr.company_id=a.company_id LEFT JOIN LATERAL (SELECT status,created_at,finished_at,error,task_id FROM wf_runs WHERE agent_id=a.id AND company_id=a.company_id ORDER BY created_at DESC LIMIT 1) r ON true LEFT JOIN wf_tasks t ON t.id=r.task_id AND t.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.id`;
    const queued=await sql`SELECT agent_id,COUNT(*)::int AS queued_count FROM wf_tasks WHERE company_id=${company} AND status='queued' GROUP BY agent_id`;
@@ -59,7 +83,7 @@ export default async function handler(req,res){
    return res.status(200).json({ok:true,profile:rows[0]});
   }
   if(b.action==="bootstrap"){
-   const [companyRows,agents,tasks,approvals,runs,audit,files,shifts]=await Promise.all([
+   const [companyRows,agents,tasks,approvals,runs,audit,files,shifts,projects]=await Promise.all([
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
     sql`SELECT a.id,a.name,a.role,a.department,a.status,a.autonomy_level,a.instructions,a.project_id,p.name AS project_name FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id WHERE a.company_id=${company} ORDER BY a.id`,
     sql`SELECT * FROM wf_tasks WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
@@ -67,9 +91,30 @@ export default async function handler(req,res){
     sql`SELECT id,task_id,agent_id,status,created_at,finished_at FROM wf_runs WHERE company_id=${company} ORDER BY created_at DESC LIMIT 30`,
     sql`SELECT id,event_type,resource_type,resource_id,details,created_at FROM wf_audit_events WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT id,filename,mime_type,size_bytes,uploaded_by,created_at FROM wf_knowledge_files WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
-    sql`SELECT s.id,s.agent_id,s.weekday,s.start_time,s.end_time,s.timezone,a.name AS agent_name,a.role,a.project_id,p.name AS project_name FROM wf_shifts s JOIN wf_agents a ON a.id=s.agent_id AND a.company_id=s.company_id LEFT JOIN wf_projects p ON p.id=a.project_id WHERE s.company_id=${company} AND s.active=true ORDER BY s.weekday,s.start_time,a.name`
+    sql`SELECT s.id,s.agent_id,s.weekday,s.start_time,s.end_time,s.timezone,a.name AS agent_name,a.role,a.project_id,p.name AS project_name FROM wf_shifts s JOIN wf_agents a ON a.id=s.agent_id AND a.company_id=s.company_id LEFT JOIN wf_projects p ON p.id=a.project_id WHERE s.company_id=${company} AND s.active=true ORDER BY s.weekday,s.start_time,a.name`,
+    sql`SELECT p.id,p.company_id,p.name,p.description,p.status FROM wf_projects p WHERE p.status='active' AND (p.company_id=${company} OR p.company_id=(SELECT parent_company_id FROM wf_companies WHERE id=${company})) ORDER BY p.name`
    ]);
-   return res.status(200).json({ok:true,company:companyRows[0]||null,agents,tasks,approvals,runs,audit,files,shifts});
+   return res.status(200).json({ok:true,company:companyRows[0]||null,agents,tasks,approvals,runs,audit,files,shifts,projects});
+  }
+  if(b.action==="agent.create"){
+   const name=String(b.name||"").trim(),role=String(b.role||"").trim(),department=String(b.department||"").trim(),instructions=String(b.instructions||"").trim(),projectId=String(b.projectId||"");
+   if(!name||name.length>100||!role||role.length>120||!department||department.length>100||!projectId||instructions.length>12000)return res.status(400).json({ok:false,error:"INVALID_AGENT"});
+   const project=await sql`SELECT p.id FROM wf_projects p WHERE p.id=${projectId} AND (p.company_id=${company} OR p.company_id=(SELECT parent_company_id FROM wf_companies WHERE id=${company})) AND p.status='active'`;
+   if(!project.length)return res.status(400).json({ok:false,error:"PROJECT_NOT_AVAILABLE"});
+   const id="agent_"+randomUUID();
+   const rows=await sql`INSERT INTO wf_agents(id,company_id,name,role,department,instructions,status,autonomy_level,project_id,created_by) VALUES(${id},${company},${name},${role},${department},${instructions},'configured','draft_only',${projectId},${owner}) RETURNING id,company_id,name,role,department,instructions,status,autonomy_level,project_id`;
+   const profile={nationality:String(b.nationality||"").slice(0,80),languages:Array.isArray(b.languages)?b.languages.map(x=>String(x).slice(0,40)).slice(0,8):[],skills:Array.isArray(b.skills)?b.skills.map(x=>String(x).slice(0,80)).slice(0,20):[],bio:String(b.bio||"").slice(0,1000),photoUrl:String(b.photoUrl||"").slice(0,500),profileDisclaimer:"شخصية افتراضية لوكيل ذكاء اصطناعي؛ ليست موظفًا بشريًا."};
+   await sql`INSERT INTO wf_agent_profiles(agent_id,company_id,profile_type,profile_json) VALUES(${id},${company},'synthetic_ai_persona',${JSON.stringify(profile)}::jsonb)`;
+   await sendAudit(sql,company,owner,"agent.created","agent",id,{name,role,projectId,status:"configured"});
+   return res.status(201).json({ok:true,agent:rows[0]});
+  }
+  if(b.action==="agent.status.update"){
+   const id=String(b.agentId||""),status=String(b.status||"");
+   if(!id||!["active","configured","suspended"].includes(status))return res.status(400).json({ok:false,error:"INVALID_AGENT_STATUS"});
+   const rows=await sql`UPDATE wf_agents SET status=${status},updated_at=now() WHERE id=${id} AND company_id=${company} RETURNING id,name,role,status`;
+   if(!rows.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
+   await sendAudit(sql,company,owner,"agent.status.updated","agent",id,{status});
+   return res.status(200).json({ok:true,agent:rows[0]});
   }
   if(b.action==="agent.training.update"){
    const agentId=String(b.agentId||""),instructions=String(b.instructions||"").trim();
