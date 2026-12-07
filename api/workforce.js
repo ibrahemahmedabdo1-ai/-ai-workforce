@@ -14,7 +14,7 @@ export default async function handler(req,res){
   if(ownerRows.length!==1)return res.status(503).json({ok:false,error:"OWNER_MAPPING_INVALID",message:"تعذر تحديد حساب المالك بأمان."});
   const owner=ownerRows[0].id;
   if(b.action==="companies.list"){
-   const companies=await sql`SELECT c.id,c.name,c.status,COUNT(DISTINCT a.id)::int AS agent_count,COUNT(DISTINCT t.id)::int AS task_count FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' LEFT JOIN wf_agents a ON a.company_id=c.id LEFT JOIN wf_tasks t ON t.company_id=c.id WHERE c.status='active' GROUP BY c.id,c.name,c.status ORDER BY CASE WHEN c.id='otpprovider' THEN 0 ELSE 1 END,c.id ASC`;
+   const companies=await sql`SELECT c.id,c.name,c.status,(SELECT COUNT(DISTINCT a.id)::int FROM wf_agents a JOIN wf_companies child ON child.id=a.company_id WHERE child.id=c.id OR child.parent_company_id=c.id) AS agent_count,(SELECT COUNT(DISTINCT t.id)::int FROM wf_tasks t JOIN wf_companies child ON child.id=t.company_id WHERE child.id=c.id OR child.parent_company_id=c.id) AS task_count FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' WHERE c.status='active' ORDER BY CASE WHEN c.id='code-empire' THEN 0 WHEN c.id='otpprovider' THEN 1 ELSE 2 END,c.id ASC`;
    return res.status(200).json({ok:true,companies});
   }
   const company=String(b.companyId||"otpprovider");
@@ -106,7 +106,7 @@ export default async function handler(req,res){
    if(sensitiveInput.test(title+" "+String(b.description||""))||/(?:otp|verification|access)\s*(?:code|pin)[^\n]{0,30}\b\\d{4,8}\b/i.test(title+" "+String(b.description||"")))return res.status(400).json({ok:false,error:"SENSITIVE_INPUT_BLOCKED",message:"لا ترسل كلمات مرور أو مفاتيح أو رموز OTP أو بيانات عملاء حقيقية. استخدم بيانات اختبار منقحة."});
    const agent=agentId?await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`:[];
    if(agentId&&!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT"});
-   const id=randomUUID();const rows=await sql`INSERT INTO wf_tasks(id,company_id,agent_id,title,description,priority,status,created_by,due_at) VALUES(${id},${company},${agentId||null},${title},${String(b.description||"").slice(0,4000)},${String(b.priority||"normal")},'queued',${owner},${b.dueAt?new Date(b.dueAt):null}) RETURNING *`;
+   const id=randomUUID();const assignedProject=agentId?await sql`SELECT project_id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`:[];const projectId=assignedProject[0]?.project_id||null;const rows=await sql`INSERT INTO wf_tasks(id,company_id,agent_id,title,description,priority,status,created_by,due_at,project_id) VALUES(${id},${company},${agentId||null},${title},${String(b.description||"").slice(0,4000)},${String(b.priority||"normal")},'queued',${owner},${b.dueAt?new Date(b.dueAt):null},${projectId}) RETURNING *`;
    await sendAudit(sql,company,owner,"task.created","task",id,{title});return res.status(201).json({ok:true,task:rows[0]});
   }
   if(b.action==="task.update"){
