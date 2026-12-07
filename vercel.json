@@ -28,5 +28,8 @@
       "path": "/api/worker",
       "schedule": "0 4 * * *"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": false
+  }
 }
