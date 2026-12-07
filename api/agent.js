@@ -1,3 +1,4 @@
+import { generate } from "./_lib/gemini.js";
 const employees = {
   e0: ["عمر", "مدير التشغيل", "نسّق العمل، وزّع المهام، حدّد الأولويات والتبعيات، ولا تدّع تنفيذ إجراء لم يحدث."],
   e1: ["ليلى", "دعم عربي أول", "حلّل استفسارات العملاء بالعربية، واكتب رداً واضحاً متعاطفاً وفق السياسات."],
@@ -39,7 +40,6 @@ export default async function handler(req, res) {
   if (!employee || !task || task.length > 6000) return res.status(400).json({ ok: false, error: "INVALID_INPUT" });
   if (blocked.test(task)) return res.status(400).json({ ok: false, error: "SENSITIVE_INPUT_BLOCKED", message: "احذف كلمات المرور والمفاتيح والرموز والبيانات الحساسة قبل الإرسال." });
 
-  const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
   const system = [
     "أنت موظف متخصص داخل منصة AI Workforce لمشروع OTPProvider.",
     "أجب باللغة العربية الواضحة إلا إذا كانت المهمة بالإنجليزية.",
@@ -52,15 +52,9 @@ export default async function handler(req, res) {
   ].join("\n");
   const prompt = system + "\n\nالموظف: " + employee[0] + " — " + employee[1] + "\nتعليمات الدور: " + employee[2] + "\n\nمهمة المالك:\n" + task;
   try {
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(process.env.GEMINI_API_KEY), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.35, maxOutputTokens: 1800 } })
-    });
-    const data = await response.json();
-    if (!response.ok) return res.status(response.status === 429 ? 429 : 502).json({ ok: false, error: response.status === 429 ? "FREE_QUOTA_REACHED" : "MODEL_ERROR", message: data.error?.message || "تعذر الوصول إلى النموذج." });
-    const answer = (data.candidates || []).flatMap(c => c.content?.parts || []).map(p => p.text || "").join("\n").trim();
-    if (!answer) return res.status(502).json({ ok: false, error: "EMPTY_MODEL_RESPONSE" });
+    const gen = await generate({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.35, maxOutputTokens: 1800 } });
+    if (!gen.ok) return res.status(gen.kind === "quota" ? 429 : 502).json({ ok: false, error: "MODEL_UNAVAILABLE", kind: gen.kind, retryable: gen.retryable, message: gen.userMessage });
+    const answer = gen.answer, model = gen.model;
     return res.status(200).json({ ok: true, employee: employee[0], model, answer, execution: "analysis_only", evidence: "AI response generated; no external action was executed." });
   } catch (error) {
     return res.status(502).json({ ok: false, error: "UPSTREAM_UNAVAILABLE", message: "تعذر الاتصال بمزود الذكاء الاصطناعي." });
