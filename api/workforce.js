@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'owner',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 export default async function handler(req,res){
@@ -7,18 +7,51 @@ export default async function handler(req,res){
  if(req.method==="OPTIONS")return res.status(204).end();if(req.method!=="POST")return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
  const code=String(req.headers["x-workforce-access-code"]||"");if(!process.env.WORKFORCE_ACCESS_CODE||code!==process.env.WORKFORCE_ACCESS_CODE)return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
  if(!process.env.WORKFORCE_DATABASE_URL)return res.status(503).json({ok:false,error:"DATABASE_NOT_CONFIGURED"});
- const owner=createHash("sha256").update(code).digest("hex");const company="otpprovider";const sql=neon(process.env.WORKFORCE_DATABASE_URL);const b=req.body||{};
+ const sql=neon(process.env.WORKFORCE_DATABASE_URL);const b=req.body||{};
  try{
+  const ownerRows=await sql`SELECT id FROM wf_users WHERE role='owner' AND status='active' ORDER BY created_at ASC LIMIT 2`;
+  if(ownerRows.length!==1)return res.status(503).json({ok:false,error:"OWNER_MAPPING_INVALID",message:"تعذر تحديد حساب المالك بأمان."});
+  const owner=ownerRows[0].id;
+  if(b.action==="companies.list"){
+   const companies=await sql`SELECT c.id,c.name,c.status,COUNT(DISTINCT a.id)::int AS agent_count,COUNT(DISTINCT t.id)::int AS task_count FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' LEFT JOIN wf_agents a ON a.company_id=c.id LEFT JOIN wf_tasks t ON t.company_id=c.id WHERE c.status='active' GROUP BY c.id,c.name,c.status ORDER BY CASE WHEN c.id='otpprovider' THEN 0 ELSE 1 END,c.id ASC`;
+   return res.status(200).json({ok:true,companies});
+  }
+  const company=String(b.companyId||"otpprovider");
+  const membership=await sql`SELECT c.id FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' WHERE c.id=${company} AND c.status='active' LIMIT 1`;
+  if(!membership.length)return res.status(403).json({ok:false,error:"COMPANY_ACCESS_DENIED",message:"لا تملك صلاحية الوصول إلى هذه الشركة."});
   if(b.action==="bootstrap"){
-   const [companyRows,agents,tasks,approvals,runs,audit]=await Promise.all([
+   const [companyRows,agents,tasks,approvals,runs,audit,files]=await Promise.all([
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
     sql`SELECT id,name,role,department,status,autonomy_level FROM wf_agents WHERE company_id=${company} ORDER BY id`,
     sql`SELECT * FROM wf_tasks WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT * FROM wf_approvals WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT id,task_id,agent_id,status,created_at,finished_at FROM wf_runs WHERE company_id=${company} ORDER BY created_at DESC LIMIT 30`,
-    sql`SELECT id,event_type,resource_type,resource_id,details,created_at FROM wf_audit_events WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`
+    sql`SELECT id,event_type,resource_type,resource_id,details,created_at FROM wf_audit_events WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
+    sql`SELECT id,filename,mime_type,size_bytes,uploaded_by,created_at FROM wf_knowledge_files WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`
    ]);
-   return res.status(200).json({ok:true,company:companyRows[0]||null,agents,tasks,approvals,runs,audit});
+   return res.status(200).json({ok:true,company:companyRows[0]||null,agents,tasks,approvals,runs,audit,files});
+  }
+  if(b.action==="knowledge.list"){
+   const files=await sql`SELECT id,filename,mime_type,size_bytes,uploaded_by,created_at FROM wf_knowledge_files WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`;
+   return res.status(200).json({ok:true,files});
+  }
+  if(b.action==="knowledge.upload"){
+   const filename=String(b.filename||"").trim(),mime=String(b.mimeType||"application/octet-stream"),content=String(b.contentBase64||"");
+   if(!filename||filename.length>240||!content||!/^[A-Za-z0-9+/]*={0,2}$/.test(content))return res.status(400).json({ok:false,error:"INVALID_FILE"});
+   const size=Buffer.from(content,"base64").length;
+   if(size<1||size>2097152)return res.status(413).json({ok:false,error:"FILE_TOO_LARGE",message:"الحد الأقصى للملف 2 ميجابايت."});
+   const allowed=["application/pdf","text/plain","text/markdown","application/json","text/csv","image/png","image/jpeg"];
+   if(!allowed.includes(mime))return res.status(415).json({ok:false,error:"UNSUPPORTED_FILE_TYPE"});
+   const id=randomUUID();
+   const rows=await sql`INSERT INTO wf_knowledge_files(id,company_id,filename,mime_type,size_bytes,content_base64,uploaded_by) VALUES(${id},${company},${filename},${mime},${size},${content},${owner}) RETURNING id,filename,mime_type,size_bytes,uploaded_by,created_at`;
+   await sendAudit(sql,company,owner,"knowledge.uploaded","knowledge_file",id,{filename,size});
+   return res.status(201).json({ok:true,file:rows[0]});
+  }
+  if(b.action==="knowledge.delete"){
+   const id=String(b.id||"");
+   const rows=await sql`DELETE FROM wf_knowledge_files WHERE id=${id} AND company_id=${company} RETURNING id,filename`;
+   if(rows[0])await sendAudit(sql,company,owner,"knowledge.deleted","knowledge_file",id,{filename:rows[0].filename});
+   return res.status(200).json({ok:true,file:rows[0]||null});
   }
   if(b.action==="task.create"){
    const title=String(b.title||"").trim(),agentId=String(b.agentId||"");

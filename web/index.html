@@ -18,13 +18,13 @@
   <button class="nav" data-view="approvals">⚑ <span>الموافقات</span><em id="approvalCount">0</em></button>
   <button class="nav" data-view="reports">▥ <span>التقارير</span></button>
   <a class="nav" href="sara.html" style="text-decoration:none">✦ <span>سارة الشخصية</span></a>
-  <div class="sidebar-bottom"><div class="owner-chip"><div class="avatar owner">IA</div><div><b>المالك</b><small>صلاحية كاملة محلياً</small></div></div><span class="version">Foundation • v0.1</span></div>
+  <div class="sidebar-bottom"><div class="owner-chip"><div class="avatar owner">IA</div><div><b>المالك</b><small>مساحة الشركة</small></div></div><span class="version">Foundation • v0.1</span></div>
 </aside>
 <main class="main">
 <header class="topbar"><div><div class="eyebrow">AI WORKFORCE / OTPPROVIDER</div><h1 id="pageTitle">نظرة عامة</h1></div><div class="top-actions"><span class="status"><i></i> خادم التشغيل متصل • تفعيل النموذج مطلوب</span><button class="primary" id="quickTask">＋ مهمة جديدة</button></div></header>
 <section id="view-overview" class="view active">
   <div class="welcome"><div><span class="eyebrow light">مساحة الشركة النشطة</span><h2>إدارة فريقك بوضوح،<br>وتشغيل أكثر انضباطاً.</h2><p>اجمع الموظفين والمهام والمعرفة والموافقات في مركز واحد.</p></div><div class="welcome-art">✳<span>AI</span></div></div>
-  <div class="stats"><article class="stat"><span>إجمالي الموظفين</span><strong id="statEmployees">17</strong><small>16 موظف تشغيل + سارة الشخصية</small></article><article class="stat"><span>المهام المفتوحة</span><strong id="statTasks">0</strong><small>تحتاج متابعة أو تنفيذ</small></article><article class="stat"><span>بانتظار الموافقة</span><strong id="statApprovals">0</strong><small>إجراءات لا تنفذ دون إذن</small></article><article class="stat"><span>ملفات المعرفة</span><strong id="statKnowledge">0</strong><small>ملفات مسجلة في هذا الجهاز</small></article></div>
+  <div class="stats"><article class="stat"><span>إجمالي الموظفين</span><strong id="statEmployees">17</strong><small>16 موظف تشغيل + سارة الشخصية</small></article><article class="stat"><span>المهام المفتوحة</span><strong id="statTasks">0</strong><small>تحتاج متابعة أو تنفيذ</small></article><article class="stat"><span>بانتظار الموافقة</span><strong id="statApprovals">0</strong><small>إجراءات لا تنفذ دون إذن</small></article><article class="stat"><span>ملفات المعرفة</span><strong id="statKnowledge">0</strong><small>ملفات محفوظة في قاعدة بيانات الشركة</small></article></div>
   <div class="section-head"><div><h3>الفريق الأساسي</h3><p>الأدوار الأولية لمشروع OTPProvider</p></div><button class="text-btn" data-go="employees">عرض كل الموظفين ←</button></div>
   <div id="featuredEmployees" class="employee-grid"></div>
   <div class="section-head"><div><h3>آخر المهام</h3><p>متابعة العمل المسجل</p></div><button class="text-btn" data-go="tasks">كل المهام ←</button></div>
@@ -41,7 +41,7 @@
 </section>
 <section id="view-knowledge" class="view">
  <div class="toolbar"><div><h2>ملفات المعرفة</h2><p>سجل الملفات والسياسات التي يحتاجها كل موظف.</p></div><label class="primary upload">＋ إضافة ملفات<input id="knowledgeFiles" type="file" multiple hidden></label></div>
- <div class="notice">في هذه النسخة تُسجل أسماء الملفات محلياً فقط. لم يتم رفع محتواها إلى خادم أو استخدامها لتدريب نموذج.</div>
+ <div class="notice">تُحفظ الملفات المسموح بها في قاعدة بيانات الشركة على Neon، بحد أقصى 2 ميجابايت لكل ملف. لا تُرسل إلى النموذج تلقائياً.</div>
  <div id="knowledgeList" class="panel empty">لم تتم إضافة ملفات بعد.</div>
 </section>
 <section id="view-approvals" class="view">
@@ -49,9 +49,9 @@
  <div id="approvalList" class="panel empty">لا توجد طلبات موافقة.</div>
 </section>
 <section id="view-reports" class="view">
- <div class="toolbar"><div><h2>التقارير</h2><p>ملخص النشاط المسجل في هذا الجهاز.</p></div><button class="secondary" id="exportData">تصدير البيانات JSON</button></div>
+ <div class="toolbar"><div><h2>التقارير</h2><p>ملخص نشاط الشركة المسجل في قاعدة البيانات.</p></div><button class="secondary" id="exportData">تصدير البيانات JSON</button></div>
  <div class="stats"><article class="stat"><span>الموظفون</span><strong id="reportEmployees">17</strong></article><article class="stat"><span>إجمالي المهام</span><strong id="reportTasks">0</strong></article><article class="stat"><span>المهام المكتملة</span><strong id="reportDone">0</strong></article><article class="stat"><span>الملفات</span><strong id="reportFiles">0</strong></article></div>
- <div class="notice">التقارير هنا مبنية على بيانات هذا المتصفح فقط، وليست تقارير تشغيل إنتاجية.</div>
+ <div class="notice">تُعرض بيانات المهام والموظفين من قاعدة بيانات الشركة بعد الاتصال بها. ملفات المعرفة منفصلة عن ذاكرة سارة الشخصية.</div>
 </section>
 <footer>AI Workforce <span>واجهة وخادم API منشوران • نموذج الذكاء الاصطناعي بانتظار مفتاح مجاني</span></footer>
 </main></div>
