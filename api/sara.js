@@ -65,10 +65,12 @@ export default async function handler(req,res){
       const context=JSON.stringify({tasks,events,memory,history:history.reverse()});
       const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(process.env.GEMINI_API_KEY),{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({systemInstruction:{parts:[{text:system+"\\n\\nالسياق الشخصي المحفوظ (بيانات هذا المستخدم فقط): "+context}]},contents:[{role:"user",parts:[{text:message}]}],generationConfig:{temperature:0.65,maxOutputTokens:1800}})
+        body:JSON.stringify({systemInstruction:{parts:[{text:system+"\n\nالسياق الشخصي المحفوظ (بيانات هذا المستخدم فقط): "+context}]},contents:[{role:"user",parts:[{text:message}]}],generationConfig:{temperature:0.65,maxOutputTokens:1800}})
       });
-      const data=await response.json();
-      if(!response.ok) return res.status(response.status===429?429:502).json({ok:false,error:response.status===429?"FREE_QUOTA_REACHED":"MODEL_ERROR",message:data.error?.message||"تعذر الاتصال بالنموذج."});
+      let data={};
+      const raw=await response.text();
+      try{data=raw?JSON.parse(raw):{};}catch{return res.status(502).json({ok:false,error:"MODEL_INVALID_RESPONSE",message:"وصل رد غير مفهوم من خدمة الذكاء الاصطناعي. حاول مرة أخرى."});}
+      if(!response.ok) return res.status(response.status===429?429:502).json({ok:false,error:response.status===429?"FREE_QUOTA_REACHED":"MODEL_ERROR",message:String(data.error?.message||"تعذر الاتصال بالنموذج.").slice(0,300)});
       const answer=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).map(p=>p.text||"").join("\\n").trim();
       if(!answer) return res.status(502).json({ok:false,error:"EMPTY_MODEL_RESPONSE"});
       await sql`INSERT INTO sara_messages(owner_id,role,content) VALUES(${owner},'user',${message}),(${owner},'assistant',${answer})`;
