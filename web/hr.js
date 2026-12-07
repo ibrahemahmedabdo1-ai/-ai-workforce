@@ -12,8 +12,9 @@
     e8:"https://randomuser.me/api/portraits/women/55.jpg",e9:"https://randomuser.me/api/portraits/men/15.jpg",
     e10:"https://randomuser.me/api/portraits/women/12.jpg",e11:"https://randomuser.me/api/portraits/men/22.jpg",
     e12:"https://randomuser.me/api/portraits/men/64.jpg",e13:"https://randomuser.me/api/portraits/women/65.jpg",
-    e14:"https://randomuser.me/api/portraits/men/41.jpg",e15:"https://randomuser.me/api/portraits/women/79.jpg"
+    e14:"https://randomuser.me/api/portraits/men/41.jpg",e15:"https://randomuser.me/api/portraits/women/79.jpg",ag_06dfb145-a11a-4c70-a18b-1879c4243c95:"https://randomuser.me/api/portraits/men/18.jpg",ag_26bdc75c-bfab-4cd3-ba10-22724f3c62f0:"https://randomuser.me/api/portraits/women/19.jpg",ag_7557186f-5a58-4e14-afac-72f77b1400d5:"https://randomuser.me/api/portraits/men/24.jpg",ag_d23eb9a4-c766-49f6-9c9a-f6b8823ea15a:"https://randomuser.me/api/portraits/women/27.jpg",ag_e5852845-e280-456d-b094-04c303ac8534:"https://randomuser.me/api/portraits/men/38.jpg",ag_e77a4401-d377-4cd5-bf91-1ac250b1b4a1:"https://randomuser.me/api/portraits/women/37.jpg"
   };
+  const flag=n=>({"مصر":"🇪🇬","السعودية":"🇸🇦","كندا":"🇨🇦","اليابان":"🇯🇵","إندونيسيا":"🇮🇩","روسيا":"🇷🇺","البرازيل":"🇧🇷","الإمارات":"🇦🇪","ألمانيا":"🇩🇪","نيجيريا":"🇳🇬","إسبانيا":"🇪🇸","فرنسا":"🇫🇷","الأردن":"🇯🇴","المملكة المتحدة":"🇬🇧","المغرب":"🇲🇦","الهند":"🇮🇳","تونس":"🇹🇳","تركيا":"🇹🇷","لبنان":"🇱🇧","بولندا":"🇵🇱"}[n]||"🌐");
   const gradeLabels={"Junior":"مبتدئ","Mid-Level":"متوسط","Senior":"خبير","Expert":"خبير متقدم","Lead":"قيادي"};
   const nav=$('[data-view="office"]');
   if(!nav||$("#view-hr"))return;
@@ -43,7 +44,7 @@
     const rows=employees.filter(e=>(d==="all"||e.department===d)&&[e.name,e.role,e.department,JSON.stringify(e.profile_json?.skills||[])].join(" ").toLowerCase().includes(q));
     $("#hrGrid").innerHTML=rows.map(e=>{
       const p=e.profile_json||{};
-      return '<button class="hr-card" data-hr-id="'+esc(e.id)+'"><img src="'+esc(personPhoto(e))+'" alt="" onerror="this.src=\'https://randomuser.me/api/portraits/lego/1.jpg\'"><div class="hr-card-main"><b>'+esc(p.fullName||e.name)+'</b><small>'+esc(e.role)+' · '+esc(e.department)+'</small><span>المشروع: '+esc(e.project_name||"غير مخصص")+'</span><span>'+esc(gradeLabels[e.grade]||e.grade)+' · '+Number(e.experience_years||0)+' سنة خبرة افتراضية</span><strong>$'+Number(e.monthly_budget_usd||0).toLocaleString("en-US")+' / شهر</strong></div><span class="hr-open">عرض CV</span></button>'
+      return '<button class="hr-card" data-hr-id="'+esc(e.id)+'"><img src="'+esc(personPhoto(e))+'" alt="" onerror="this.src=\'https://randomuser.me/api/portraits/lego/1.jpg\'"><div class="hr-card-main"><b>'+esc(p.fullName||e.name)+'</b><small>'+esc(e.role)+' · '+esc(e.department)+'</small><span>الجنسية: '+esc(flag(p.nationality))+' '+esc(p.nationality||"غير محددة")+'</span><span>المشروع: '+esc(e.project_name||"غير مخصص")+'</span><span>'+esc(gradeLabels[e.grade]||e.grade)+' · '+Number(e.experience_years||0)+' سنة خبرة افتراضية</span><strong>$'+Number(e.monthly_budget_usd||0).toLocaleString("en-US")+' / شهر</strong></div><span class="hr-open">عرض CV</span></button>'
     }).join("")||'<div class="panel empty">لا توجد نتائج مطابقة.</div>';
   }
   async function refresh(){try{const d=await api("hr.snapshot");employees=d.employees||[];render()}catch(e){$("#hrGrid").innerHTML='<div class="panel empty">'+esc(e.message)+'</div>'}}
