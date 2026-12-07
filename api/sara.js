@@ -84,7 +84,8 @@ export default async function handler(req,res){
           ]);
           const requestedCompany=String(body.companyId||"otpprovider");
           const selectedCompany=companies.find(x=>x.id===requestedCompany)||companies.find(x=>x.id==="otpprovider")||companies[0]||null;
-          let remainingKnowledge=14000;const knowledgeContent=[];for(const file of knowledgeText){if(remainingKnowledge<=0)break;const content=Buffer.from(file.content_base64||\"\",\"base64\").toString(\"utf8\").slice(0,Math.min(2500,remainingKnowledge));if(content){knowledgeContent.push({company_id:file.company_id,filename:file.filename,mime_type:file.mime_type,content});remainingKnowledge-=content.length;}}\n          companyContext={available:true,selectedCompany,companies,projects,employees:agents,tasks,reports,attendance,shifts,pendingApprovals:approvals,meetings,recentRuns:runs,knowledgeFiles:knowledge,knowledgeContent};
+          let remainingKnowledge=14000;const knowledgeContent=[];for(const file of knowledgeText){if(remainingKnowledge<=0)break;const content=Buffer.from(file.content_base64||"","base64").toString("utf8").slice(0,Math.min(2500,remainingKnowledge));if(content){knowledgeContent.push({company_id:file.company_id,filename:file.filename,mime_type:file.mime_type,content});remainingKnowledge-=content.length;}}
+          companyContext={available:true,selectedCompany,companies,projects,employees:agents,tasks,reports,attendance,shifts,pendingApprovals:approvals,meetings,recentRuns:runs,knowledgeFiles:knowledge,knowledgeContent};
           const matches=await workforceSql`SELECT file_path,line_start,line_end,content FROM wf_code_knowledge_chunks WHERE search_vector @@ plainto_tsquery('simple',${message}) ORDER BY created_at DESC LIMIT 6`;
           companyCode=matches.map(x=>({file:x.file_path,lines:x.line_start+"-"+x.line_end,content:x.content}));
         }
