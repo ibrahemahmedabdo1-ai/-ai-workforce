@@ -69,6 +69,12 @@ export default async function handler(req,res){
    await sendAudit(sql,company,owner,"attendance.checked_out","attendance",rows[0].id,{agentId});
    return res.status(200).json({ok:true,attendance:rows[0]});
   }
+  if(b.action==="shifts.coverage"){
+   const rows=await sql`SELECT s.weekday,s.start_time,s.end_time FROM wf_shifts s JOIN wf_agents a ON a.id=s.agent_id AND a.company_id=s.company_id WHERE s.company_id=${company} AND s.active=true AND a.status='active'`;
+   const days=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+   const coverage=days.map((day,weekday)=>{const minuteCount=new Array(1440).fill(0);let scheduled=0;for(const shift of rows.filter(x=>Number(x.weekday)===weekday)){const parse=v=>{const m=String(v).match(/^(\\d{1,2}):(\\d{2})/);return m?Number(m[1])*60+Number(m[2]):0};const start=parse(shift.start_time);let end=parse(shift.end_time);if(end<=start)end+=1440;scheduled++;for(let m=start;m<Math.min(end,1440);m++)minuteCount[m]++;if(end>1440)for(let m=0;m<end-1440;m++)minuteCount[m]++;}let gaps=0,overlaps=0,maxConcurrent=0;for(const n of minuteCount){if(n===0)gaps++;if(n>1)overlaps++;if(n>maxConcurrent)maxConcurrent=n;}return{weekday,day,scheduled,gapHours:Number((gaps/60).toFixed(1)),overlapHours:Number((overlaps/60).toFixed(1)),maxConcurrent};});
+   return res.status(200).json({ok:true,coverage});
+  }
   if(b.action==="shifts.list"){
    const agentId=String(b.agentId||"");if(!agentId)return res.status(400).json({ok:false,error:"AGENT_REQUIRED"});
    const rows=await sql`SELECT id,agent_id,weekday,start_time,end_time,timezone,active FROM wf_shifts WHERE company_id=${company} AND agent_id=${agentId} ORDER BY weekday,start_time`;

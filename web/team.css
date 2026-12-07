@@ -4,3 +4,5 @@
 .team-avatar{position:relative;overflow:hidden;flex:0 0 48px}.team-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}.team-avatar>span{position:relative;z-index:0}
 
 .shift-edit,.shift-new{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:8px 0;border-bottom:1px solid var(--line)}.shift-edit select,.shift-edit input,.shift-new select,.shift-new input{min-width:82px;max-width:150px}.shift-edit .shift-zone{max-width:160px}.shift-edit button,.shift-new button{padding:7px 10px}
+
+.coverage-panel{margin-bottom:18px}.coverage-day{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}.coverage-day span{color:var(--success,#16845b);font-weight:700}.coverage-day small{color:var(--muted)}@media(max-width:700px){.coverage-day{grid-template-columns:1fr auto}.coverage-day small{grid-column:1/-1}}
