@@ -26,7 +26,7 @@ export default async function handler(req,res){
    return res.status(200).json({ok:true,agents:agents.map(a=>({...a,queued_count:queued.find(q=>q.agent_id===a.id)?.queued_count||0}))});
   }
   if(b.action==="hr.snapshot"){
-   const rows=await sql`SELECT a.id,a.name,a.role,a.department,a.status,a.instructions,p.profile_type,p.profile_json,p.experience_years,p.grade,p.monthly_budget_usd,p.salary_history,p.performance_score FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.department,a.name,a.id`;
+   const rows=await sql`SELECT a.id,a.name,a.role,a.department,a.status,a.instructions,a.project_id,pr.name AS project_name,p.profile_type,p.profile_json,p.experience_years,p.grade,p.monthly_budget_usd,p.salary_history,p.performance_score FROM wf_agents a LEFT JOIN wf_projects pr ON pr.id=a.project_id LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.department,a.name,a.id`;
    return res.status(200).json({ok:true,employees:rows});
   }
   if(b.action==="hr.profile.update"){
