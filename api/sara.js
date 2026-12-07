@@ -1,16 +1,18 @@
 import { neon } from "@neondatabase/serverless";
 import { createHash, randomUUID } from "node:crypto";
 
-const headers = (res) => {
+const trustedOrigin = req => { const origin=String(req.headers.origin||""); if(!origin) return true; try { const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim(); return !!host && new URL(origin).host===host; } catch { return false; } };
+const headers = (req,res) => {
   res.setHeader("Cache-Control","no-store");
-  res.setHeader("Access-Control-Allow-Origin","*");
+  res.setHeader("Vary","Origin");
+  if(trustedOrigin(req)&&req.headers.origin)res.setHeader("Access-Control-Allow-Origin",String(req.headers.origin));
   res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Workforce-Access-Code");
 };
 const iso = (v) => v ? new Date(v).toISOString() : null;
 export default async function handler(req,res){
-  headers(res);
-  if(req.method==="OPTIONS") return res.status(204).end();
+  headers(req,res);
+  if(req.method==="OPTIONS") return trustedOrigin(req) ? res.status(204).end() : res.status(403).end();
   if(req.method!=="POST") return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
   const code=String(req.headers["x-workforce-access-code"]||"");
   if(!process.env.WORKFORCE_ACCESS_CODE || code!==process.env.WORKFORCE_ACCESS_CODE) return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
