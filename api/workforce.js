@@ -245,8 +245,17 @@ export default async function handler(req,res){
    if(sensitiveInput.test(title+" "+String(b.description||""))||/(?:otp|verification|access)\s*(?:code|pin)[^\n]{0,30}\b\\d{4,8}\b/i.test(title+" "+String(b.description||"")))return res.status(400).json({ok:false,error:"SENSITIVE_INPUT_BLOCKED",message:"لا ترسل كلمات مرور أو مفاتيح أو رموز OTP أو بيانات عملاء حقيقية. استخدم بيانات اختبار منقحة."});
    const agent=agentId?await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`:[];
    if(agentId&&!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT"});
-   const id=randomUUID();const rows=await sql`INSERT INTO wf_tasks(id,company_id,agent_id,title,description,priority,status,created_by,due_at) VALUES(${id},${company},${agentId||null},${title},${String(b.description||"").slice(0,4000)},${String(b.priority||"normal")},'queued',${owner},${b.dueAt?new Date(b.dueAt):null}) RETURNING *`;
-   await sendAudit(sql,company,owner,"task.created","task",id,{title});return res.status(201).json({ok:true,task:rows[0]});
+   const id=randomUUID();const rows=await sql`WITH created AS (
+     INSERT INTO wf_tasks(id,company_id,agent_id,title,description,priority,status,created_by,due_at,project_id)
+     VALUES(${id},${company},${agentId||null},${title},${String(b.description||"").slice(0,4000)},${String(b.priority||"normal")},'queued',${owner},${b.dueAt?new Date(b.dueAt):null},${String(b.projectId||"")||null})
+     RETURNING *
+   ), audited AS (
+     INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details)
+     SELECT company_id,${owner},'user','task.created','task',id,jsonb_build_object('title',title) FROM created
+     RETURNING id
+   )
+   SELECT created.* FROM created JOIN audited ON true`;
+   return res.status(201).json({ok:true,task:rows[0]});
   }
   if(b.action==="task.update"){
    const id=String(b.id||""),status=String(b.status||"");if(!id||!["queued","in_progress","review","completed","blocked","cancelled"].includes(status))return res.status(400).json({ok:false,error:"INVALID_UPDATE"});
@@ -306,5 +315,5 @@ export default async function handler(req,res){
    return res.status(200).json({ok:true,approval:rows[0]||null,execution:"approval_only_no_external_action"});
   }
   return res.status(400).json({ok:false,error:"UNKNOWN_ACTION"});
- }catch(e){return res.status(500).json({ok:false,error:"WORKFORCE_STORAGE_ERROR",message:"تعذر حفظ بيانات المهمة أو سجل التدقيق."});}
+ }catch(e){console.error("[workforce] request failed",{action:String(b.action||""),code:String(e?.code||e?.name||"UNKNOWN"),message:String(e?.message||"").slice(0,500)});return res.status(500).json({ok:false,error:"WORKFORCE_STORAGE_ERROR",errorCode:String(e?.code||e?.name||"UNKNOWN").slice(0,40),message:"تعذر تنفيذ العملية وحفظها. لم يتم تأكيد أي تغيير؛ أعد المحاولة بعد مراجعة اتصال قاعدة البيانات."});}
 }
