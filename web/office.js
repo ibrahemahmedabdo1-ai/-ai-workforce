@@ -27,9 +27,9 @@
   function getState(p){
     if(p.personal)return "idle";
     if(String(p.status||"active").toLowerCase()!=="active")return "paused";
-    if(p.last_run_status==="running")return "working";
+    if(p.last_run_status==="running"||p.task_status==="in_progress")return "working";
     if(p.last_run_status==="failed"||p.task_status==="blocked")return "attention";
-    if(Number(p.queued_count)>0)return "waiting";
+    if(Number(p.queued_count)>0||p.task_status==="review")return "waiting";
     return "idle";
   }
   function draw(){
