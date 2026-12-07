@@ -14,4 +14,4 @@ jobs:
           node-version: 22
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: for f in api/*.js api/_lib/*.js; do node --check "$f"; done
-      - run: node --test tests/
+      - run: node --test
