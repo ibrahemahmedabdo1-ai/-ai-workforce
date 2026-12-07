@@ -35,13 +35,14 @@
   function draw(){
     const source=lastSnapshot;
     const stats={working:0,waiting:0,paused:0,attention:0,idle:0};
-    const cards=team.map(person=>{
+    const people=source.length?source.map(p=>{const x=p.profile_json||{};return {id:p.id,name:p.name,role:p.role,age:x.age??'—',gender:x.gender||'—',nationality:x.nationality||'—',city:x.city||'—',languages:(x.languages||[]).join(' • '),shift:'حسب جدول الورديات',photo:x.photoUrl||'https://randomuser.me/api/portraits/lego/1.jpg',bio:x.bio||p.instructions||'',configured:p.status==='configured'};}):team;
+    const cards=people.map(person=>{
       const p=source.find(x=>x.id===person.id)||{};
       const state=getState({...p,...person});
       stats[state]++;
       const activity=p.last_activity?new Date(p.last_activity).toLocaleString("ar-EG"):"لم يبدأ تشغيل مسجل";
       const task=p.task_title?esc(p.task_title):"لا توجد مهمة نشطة";
-      return '<button class="office-card state-'+state+'" data-profile="'+person.id+'"><div class="office-photo"><img src="'+esc(person.photo)+'" alt="صورة رمزية لـ '+esc(person.name)+'" loading="lazy" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'"><span class="photo-fallback">'+esc(person.name.slice(0,1))+'</span><i></i></div><div class="office-card-body"><div class="office-card-title"><b>'+esc(person.name)+'</b><span class="office-state '+state+'">'+statusText[state]+'</span></div><small>'+esc(person.role)+'</small><p>'+task+'</p><div class="office-last">آخر نشاط: '+esc(activity)+'</div></div></button>';
+      return '<button class="office-card state-'+state+'" data-profile="'+person.id+'"><div class="office-photo"><img src="'+esc(person.photo)+'" alt="صورة رمزية لـ '+esc(person.name)+'" loading="lazy" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'"><span class="photo-fallback">'+esc(person.name.slice(0,1))+'</span><i></i></div><div class="office-card-body"><div class="office-card-title"><b>'+esc(person.name)+'</b><span class="office-state '+state+'"'+(person.configured?'مهيأ — غير مفعل':statusText[state])+'</span></div><small>'+esc(person.role)+'</small><p>'+task+'</p><div class="office-last">آخر نشاط: '+esc(activity)+'</div></div></button>';
     }).join("");
     const summary=$("#officeSummary");
     if(summary)summary.innerHTML='<div><b>'+stats.working+'</b><span>يعمل الآن</span></div><div><b>'+stats.waiting+'</b><span>بانتظار مهمة</span></div><div><b>'+stats.idle+'</b><span>جاهز</span></div><div><b>'+stats.paused+'</b><span>معطل</span></div><div><b>'+stats.attention+'</b><span>يحتاج تدخلاً</span></div>';
@@ -57,8 +58,7 @@
     }catch(e){$("#officeGrid").innerHTML='<div class="panel empty">'+esc(e.message)+'</div>';}
   }
   function showProfile(id){
-    const p=team.find(x=>x.id===id);if(!p)return;
-    const live=lastSnapshot.find(x=>x.id===id)||{},st=getState({...live,...p});
+    const live=lastSnapshot.find(x=>x.id===id)||{},x=live.profile_json||{};const p=team.find(x=>x.id===id)||{id:live.id,name:live.name,role:live.role,age:x.age??'—',gender:x.gender||'—',nationality:x.nationality||'—',city:x.city||'—',languages:(x.languages||[]).join(' • '),shift:'حسب جدول الورديات',photo:x.photoUrl||'',bio:x.bio||live.instructions||''};if(!p.id)return;const st=getState({...live,...p});
     $("#employeeProfileContent").innerHTML='<div class="profile-head"><img src="'+esc(p.photo)+'" alt=""><div><h2>'+esc(p.name)+'</h2><p>'+esc(p.role)+'</p><span class="office-state '+st+'">'+statusText[st]+'</span></div></div><div class="profile-details"><div><small>العمر</small><b>'+p.age+' سنة</b></div><div><small>النوع</small><b>'+esc(p.gender)+'</b></div><div><small>الجنسية</small><b>'+esc(p.nationality)+'</b></div><div><small>المدينة</small><b>'+esc(p.city)+'</b></div><div><small>اللغات</small><b>'+esc(p.languages)+'</b></div><div><small>الوردية</small><b>'+esc(p.shift)+'</b></div></div><div class="profile-bio"><b>نبذة ومسؤوليات</b><p>'+esc(p.bio)+'</p><small>هوية افتراضية لموظف ذكاء اصطناعي — ليست بيانات شخص حقيقي.</small></div><div class="profile-task"><small>آخر مهمة</small><b>'+esc(live.task_title||"لا توجد مهمة مسجلة")+'</b><small>آخر نشاط: '+esc(live.last_activity?new Date(live.last_activity).toLocaleString("ar-EG"):"لا يوجد سجل تشغيل")+'</small></div>';
     $("#employeeProfileDialog").showModal();
   }
