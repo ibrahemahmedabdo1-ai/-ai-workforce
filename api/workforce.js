@@ -1,10 +1,11 @@
 import { neon } from "@neondatabase/serverless";
 import { randomUUID } from "node:crypto";
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
+const trustedOrigin=req=>{const origin=String(req.headers.origin||"");if(!origin)return true;try{const host=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim();return !!host&&new URL(origin).host===host}catch{return false}};
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'owner',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 export default async function handler(req,res){
- res.setHeader("Cache-Control","no-store");res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Workforce-Access-Code");
- if(req.method==="OPTIONS")return res.status(204).end();if(req.method!=="POST")return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
+ res.setHeader("Cache-Control","no-store");res.setHeader("Vary","Origin");if(trustedOrigin(req)&&req.headers.origin)res.setHeader("Access-Control-Allow-Origin",String(req.headers.origin));res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Workforce-Access-Code");
+ if(req.method==="OPTIONS")return trustedOrigin(req)?res.status(204).end():res.status(403).end();if(req.method!=="POST")return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
  const code=String(req.headers["x-workforce-access-code"]||"");if(!process.env.WORKFORCE_ACCESS_CODE||code!==process.env.WORKFORCE_ACCESS_CODE)return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
  if(!process.env.WORKFORCE_DATABASE_URL)return res.status(503).json({ok:false,error:"DATABASE_NOT_CONFIGURED"});
  const sql=neon(process.env.WORKFORCE_DATABASE_URL);const b=req.body||{};
