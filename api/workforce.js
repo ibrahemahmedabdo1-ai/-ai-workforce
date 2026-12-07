@@ -25,6 +25,39 @@ export default async function handler(req,res){
    const queued=await sql`SELECT agent_id,COUNT(*)::int AS queued_count FROM wf_tasks WHERE company_id=${company} AND status='queued' GROUP BY agent_id`;
    return res.status(200).json({ok:true,agents:agents.map(a=>({...a,queued_count:queued.find(q=>q.agent_id===a.id)?.queued_count||0}))});
   }
+  if(b.action==="hr.snapshot"){
+   const rows=await sql`SELECT a.id,a.name,a.role,a.department,a.status,a.instructions,p.profile_type,p.profile_json,p.experience_years,p.grade,p.monthly_budget_usd,p.salary_history,p.performance_score FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.department,a.name,a.id`;
+   return res.status(200).json({ok:true,employees:rows});
+  }
+  if(b.action==="hr.profile.update"){
+   const agentId=String(b.agentId||"");
+   const grade=String(b.grade||"Junior");
+   const years=Number(b.experienceYears);
+   const budget=Number(b.monthlyBudgetUsd);
+   const profile=b.profile||{};
+   const reason=String(b.reason||"مراجعة وتحديث ملف الموظف").trim().slice(0,300);
+   const allowedGrades=["Junior","Mid-Level","Senior","Expert","Lead"];
+   if(!agentId||!allowedGrades.includes(grade)||!Number.isFinite(years)||years<0||years>30||!Number.isFinite(budget)||budget<0||budget>10000)return res.status(400).json({ok:false,error:"INVALID_HR_UPDATE"});
+   const safeProfile={
+    fullName:String(profile.fullName||'').slice(0,100),
+    age:Number.isFinite(Number(profile.age))?Math.max(18,Math.min(90,Number(profile.age))):null,
+    gender:String(profile.gender||"").slice(0,40),
+    nationality:String(profile.nationality||"").slice(0,80),
+    city:String(profile.city||"").slice(0,80),
+    education:String(profile.education||"").slice(0,500),
+    languages:Array.isArray(profile.languages)?profile.languages.map(x=>String(x).slice(0,40)).slice(0,10):[],
+    skills:Array.isArray(profile.skills)?profile.skills.map(x=>String(x).slice(0,80)).slice(0,20):[],
+    bio:String(profile.bio||"").slice(0,1200),
+    photoUrl:String(profile.photoUrl||"").slice(0,500),
+    profileDisclaimer:"شخصية افتراضية لوكيل ذكاء اصطناعي؛ ليست بيانات موظف بشري أو مؤهلات حقيقية."
+   };
+   const previous=await sql`SELECT monthly_budget_usd FROM wf_agent_profiles WHERE agent_id=${agentId} AND company_id=${company}`;
+   if(!previous.length)return res.status(404).json({ok:false,error:"HR_PROFILE_NOT_FOUND"});
+   const history=Number(previous[0].monthly_budget_usd)!==budget;
+   const rows=await sql`UPDATE wf_agent_profiles SET profile_json=${JSON.stringify(safeProfile)}::jsonb,experience_years=${years},grade=${grade},monthly_budget_usd=${budget},salary_history=CASE WHEN ${history} THEN salary_history || jsonb_build_array(jsonb_build_object('effectiveDate',CURRENT_DATE,'monthlyBudgetUSD',${budget},'previousBudgetUSD',monthly_budget_usd,'reason',${reason})) ELSE salary_history END,updated_at=now() WHERE agent_id=${agentId} AND company_id=${company} RETURNING agent_id,company_id,profile_type,profile_json,experience_years,grade,monthly_budget_usd,salary_history,performance_score`;
+   await sendAudit(sql,company,owner,"hr.profile.updated","agent",agentId,{grade,experienceYears:years,monthlyBudgetUsd:budget,reason});
+   return res.status(200).json({ok:true,profile:rows[0]});
+  }
   if(b.action==="bootstrap"){
    const [companyRows,agents,tasks,approvals,runs,audit,files]=await Promise.all([
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
