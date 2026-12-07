@@ -32,8 +32,8 @@
     const select=$("#workforceCompany");
     if(select){
       const companies=d.companies||[];
-      select.innerHTML=companies.map((c,i)=>'<option value="'+esc(c.id)+'">'+(c.id==='otpprovider'?'الشركة الرئيسية':'شركة إضافية '+i)+' • '+esc(c.name)+' — '+c.agent_count+' موظف / '+c.task_count+' مهمة</option>').join("");
-      let active=selectedCompany();
+      select.innerHTML=companies.map((c,i)=>'<option value="'+esc(c.id)+'">'+(c.id==='otpprovider'?'OTPProvider — البيانات والمهام الأصلية':'مساحة إضافية '+i+' — '+c.agent_count+' موظف / '+c.task_count+' مهمة')+'</option>').join("");
+      let active=localStorage.getItem("aw_company_user_selected")==="1"?selectedCompany():"otpprovider";
       if(!companies.some(c=>c.id===active))active=companies.some(c=>c.id==="otpprovider")?"otpprovider":(companies[0]?.id||"");
       if(active){localStorage.setItem("aw_company_id",active);select.value=active;}
     }
@@ -54,7 +54,7 @@
   const topActions=document.querySelector(".top-actions");
   if(topActions&&!document.getElementById("workforceCompany"))topActions.insertAdjacentHTML("afterbegin",'<label class="company-switch-label">الشركة <select id="workforceCompany" aria-label="الشركة النشطة"></select></label>');
   const companySelect=$("#workforceCompany");
-  if(companySelect)companySelect.addEventListener("change",()=>{localStorage.setItem("aw_company_id",companySelect.value);loadTeam().catch(e=>$("#agentStatus").textContent=e.message);});
+  if(companySelect)companySelect.addEventListener("change",()=>{localStorage.setItem("aw_company_id",companySelect.value);localStorage.setItem("aw_company_user_selected","1");loadTeam().catch(e=>$("#agentStatus").textContent=e.message);});
   window.addEventListener("storage",e=>{if(e.key==="aw_company_id"&&state.accessCode){if(companySelect)companySelect.value=e.newValue||"otpprovider";loadTeam().catch(err=>$("#agentStatus").textContent=err.message);}});
   window.addEventListener("pageshow",()=>{if(state.accessCode)loadTeam().catch(err=>$("#agentStatus").textContent=err.message);});
   function addMessage(text, who, meta="") {
