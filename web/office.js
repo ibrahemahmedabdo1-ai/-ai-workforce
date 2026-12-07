@@ -1,0 +1,74 @@
+(() => {
+  const team = [
+    {id:"e0",name:"عمر حسام",role:"مدير التشغيل",age:32,gender:"ذكر",nationality:"مصري",city:"القاهرة",languages:"العربية • الإنجليزية",shift:"09:00–17:00",photo:"https://randomuser.me/api/portraits/men/32.jpg",bio:"ينسق الأولويات ويوزع العمل ويراجع تسليمات الفريق."},
+    {id:"e1",name:"ليلى عادل",role:"دعم عربي أول",age:29,gender:"أنثى",nationality:"مصرية",city:"الإسكندرية",languages:"العربية • الإنجليزية",shift:"08:00–16:00",photo:"https://randomuser.me/api/portraits/women/44.jpg",bio:"تتولى تحليل استفسارات العملاء وصياغة ردود الدعم."},
+    {id:"e2",name:"كريم نبيل",role:"دعم عربي ثانٍ",age:31,gender:"ذكر",nationality:"مصري",city:"الجيزة",languages:"العربية • الإنجليزية",shift:"16:00–00:00",photo:"https://randomuser.me/api/portraits/men/46.jpg",bio:"يتابع الحالات العربية ويجهز خطوات الحل والتصعيد."},
+    {id:"e3",name:"إيما ويليامز",role:"دعم إنجليزي",age:30,gender:"أنثى",nationality:"بريطانية",city:"لندن",languages:"الإنجليزية • العربية",shift:"10:00–18:00",photo:"https://randomuser.me/api/portraits/women/68.jpg",bio:"تتعامل مع تذاكر الدعم الإنجليزية وتراجع وضوح الردود."},
+    {id:"e4",name:"نور حسن",role:"متابعة التذاكر",age:27,gender:"أنثى",nationality:"مصرية",city:"المنصورة",languages:"العربية • الإنجليزية",shift:"12:00–20:00",photo:"https://randomuser.me/api/portraits/women/21.jpg",bio:"ترتب التذاكر حسب الأولوية ووقت الانتظار."},
+    {id:"e5",name:"أحمد فتحي",role:"تشغيل OTP",age:34,gender:"ذكر",nationality:"مصري",city:"القاهرة",languages:"العربية • الإنجليزية",shift:"00:00–08:00",photo:"https://randomuser.me/api/portraits/men/52.jpg",bio:"يراجع تدفقات OTP وحالات الطلبات وأدلة التسليم."},
+    {id:"e6",name:"مريم سمير",role:"WhatsApp والموردون",age:28,gender:"أنثى",nationality:"مصرية",city:"طنطا",languages:"العربية • الإنجليزية",shift:"08:00–16:00",photo:"https://randomuser.me/api/portraits/women/32.jpg",bio:"تتابع حالة الموردين وإيصالات تسليم WhatsApp."},
+    {id:"e7",name:"يوسف طارق",role:"معالجة فشل التسليم",age:30,gender:"ذكر",nationality:"مصري",city:"الإسماعيلية",languages:"العربية • الإنجليزية",shift:"16:00–00:00",photo:"https://randomuser.me/api/portraits/men/75.jpg",bio:"يشخص الفشل ويقترح إعادة المحاولة الآمنة دون تكرار الخصم."},
+    {id:"e8",name:"سلمى فاروق",role:"المدفوعات",age:33,gender:"أنثى",nationality:"مصرية",city:"القاهرة",languages:"العربية • الإنجليزية",shift:"09:00–17:00",photo:"https://randomuser.me/api/portraits/women/55.jpg",bio:"تراجع المدفوعات والتسويات وتعد تقارير مالية للموافقة."},
+    {id:"e9",name:"محمود أشرف",role:"المحافظ والفواتير",age:35,gender:"ذكر",nationality:"مصري",city:"الزقازيق",languages:"العربية • الإنجليزية",shift:"09:00–17:00",photo:"https://randomuser.me/api/portraits/men/15.jpg",bio:"يطابق حركات المحفظة والفواتير وسجلات التدقيق."},
+    {id:"e10",name:"جنى مصطفى",role:"متابعة العملاء",age:26,gender:"أنثى",nationality:"مصرية",city:"الإسكندرية",languages:"العربية • الإنجليزية",shift:"10:00–18:00",photo:"https://randomuser.me/api/portraits/women/12.jpg",bio:"تجهز خطط متابعة العملاء وتجديداتهم."},
+    {id:"e11",name:"زياد خالد",role:"مراقبة النظام",age:32,gender:"ذكر",nationality:"مصري",city:"القاهرة",languages:"العربية • الإنجليزية",shift:"00:00–08:00",photo:"https://randomuser.me/api/portraits/men/22.jpg",bio:"يراجع مؤشرات الصحة والأخطاء والتوافر."},
+    {id:"e12",name:"خالد أمين",role:"الأمن والاحتيال",age:36,gender:"ذكر",nationality:"مصري",city:"الجيزة",languages:"العربية • الإنجليزية",shift:"20:00–04:00",photo:"https://randomuser.me/api/portraits/men/64.jpg",bio:"يراجع مؤشرات الاحتيال والصلاحيات وسجلات الدخول."},
+    {id:"e13",name:"دينا شريف",role:"الجودة والاختبارات",age:29,gender:"أنثى",nationality:"مصرية",city:"القاهرة",languages:"العربية • الإنجليزية",shift:"09:00–17:00",photo:"https://randomuser.me/api/portraits/women/65.jpg",bio:"تكتب حالات اختبار قابلة للتكرار وتوثق النتائج."},
+    {id:"e14",name:"مصطفى جلال",role:"المراجعة المالية",age:37,gender:"ذكر",nationality:"مصري",city:"أسيوط",languages:"العربية • الإنجليزية",shift:"11:00–19:00",photo:"https://randomuser.me/api/portraits/men/41.jpg",bio:"يراجع المطابقات والاستثناءات باستقلالية."},
+    {id:"e15",name:"ملك إبراهيم",role:"التسويق والمبيعات",age:25,gender:"أنثى",nationality:"مصرية",city:"القاهرة",languages:"العربية • الإنجليزية",shift:"10:00–18:00",photo:"https://randomuser.me/api/portraits/women/79.jpg",bio:"تقترح محتوى وعروضاً وخطط اكتساب دون إطلاق حملات."},
+    {id:"e16",name:"سارة إبراهيم",role:"السكرتيرة الشخصية",age:28,gender:"أنثى",nationality:"مصرية",city:"القاهرة",languages:"العربية • الإنجليزية",shift:"حسب جدول المالك",photo:"https://randomuser.me/api/portraits/women/90.jpg",bio:"تنظم مواعيد المالك ومهامه وتنسق أعماله الشخصية. لا تنفذ إجراءً خارجياً دون موافقته.",personal:true}
+  ];
+  const unique = new Set(team.map(x=>x.name.trim().toLocaleLowerCase("ar")));
+  if(unique.size!==team.length) throw new Error("Duplicate employee names in office profile registry");
+  const statusText={working:"يعمل الآن",waiting:"بانتظار مهمة",paused:"معطل",attention:"يحتاج تدخلاً",idle:"جاهز"};
+  let lastSnapshot=[];
+  const $=s=>document.querySelector(s);
+  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  function getState(p){
+    if(p.personal)return "idle";
+    if(String(p.status||"active").toLowerCase()!=="active")return "paused";
+    if(p.last_run_status==="running"||p.task_status==="in_progress")return "working";
+    if(p.last_run_status==="failed"||p.task_status==="blocked")return "attention";
+    if(Number(p.queued_count)>0||p.task_status==="review")return "waiting";
+    return "idle";
+  }
+  function draw(){
+    const source=lastSnapshot;
+    const stats={working:0,waiting:0,paused:0,attention:0,idle:0};
+    const cards=team.map(person=>{
+      const p=source.find(x=>x.id===person.id)||{};
+      const state=getState({...p,...person});
+      stats[state]++;
+      const activity=p.last_activity?new Date(p.last_activity).toLocaleString("ar-EG"):"لم يبدأ تشغيل مسجل";
+      const task=p.task_title?esc(p.task_title):"لا توجد مهمة نشطة";
+      return '<button class="office-card state-'+state+'" data-profile="'+person.id+'"><div class="office-photo"><img src="'+esc(person.photo)+'" alt="صورة رمزية لـ '+esc(person.name)+'" loading="lazy" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'"><span class="photo-fallback">'+esc(person.name.slice(0,1))+'</span><i></i></div><div class="office-card-body"><div class="office-card-title"><b>'+esc(person.name)+'</b><span class="office-state '+state+'">'+statusText[state]+'</span></div><small>'+esc(person.role)+'</small><p>'+task+'</p><div class="office-last">آخر نشاط: '+esc(activity)+'</div></div></button>';
+    }).join("");
+    const summary=$("#officeSummary");
+    if(summary)summary.innerHTML='<div><b>'+stats.working+'</b><span>يعمل الآن</span></div><div><b>'+stats.waiting+'</b><span>بانتظار مهمة</span></div><div><b>'+stats.idle+'</b><span>جاهز</span></div><div><b>'+stats.paused+'</b><span>معطل</span></div><div><b>'+stats.attention+'</b><span>يحتاج تدخلاً</span></div>';
+    const grid=$("#officeGrid");if(grid)grid.innerHTML=cards;
+  }
+  async function refresh(){
+    const code=localStorage.getItem("aw_access_code")||"";
+    if(!code){$("#officeGrid").innerHTML='<div class="panel empty">أدخل رمز الوصول من تبويب تشغيل الموظفين لتحميل حالات الفريق.</div>';return}
+    try{
+      const r=await fetch(location.origin+"/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":code},body:JSON.stringify({action:"office.snapshot",companyId:localStorage.getItem("aw_company_id")||"otpprovider"})});
+      const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر تحميل حالة المكتب");
+      lastSnapshot=d.agents||[];draw();
+    }catch(e){$("#officeGrid").innerHTML='<div class="panel empty">'+esc(e.message)+'</div>';}
+  }
+  function showProfile(id){
+    const p=team.find(x=>x.id===id);if(!p)return;
+    const live=lastSnapshot.find(x=>x.id===id)||{},st=getState({...live,...p});
+    $("#employeeProfileContent").innerHTML='<div class="profile-head"><img src="'+esc(p.photo)+'" alt=""><div><h2>'+esc(p.name)+'</h2><p>'+esc(p.role)+'</p><span class="office-state '+st+'">'+statusText[st]+'</span></div></div><div class="profile-details"><div><small>العمر</small><b>'+p.age+' سنة</b></div><div><small>النوع</small><b>'+esc(p.gender)+'</b></div><div><small>الجنسية</small><b>'+esc(p.nationality)+'</b></div><div><small>المدينة</small><b>'+esc(p.city)+'</b></div><div><small>اللغات</small><b>'+esc(p.languages)+'</b></div><div><small>الوردية</small><b>'+esc(p.shift)+'</b></div></div><div class="profile-bio"><b>نبذة ومسؤوليات</b><p>'+esc(p.bio)+'</p><small>هوية افتراضية لموظف ذكاء اصطناعي — ليست بيانات شخص حقيقي.</small></div><div class="profile-task"><small>آخر مهمة</small><b>'+esc(live.task_title||"لا توجد مهمة مسجلة")+'</b><small>آخر نشاط: '+esc(live.last_activity?new Date(live.last_activity).toLocaleString("ar-EG"):"لا يوجد سجل تشغيل")+'</small></div>';
+    $("#employeeProfileDialog").showModal();
+  }
+  document.addEventListener("click",e=>{
+    const card=e.target.closest("[data-profile]");if(card)showProfile(card.dataset.profile);
+    if(e.target.id==="closeEmployeeProfile")$("#employeeProfileDialog").close();
+  });
+  $("#officeRefresh")?.addEventListener("click",refresh);
+  window.addEventListener("storage",e=>{if(["aw_access_code","aw_company_id"].includes(e.key))refresh()});
+  window.addEventListener("pageshow",refresh);
+  setTimeout(refresh,700);
+  setInterval(refresh,15000);
+})();

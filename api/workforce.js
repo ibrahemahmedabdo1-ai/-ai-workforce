@@ -20,6 +20,11 @@ export default async function handler(req,res){
   const company=String(b.companyId||"otpprovider");
   const membership=await sql`SELECT c.id FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' WHERE c.id=${company} AND c.status='active' LIMIT 1`;
   if(!membership.length)return res.status(403).json({ok:false,error:"COMPANY_ACCESS_DENIED",message:"لا تملك صلاحية الوصول إلى هذه الشركة."});
+  if(b.action==="office.snapshot"){
+   const agents=await sql`SELECT a.id,CASE WHEN a.id='e8' THEN 'سلمى' ELSE a.name END AS name,a.role,a.department,a.status,a.autonomy_level,r.status AS last_run_status,r.created_at AS last_activity,r.finished_at,r.error,t.title AS task_title,t.status AS task_status FROM wf_agents a LEFT JOIN LATERAL (SELECT status,created_at,finished_at,error,task_id FROM wf_runs WHERE agent_id=a.id AND company_id=a.company_id ORDER BY created_at DESC LIMIT 1) r ON true LEFT JOIN wf_tasks t ON t.id=r.task_id AND t.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.id`;
+   const queued=await sql`SELECT agent_id,COUNT(*)::int AS queued_count FROM wf_tasks WHERE company_id=${company} AND status='queued' GROUP BY agent_id`;
+   return res.status(200).json({ok:true,agents:agents.map(a=>({...a,queued_count:queued.find(q=>q.agent_id===a.id)?.queued_count||0}))});
+  }
   if(b.action==="bootstrap"){
    const [companyRows,agents,tasks,approvals,runs,audit,files]=await Promise.all([
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
