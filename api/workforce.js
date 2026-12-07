@@ -85,7 +85,7 @@ export default async function handler(req,res){
     await sql`UPDATE wf_tasks SET status='review',updated_at=now() WHERE id=${id} AND company_id=${company}`;await sendAudit(sql,company,owner,"task.run.completed","run",runId,{taskId:id,model});
     return res.status(200).json({ok:true,runId,taskId:id,answer,model,execution:"analysis_only"});
    }catch(err){
-    await sql`UPDATE wf_runs SET status='failed',error=${String(err.message||"MODEL_ERROR").slice(0,500)},finished_at=now() WHERE id=${runId}`;
+    await sql`UPDATE wf_runs SET status='failed',error=${String(err.message||"MODEL_ERROR").slice(0,500)},finished_at=now() WHERE id=${runId} AND company_id=${company}`;
     await sql`UPDATE wf_tasks SET status='blocked',updated_at=now() WHERE id=${id} AND company_id=${company}`;await sendAudit(sql,company,owner,"task.run.failed","run",runId,{taskId:id});
     return res.status(502).json({ok:false,error:"AGENT_RUN_FAILED",message:"فشل تشغيل المهمة؛ راجع الحصة أو إعداد النموذج."});
    }
