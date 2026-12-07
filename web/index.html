@@ -14,6 +14,7 @@
   <button class="nav active" data-view="overview">▦ <span>نظرة عامة</span></button>
   <button class="nav" data-view="employees">♙ <span>الموظفون</span><em id="employeeCount">17</em></button>
   <button class="nav" data-view="tasks">✓ <span>المهام</span></button>
+  <button class="nav" data-view="training">✦ <span>تدريب الموظفين</span></button>
   <button class="nav" data-view="knowledge">▤ <span>ملفات المعرفة</span></button>
   <button class="nav" data-view="approvals">⚑ <span>الموافقات</span><em id="approvalCount">0</em></button>
   <button class="nav" data-view="reports">▥ <span>التقارير</span></button>
@@ -38,6 +39,10 @@
 <section id="view-tasks" class="view">
  <div class="toolbar"><div><h2>المهام</h2><p>سجل المهام وحالتها والموظف المسؤول.</p></div><button class="primary" id="addTask">＋ إنشاء مهمة</button></div>
  <div id="taskList" class="task-list panel empty">لا توجد مهام مسجلة.</div>
+</section>
+<section id="view-training" class="view">
+ <div class="toolbar"><div><h2>تدريب الموظفين</h2><p>اكتب تعليمات كل موظف، واربطها بملفات معرفة الشركة النصية عند تشغيل المهام.</p></div></div>
+ <div class="panel training-panel"><div class="field"><label for="trainingAgent">الموظف</label><select id="trainingAgent"></select></div><div class="field"><label for="trainingInstructions">تعليمات الدور والتدريب</label><textarea id="trainingInstructions" rows="12" maxlength="12000" placeholder="اكتب مسؤوليات الموظف، أسلوب العمل، خطوات المراجعة، وما يجب ألا يفعله..."></textarea></div><div class="notice">تُحفظ التعليمات في قاعدة بيانات الشركة. ملفات TXT وMarkdown وJSON وCSV المرفوعة في ملفات المعرفة تُضاف كسياق عند تشغيل المهام. لا ترفع أسرارًا أو كلمات مرور أو بيانات عملاء.</div><button class="primary" id="saveTraining">حفظ تدريب الموظف</button><span id="trainingStatus" class="agent-status"></span></div>
 </section>
 <section id="view-knowledge" class="view">
  <div class="toolbar"><div><h2>ملفات المعرفة</h2><p>سجل الملفات والسياسات التي يحتاجها كل موظف.</p></div><label class="primary upload">＋ إضافة ملفات<input id="knowledgeFiles" type="file" multiple hidden></label></div>
