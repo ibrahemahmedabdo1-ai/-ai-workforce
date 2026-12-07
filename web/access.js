@@ -26,7 +26,7 @@
     for(const file of files){const s=document.createElement("script");s.src=file+"?v=pin-1";s.async=false;document.body.appendChild(s);}
   }
   async function unlock(pin){
-    if(!/^\\d{4}$/.test(pin)){error.textContent="أدخل 4 أرقام.";return;}
+    if(!/^\d{4}$/.test(pin)){error.textContent="أدخل 4 أرقام.";return;}
     submit.disabled=true;error.textContent="جارٍ التحقق...";
     try{await verify(pin);localStorage.setItem(KEY,pin);loadApp();}
     catch(e){error.textContent=e.message;input.value="";input.focus();}
