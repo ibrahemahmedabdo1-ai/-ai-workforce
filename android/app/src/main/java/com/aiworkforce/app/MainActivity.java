@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient());
         webView.setWebChromeClient(new WebChromeClient());
         setContentView(webView);
-        webView.loadUrl("file:///android_asset/public/index.html");
+        webView.loadUrl("https://ai-workforce-free.vercel.app/");
     }
 
     @Override
