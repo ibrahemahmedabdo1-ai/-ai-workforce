@@ -44,6 +44,31 @@ export default async function handler(req,res){
    await sendAudit(sql,targetCompany,owner,"project.created","project",id,{name});
    return res.status(201).json({ok:true,project:rows[0]});
   }
+  if(b.action==="attendance.current"){
+   const agentId=String(b.agentId||"");if(!agentId)return res.status(400).json({ok:false,error:"AGENT_REQUIRED"});
+   const agent=await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`;if(!agent.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
+   const rows=await sql`SELECT id,agent_id,shift_id,check_in,check_out,status,notes FROM wf_attendance WHERE company_id=${company} AND agent_id=${agentId} AND check_out IS NULL ORDER BY check_in DESC LIMIT 1`;
+   return res.status(200).json({ok:true,attendance:rows[0]||null});
+  }
+  if(b.action==="attendance.checkin"){
+   const agentId=String(b.agentId||""),shiftId=String(b.shiftId||"");
+   if(!agentId)return res.status(400).json({ok:false,error:"AGENT_REQUIRED"});
+   const agent=await sql`SELECT id,status FROM wf_agents WHERE id=${agentId} AND company_id=${company}`;if(!agent.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
+   if(agent[0].status!=="active")return res.status(409).json({ok:false,error:"AGENT_NOT_ACTIVE",message:"فعّل الموظف قبل تسجيل بداية ورديته."});
+   const open=await sql`SELECT id FROM wf_attendance WHERE company_id=${company} AND agent_id=${agentId} AND check_out IS NULL ORDER BY check_in DESC LIMIT 1`;
+   if(open.length)return res.status(409).json({ok:false,error:"ALREADY_CHECKED_IN",attendanceId:open[0].id});
+   if(shiftId){const shift=await sql`SELECT id FROM wf_shifts WHERE id=${shiftId} AND company_id=${company} AND agent_id=${agentId} AND active=true`;if(!shift.length)return res.status(400).json({ok:false,error:"INVALID_SHIFT"});}
+   const id=randomUUID();const rows=await sql`INSERT INTO wf_attendance(id,company_id,agent_id,shift_id,status,notes) VALUES(${id},${company},${agentId},${shiftId||null},'present',${String(b.notes||"").slice(0,500)}) RETURNING *`;
+   await sendAudit(sql,company,owner,"attendance.checked_in","attendance",id,{agentId});
+   return res.status(201).json({ok:true,attendance:rows[0]});
+  }
+  if(b.action==="attendance.checkout"){
+   const agentId=String(b.agentId||"");if(!agentId)return res.status(400).json({ok:false,error:"AGENT_REQUIRED"});
+   const rows=await sql`UPDATE wf_attendance SET check_out=now() WHERE id=(SELECT id FROM wf_attendance WHERE company_id=${company} AND agent_id=${agentId} AND check_out IS NULL ORDER BY check_in DESC LIMIT 1) RETURNING *`;
+   if(!rows.length)return res.status(409).json({ok:false,error:"NOT_CHECKED_IN"});
+   await sendAudit(sql,company,owner,"attendance.checked_out","attendance",rows[0].id,{agentId});
+   return res.status(200).json({ok:true,attendance:rows[0]});
+  }
   if(b.action==="office.snapshot"){
    const agents=await sql`SELECT a.id,CASE WHEN a.id='e8' THEN 'سلمى' ELSE a.name END AS name,a.role,a.department,a.status,a.autonomy_level,a.project_id,p.name AS project_name,pr.profile_json,r.status AS last_run_status,r.created_at AS last_activity,r.finished_at,r.error,t.title AS task_title,t.status AS task_status FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id LEFT JOIN wf_agent_profiles pr ON pr.agent_id=a.id AND pr.company_id=a.company_id LEFT JOIN LATERAL (SELECT status,created_at,finished_at,error,task_id FROM wf_runs WHERE agent_id=a.id AND company_id=a.company_id ORDER BY created_at DESC LIMIT 1) r ON true LEFT JOIN wf_tasks t ON t.id=r.task_id AND t.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.id`;
    const queued=await sql`SELECT agent_id,COUNT(*)::int AS queued_count FROM wf_tasks WHERE company_id=${company} AND status='queued' GROUP BY agent_id`;
