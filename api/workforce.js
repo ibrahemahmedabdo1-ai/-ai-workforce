@@ -39,6 +39,7 @@ export default async function handler(req,res){
    const allowedGrades=["Junior","Mid-Level","Senior","Expert","Lead"];
    if(!agentId||!allowedGrades.includes(grade)||!Number.isFinite(years)||years<0||years>30||!Number.isFinite(budget)||budget<0||budget>10000)return res.status(400).json({ok:false,error:"INVALID_HR_UPDATE"});
    const safeProfile={
+    fullName:String(profile.fullName||'').slice(0,100),
     age:Number.isFinite(Number(profile.age))?Math.max(18,Math.min(90,Number(profile.age))):null,
     gender:String(profile.gender||"").slice(0,40),
     nationality:String(profile.nationality||"").slice(0,80),
