@@ -98,18 +98,47 @@ export default async function handler(req,res){
       قدمي تحليلاً واقتراحات وخططًا ومقارنات ومسودات وتقارير. فرّقي بوضوح بين الحقائق المسجلة والاستنتاجات والاقتراحات. لا تخترعي إنجازات أو حالة تشغيل أو نتائج أو بيانات غير موجودة. عند الاستناد إلى ملفات الكود، اذكري اسم الملف والأسطر المتاحة، ووضحي أن فهرسة الكود قد تكون جزئية.
       لا تدّعي تنفيذ إجراء أو إرسال رسالة أو تغيير موعد أو تعديل موظف أو مهمة أو صرف مال أو تشغيل تكامل أو نشر مشروع. قبل أي إجراء خارجي أو مالي أو أمني أو حساس، اعرضي المطلوب وتأثيره واطلبي موافقة صريحة؛ الموافقة وحدها لا تعني أن التنفيذ تم. لا تطلبي كلمات مرور أو مفاتيح API أو رموز تحقق أو OTP حقيقية. إذا لم تتوفر بيانات الشركة في السياق، قولي ذلك بوضوح ولا تتظاهري بأنك راجعتيها.`;
       const context=JSON.stringify({personal:{tasks,events,memory,history:history.reverse()},work:companyContext,codeKnowledge:companyCode});
+      const actionInstructions="أعيدي JSON صالحًا فقط بالمفتاحين reply وproposal. reply رد طبيعي باللهجة المصرية. proposal يكون null أو كائن. أنشئي proposal فقط عندما يطلب المستخدم بوضوح إنشاء أو تعديل أو حفظ شيء قابل للتنفيذ وبعد توافر كل البيانات. الأنواع المسموحة: personal_task (title,details,priority,dueAt)؛ personal_event (title,details,startsAt,endsAt,kind)؛ memory_add (content,category)؛ company_task (companyId,agentId,title,description,priority,dueAt)؛ task_status (companyId,taskId,status)؛ employee_status (companyId,agentId,status)؛ company_create (name,parentCompanyId)؛ project_create (companyId,name,description)؛ agent_create (companyId,projectId,name,role,department,instructions,nationality). استخدمي المعرفات الموجودة حرفيًا في سياق العمل فقط. لا تخترعي IDs أو مواعيد. إذا نقصت معلومة لازمة فاسألي عنها في reply واجعلي proposal=null. لا تقترحي تنفيذ إرسال خارجي أو دفع أو خصم أو OTP أو تغيير أسعار أو أسرار أو نشر. كل proposal مجرد طلب ينتظر ضغط المستخدم على زر الموافقة ولا يعني أن الإجراء تم.";
       const result=await generate({
-        system:system+"\n\nالسياق الشخصي وسياق الشركات المصرح بها للمستخدم: "+context,
+        system:system+"\n\n"+actionInstructions+"\n\nالسياق الشخصي وسياق الشركات المصرح بها للمستخدم: "+context,
         contents:[{role:"user",parts:[{text:message}]}],
-        generationConfig:{temperature:0.65,maxOutputTokens:1800}
+        generationConfig:{temperature:0.35,maxOutputTokens:1800,responseMimeType:"application/json"}
       },{onAttempt:(a)=>console.log("sara.model",JSON.stringify(a))});
       if(!result.ok){
         // Nothing is saved on failure, so a retry from the client cannot duplicate the message; no technical provider text is exposed.
         return res.status(result.kind==="config"?503:result.kind==="quota"?429:502).json({ok:false,error:"MODEL_UNAVAILABLE",kind:result.kind,retryable:result.retryable,message:result.userMessage});
       }
-      const answer=result.answer,model=result.model;
+      let structured=null;try{structured=JSON.parse(result.answer)}catch{}
+      const answer=String(structured?.reply||result.answer||"").slice(0,7000),model=result.model;
+      let proposal=null;const raw=structured?.proposal;
+      const companyIds=new Set((companyContext.companies||[]).map(x=>x.id));
+      const agentById=new Map((companyContext.employees||[]).map(x=>[x.id,x]));
+      const taskById=new Map((companyContext.tasks||[]).map(x=>[x.id,x]));
+      const validDate=v=>!v||Number.isFinite(new Date(v).getTime());
+      if(raw&&typeof raw==="object"&&!Array.isArray(raw)){
+        if(raw.type==="personal_task"&&String(raw.title||"").trim()&&String(raw.title).length<=240&&validDate(raw.dueAt)){
+          proposal={type:raw.type,title:String(raw.title).trim(),details:String(raw.details||"").slice(0,3000),priority:["عادية","عالية","عاجلة"].includes(raw.priority)?raw.priority:"عادية",dueAt:raw.dueAt||null};
+        }else if(raw.type==="personal_event"&&String(raw.title||"").trim()&&String(raw.title).length<=240&&validDate(raw.startsAt)&&raw.startsAt&&validDate(raw.endsAt)){
+          proposal={type:raw.type,title:String(raw.title).trim(),details:String(raw.details||"").slice(0,3000),startsAt:raw.startsAt,endsAt:raw.endsAt||null,kind:String(raw.kind||"موعد").slice(0,60)};
+        }else if(raw.type==="memory_add"&&String(raw.content||"").trim()&&String(raw.content).length<=2000&&/(احفظ|افتكر|تذكر|سجل في الذاكرة|خلي بالك)/i.test(message)){
+          proposal={type:raw.type,content:String(raw.content).trim(),category:String(raw.category||"معلومة").slice(0,60)};
+        }else if(raw.type==="company_task"&&companyIds.has(String(raw.companyId))&&agentById.get(String(raw.agentId))?.company_id===String(raw.companyId)&&String(raw.title||"").trim()&&String(raw.title).length<=240&&validDate(raw.dueAt)){
+          proposal={type:raw.type,companyId:String(raw.companyId),agentId:String(raw.agentId),title:String(raw.title).trim(),description:String(raw.description||"").slice(0,4000),priority:["normal","high","urgent"].includes(raw.priority)?raw.priority:"normal",dueAt:raw.dueAt||null};
+        }else if(raw.type==="task_status"&&companyIds.has(String(raw.companyId))&&taskById.get(String(raw.taskId))?.company_id===String(raw.companyId)&&["queued","in_progress","review","completed","blocked","cancelled"].includes(String(raw.status))){
+          proposal={type:raw.type,companyId:String(raw.companyId),taskId:String(raw.taskId),status:String(raw.status)};
+        }else if(raw.type==="employee_status"&&companyIds.has(String(raw.companyId))&&agentById.get(String(raw.agentId))?.company_id===String(raw.companyId)&&["active","configured","suspended"].includes(String(raw.status))){
+          proposal={type:raw.type,companyId:String(raw.companyId),agentId:String(raw.agentId),status:String(raw.status)};
+        }else if(raw.type==="company_create"&&String(raw.name||"").trim()&&String(raw.name).length<=120&&(!raw.parentCompanyId||companyIds.has(String(raw.parentCompanyId)))){
+          proposal={type:raw.type,name:String(raw.name).trim(),parentCompanyId:raw.parentCompanyId?String(raw.parentCompanyId):""};
+        }else if(raw.type==="project_create"&&companyIds.has(String(raw.companyId))&&String(raw.name||"").trim()&&String(raw.name).length<=120){
+          proposal={type:raw.type,companyId:String(raw.companyId),name:String(raw.name).trim(),description:String(raw.description||"").slice(0,2000)};
+        }else if(raw.type==="agent_create"&&companyIds.has(String(raw.companyId))&&(companyContext.projects||[]).some(p=>p.id===String(raw.projectId))&&String(raw.name||"").trim()&&String(raw.role||"").trim()&&String(raw.department||"").trim()&&String(raw.instructions||"").trim()){
+          proposal={type:raw.type,companyId:String(raw.companyId),projectId:String(raw.projectId),name:String(raw.name).trim().slice(0,100),role:String(raw.role).trim().slice(0,120),department:String(raw.department).trim().slice(0,100),instructions:String(raw.instructions).trim().slice(0,12000),nationality:String(raw.nationality||"").slice(0,80)};
+        }
+      }
       await sql`INSERT INTO sara_messages(owner_id,role,content) VALUES(${owner},'user',${message}),(${owner},'assistant',${answer})`;
-      return res.status(200).json({ok:true,answer,model});
+      return res.status(200).json({ok:true,answer,proposal,model});
+
     }
     return res.status(400).json({ok:false,error:"UNKNOWN_ACTION"});
   }catch(err){
