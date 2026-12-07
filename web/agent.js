@@ -48,10 +48,8 @@
     $("#agentMessages").scrollTop = $("#agentMessages").scrollHeight;
   }
   function endpoint(path) {
-    const base = state.endpoint.trim().replace(/\/$/,"");
-    if (base) return base + path;
     if (location.protocol === "https:" || location.protocol === "http:") return path;
-    return "";
+    return "https://ai-workforce-free.vercel.app" + path;
   }
   choices.addEventListener("click", e => {
     const b=e.target.closest("[data-employee]"); if(!b)return;
@@ -61,7 +59,11 @@
     $("#agentMessages").innerHTML="";
     loadEmployeeHistory().catch(err=>addMessage("تعذر تحميل المحادثة السابقة: "+err.message,"assistant"));
   });
-  $("#saveEndpoint").onclick=()=>{state.endpoint=$("#agentEndpoint").value.trim().replace(/\/$/,"");localStorage.setItem("aw_api_url",state.endpoint);$("#agentStatus").textContent="تم حفظ عنوان الخادم على هذا الجهاز.";};
+  $("#agentEndpoint").value="";
+  $("#agentEndpoint").disabled=true;
+  $("#agentEndpoint").placeholder="يتم استخدام عنوان النسخة الحالية تلقائياً";
+  $("#saveEndpoint").hidden=true;
+  $("#saveEndpoint").onclick=()=>{localStorage.removeItem("aw_api_url");$("#agentStatus").textContent="يستخدم عنوان الخادم الآمن لنفس النسخة.";};
   $("#agentHealth").onclick=async()=>{
     const url=endpoint("/api/health");
     if(!url){$("#agentStatus").textContent="أدخل رابط خادم منشور أولاً؛ التطبيق المحلي لا يحتوي على خادم.";return;}
