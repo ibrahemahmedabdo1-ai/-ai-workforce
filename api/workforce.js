@@ -69,6 +69,26 @@ export default async function handler(req,res){
    await sendAudit(sql,company,owner,"attendance.checked_out","attendance",rows[0].id,{agentId});
    return res.status(200).json({ok:true,attendance:rows[0]});
   }
+  if(b.action==="shifts.list"){
+   const agentId=String(b.agentId||"");if(!agentId)return res.status(400).json({ok:false,error:"AGENT_REQUIRED"});
+   const rows=await sql`SELECT id,agent_id,weekday,start_time,end_time,timezone,active FROM wf_shifts WHERE company_id=${company} AND agent_id=${agentId} ORDER BY weekday,start_time`;
+   return res.status(200).json({ok:true,shifts:rows});
+  }
+  if(b.action==="shift.create"||b.action==="shift.update"){
+   const agentId=String(b.agentId||""),shiftId=String(b.shiftId||""),weekday=Number(b.weekday),startTime=String(b.startTime||""),endTime=String(b.endTime||""),timezone=String(b.timezone||"Africa/Cairo"),active=b.active!==false;
+   if(!agentId||!Number.isInteger(weekday)||weekday<0||weekday>6||!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)||startTime===endTime||timezone.length>80)return res.status(400).json({ok:false,error:"INVALID_SHIFT"});
+   const agent=await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`;if(!agent.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
+   if(b.action==="shift.create"){
+    const id=randomUUID();const rows=await sql`INSERT INTO wf_shifts(id,company_id,agent_id,weekday,start_time,end_time,timezone,active) VALUES(${id},${company},${agentId},${weekday},${startTime},${endTime},${timezone},${active}) RETURNING id,agent_id,weekday,start_time,end_time,timezone,active`;
+    await sendAudit(sql,company,owner,"shift.created","shift",id,{agentId,weekday,startTime,endTime,timezone,active});
+    return res.status(201).json({ok:true,shift:rows[0]});
+   }
+   if(!shiftId)return res.status(400).json({ok:false,error:"SHIFT_REQUIRED"});
+   const rows=await sql`UPDATE wf_shifts SET weekday=${weekday},start_time=${startTime},end_time=${endTime},timezone=${timezone},active=${active} WHERE id=${shiftId} AND company_id=${company} AND agent_id=${agentId} RETURNING id,agent_id,weekday,start_time,end_time,timezone,active`;
+   if(!rows.length)return res.status(404).json({ok:false,error:"SHIFT_NOT_FOUND"});
+   await sendAudit(sql,company,owner,"shift.updated","shift",shiftId,{agentId,weekday,startTime,endTime,timezone,active});
+   return res.status(200).json({ok:true,shift:rows[0]});
+  }
   if(b.action==="office.snapshot"){
    const agents=await sql`SELECT a.id,CASE WHEN a.id='e8' THEN 'سلمى' ELSE a.name END AS name,a.role,a.department,a.status,a.autonomy_level,a.project_id,p.name AS project_name,pr.profile_json,r.status AS last_run_status,r.created_at AS last_activity,r.finished_at,r.error,t.title AS task_title,t.status AS task_status FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id LEFT JOIN wf_agent_profiles pr ON pr.agent_id=a.id AND pr.company_id=a.company_id LEFT JOIN LATERAL (SELECT status,created_at,finished_at,error,task_id FROM wf_runs WHERE agent_id=a.id AND company_id=a.company_id ORDER BY created_at DESC LIMIT 1) r ON true LEFT JOIN wf_tasks t ON t.id=r.task_id AND t.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.id`;
    const queued=await sql`SELECT agent_id,COUNT(*)::int AS queued_count FROM wf_tasks WHERE company_id=${company} AND status='queued' GROUP BY agent_id`;
