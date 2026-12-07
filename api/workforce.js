@@ -30,6 +30,28 @@ export default async function handler(req,res){
    ]);
    return res.status(200).json({ok:true,company:companyRows[0]||null,agents,tasks,approvals,runs,audit});
   }
+  if(b.action==="knowledge.list"){
+   const files=await sql`SELECT id,filename,mime_type,size_bytes,uploaded_by,created_at FROM wf_knowledge_files WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`;
+   return res.status(200).json({ok:true,files});
+  }
+  if(b.action==="knowledge.upload"){
+   const filename=String(b.filename||"").trim(),mime=String(b.mimeType||"application/octet-stream"),content=String(b.contentBase64||"");
+   if(!filename||filename.length>240||!content||!/^[A-Za-z0-9+/]*={0,2}$/.test(content))return res.status(400).json({ok:false,error:"INVALID_FILE"});
+   const size=Buffer.from(content,"base64").length;
+   if(size<1||size>2097152)return res.status(413).json({ok:false,error:"FILE_TOO_LARGE",message:"الحد الأقصى للملف 2 ميجابايت."});
+   const allowed=["application/pdf","text/plain","text/markdown","application/json","text/csv","image/png","image/jpeg"];
+   if(!allowed.includes(mime))return res.status(415).json({ok:false,error:"UNSUPPORTED_FILE_TYPE"});
+   const id=randomUUID();
+   const rows=await sql`INSERT INTO wf_knowledge_files(id,company_id,filename,mime_type,size_bytes,content_base64,uploaded_by) VALUES(${id},${company},${filename},${mime},${size},${content},${owner}) RETURNING id,filename,mime_type,size_bytes,uploaded_by,created_at`;
+   await sendAudit(sql,company,owner,"knowledge.uploaded","knowledge_file",id,{filename,size});
+   return res.status(201).json({ok:true,file:rows[0]});
+  }
+  if(b.action==="knowledge.delete"){
+   const id=String(b.id||"");
+   const rows=await sql`DELETE FROM wf_knowledge_files WHERE id=${id} AND company_id=${company} RETURNING id,filename`;
+   if(rows[0])await sendAudit(sql,company,owner,"knowledge.deleted","knowledge_file",id,{filename:rows[0].filename});
+   return res.status(200).json({ok:true,file:rows[0]||null});
+  }
   if(b.action==="task.create"){
    const title=String(b.title||"").trim(),agentId=String(b.agentId||"");
    if(!title||title.length>240)return res.status(400).json({ok:false,error:"INVALID_TASK"});
