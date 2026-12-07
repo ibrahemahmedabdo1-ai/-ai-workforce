@@ -8,6 +8,7 @@ const headers = (res) => {
   res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Workforce-Access-Code");
 };
+const sensitiveInput=/(?:AIza[0-9A-Za-z_-]{25,}|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{15,}|Bearer\s+[A-Za-z0-9._-]{12,}|(?:password|passcode|كلمة المرور|رمز التحقق|otp)\s*[:=]\s*[^\s]{4,})/i;
 const iso = (v) => v ? new Date(v).toISOString() : null;
 export default async function handler(req,res){
   headers(res);
@@ -54,7 +55,7 @@ export default async function handler(req,res){
       return res.status(201).json({ok:true,memory:rows[0]});
     }
     if(body.action==="chat"){
-      const message=String(body.message||"").trim(); if(!message||message.length>5000) return res.status(400).json({ok:false,error:"INVALID_MESSAGE"});
+      const message=String(body.message||"").trim(); if(!message||message.length>5000) return res.status(400).json({ok:false,error:"INVALID_MESSAGE"}); if(sensitiveInput.test(message))return res.status(400).json({ok:false,error:"SENSITIVE_INPUT_BLOCKED",message:"لا ترسلي كلمات مرور أو مفاتيح API أو رموز OTP حقيقية إلى المساعد."});
       const [tasks,events,memory,history]=await Promise.all([
         sql`SELECT title,details,priority,status,due_at FROM sara_tasks WHERE owner_id=${owner} AND status NOT IN ('مكتملة','ملغاة') ORDER BY due_at NULLS LAST LIMIT 20`,
         sql`SELECT title,details,starts_at,ends_at,kind,status FROM sara_events WHERE owner_id=${owner} AND starts_at>now()-interval '1 day' ORDER BY starts_at LIMIT 20`,
