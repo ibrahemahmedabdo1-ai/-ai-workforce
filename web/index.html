@@ -12,6 +12,7 @@
   <div class="brand"><div class="brand-mark">✳</div><div><b>AI WORKFORCE</b><small>مركز قيادة الموظفين</small></div></div>
   <div class="workspace-label">مساحة العمل</div>
   <button class="nav active" data-view="overview">▦ <span>نظرة عامة</span></button>
+  <button class="nav" data-view="office">▣ <span>المكتب</span><em>17</em></button>
   <button class="nav" data-view="employees">♙ <span>الموظفون</span><em id="employeeCount">17</em></button>
   <button class="nav" data-view="tasks">✓ <span>المهام</span></button>
   <button class="nav" data-view="training">✦ <span>تدريب الموظفين</span></button>
@@ -30,6 +31,13 @@
   <div id="featuredEmployees" class="employee-grid"></div>
   <div class="section-head"><div><h3>آخر المهام</h3><p>متابعة العمل المسجل</p></div><button class="text-btn" data-go="tasks">كل المهام ←</button></div>
   <div id="recentTasks" class="panel empty">لا توجد مهام بعد. أنشئ أول مهمة للفريق.</div>
+</section>
+<section id="view-office" class="view">
+ <div class="toolbar"><div><h2>مكتب OTPProvider</h2><p>حالة الموظفين الفعلية من سجل التشغيل والمهام — تتحدث تلقائياً.</p></div><button class="secondary" id="officeRefresh">تحديث الآن</button></div>
+ <div class="office-summary" id="officeSummary"></div>
+ <div class="office-legend"><span><i class="working"></i> يعمل الآن</span><span><i class="waiting"></i> بانتظار مهمة</span><span><i class="paused"></i> متوقف</span><span><i class="attention"></i> يحتاج تدخلاً</span></div>
+ <div class="office-grid" id="officeGrid"><div class="panel empty">جارٍ تحميل حالة الفريق...</div></div>
+ <dialog id="employeeProfileDialog" class="profile-dialog"><div id="employeeProfileContent"></div><button class="secondary" id="closeEmployeeProfile">إغلاق</button></dialog>
 </section>
 <section id="view-employees" class="view">
  <div class="toolbar"><div><h2>الموظفون</h2><p>أدوار مستقلة قابلة للتوسع حسب احتياج كل شركة.</p></div><button class="primary" id="addEmployee">＋ إضافة موظف</button></div>
