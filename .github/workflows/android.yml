@@ -1,8 +1,8 @@
-name: Android APK 0.2.1
+name: Code Empire Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "fix/**"]
     paths:
       - 'web/**'
       - 'android/**'
@@ -21,12 +21,14 @@ jobs:
           gradle-version: '8.9'
       - name: Prepare web assets
         run: mkdir -p android/app/src/main/assets && cp -R web android/app/src/main/assets/public
-      - name: Build debug APK
+      - name: Build installable debug APK
         working-directory: android
         run: gradle assembleDebug
+      - name: Name APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Code-Empire-1.0.0.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ai-workforce-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Code-Empire-Android-1.0.0
+          path: Code-Empire-1.0.0.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
