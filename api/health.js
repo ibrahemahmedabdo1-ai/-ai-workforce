@@ -1,5 +1,7 @@
 import { DEFAULT_PRIMARY_MODEL } from "./_lib/gemini.js";
 
+import { DEFAULT_PRIMARY_MODEL } from "./_lib/gemini.js";
+
 export default function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Access-Control-Allow-Origin", "*");
