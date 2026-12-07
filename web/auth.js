@@ -1,5 +1,5 @@
 (()=> {
- const base=(localStorage.getItem("aw_api_url")||"").trim().replace(/\/$/,"");
+ const base="";
  const api=async(action,data={})=>{const r=await fetch((base||"")+"/api/auth",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...data})});const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر إكمال الطلب");return d};
  const style=document.createElement("style");style.textContent=`
  #aw-auth-cover{position:fixed;inset:0;z-index:99999;background:#0b1220f5;display:grid;place-items:center;padding:18px;color:#f5f7fb;font-family:system-ui,Tahoma,sans-serif}
