@@ -59,10 +59,10 @@ export async function generate(request, options = {}) {
   const doFetch = options.fetchImpl || fetch;
   const wait = options.sleepImpl || sleep;
   const models = options.models || modelChain();
-  const perModel = options.attemptsPerModel ?? 3;
-  const base = options.baseDelayMs ?? 600;
-  const reqTimeout = options.requestTimeoutMs ?? 7000;
-  const budget = options.totalBudgetMs ?? 24000;
+  const perModel = options.attemptsPerModel ?? 2;
+  const base = options.baseDelayMs ?? 400;
+  const reqTimeout = options.requestTimeoutMs ?? 5500;
+  const budget = options.totalBudgetMs ?? 17000;
   const started = Date.now();
   const left = () => budget - (Date.now() - started);
   let attempts = 0;
