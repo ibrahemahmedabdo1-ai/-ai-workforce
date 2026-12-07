@@ -15,6 +15,15 @@
     },
     "api/workforce.js": {
       "maxDuration": 30
+    },
+    "api/worker.js": {
+      "maxDuration": 30
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/worker",
+      "schedule": "0 4 * * *"
+    }
+  ]
 }
