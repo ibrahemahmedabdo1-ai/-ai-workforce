@@ -22,7 +22,7 @@
   }
   function loadApp(){
     screen.remove();
-    const files=document.querySelector(".app-shell")?["app.js","office.js","agent.js","hr.js"]:["sara.js"];
+    const path=location.pathname.toLowerCase();const files=document.querySelector(".app-shell")?["app.js","office.js","agent.js","hr.js"]:path.endsWith("/team.html")?["team.js"]:path.endsWith("/sara.html")?["sara.js"]:[];
     for(const file of files){const s=document.createElement("script");s.src=file+"?v=pin-1";s.async=false;document.body.appendChild(s);}
   }
   async function unlock(pin){
