@@ -43,7 +43,7 @@
     const rows=employees.filter(e=>(d==="all"||e.department===d)&&[e.name,e.role,e.department,JSON.stringify(e.profile_json?.skills||[])].join(" ").toLowerCase().includes(q));
     $("#hrGrid").innerHTML=rows.map(e=>{
       const p=e.profile_json||{};
-      return '<button class="hr-card" data-hr-id="'+esc(e.id)+'"><img src="'+esc(personPhoto(e))+'" alt="" onerror="this.src=\'https://randomuser.me/api/portraits/lego/1.jpg\'"><div class="hr-card-main"><b>'+esc(p.fullName||e.name)+'</b><small>'+esc(e.role)+' · '+esc(e.department)+'</small><span>'+esc(gradeLabels[e.grade]||e.grade)+' · '+Number(e.experience_years||0)+' سنة خبرة افتراضية</span><strong>$'+Number(e.monthly_budget_usd||0).toLocaleString("en-US")+' / شهر</strong></div><span class="hr-open">عرض CV</span></button>'
+      return '<button class="hr-card" data-hr-id="'+esc(e.id)+'"><img src="'+esc(personPhoto(e))+'" alt="" onerror="this.src=\'https://randomuser.me/api/portraits/lego/1.jpg\'"><div class="hr-card-main"><b>'+esc(p.fullName||e.name)+'</b><small>'+esc(e.role)+' · '+esc(e.department)+'</small><span>المشروع: '+esc(e.project_name||"غير مخصص")+'</span><span>'+esc(gradeLabels[e.grade]||e.grade)+' · '+Number(e.experience_years||0)+' سنة خبرة افتراضية</span><strong>$'+Number(e.monthly_budget_usd||0).toLocaleString("en-US")+' / شهر</strong></div><span class="hr-open">عرض CV</span></button>'
     }).join("")||'<div class="panel empty">لا توجد نتائج مطابقة.</div>';
   }
   async function refresh(){try{const d=await api("hr.snapshot");employees=d.employees||[];render()}catch(e){$("#hrGrid").innerHTML='<div class="panel empty">'+esc(e.message)+'</div>'}}
