@@ -122,7 +122,7 @@ export default async function handler(req,res){
           proposal={type:raw.type,title:String(raw.title).trim(),details:String(raw.details||"").slice(0,3000),startsAt:raw.startsAt,endsAt:raw.endsAt||null,kind:String(raw.kind||"موعد").slice(0,60)};
         }else if(raw.type==="memory_add"&&String(raw.content||"").trim()&&String(raw.content).length<=2000&&/(احفظ|افتكر|تذكر|سجل في الذاكرة|خلي بالك)/i.test(message)){
           proposal={type:raw.type,content:String(raw.content).trim(),category:String(raw.category||"معلومة").slice(0,60)};
-        }else if(raw.type==="company_task"&&companyIds.has(String(raw.companyId))&&agentById.get(String(raw.agentId))?.company_id===String(raw.companyId)&&String(raw.title||"").trim()&&String(raw.title).length<=240&&validDate(raw.dueAt)){
+        }else if(raw.type==="company_task"&&companyIds.has(String(raw.companyId))&&agentById.get(String(raw.agentId))?.company_id===String(raw.companyId)&&agentById.get(String(raw.agentId))?.status==="active"&&String(raw.title||"").trim()&&String(raw.title).length<=240&&validDate(raw.dueAt)){
           proposal={type:raw.type,companyId:String(raw.companyId),agentId:String(raw.agentId),title:String(raw.title).trim(),description:String(raw.description||"").slice(0,4000),priority:["normal","high","urgent"].includes(raw.priority)?raw.priority:"normal",dueAt:raw.dueAt||null};
         }else if(raw.type==="task_status"&&companyIds.has(String(raw.companyId))&&taskById.get(String(raw.taskId))?.company_id===String(raw.companyId)&&["queued","in_progress","review","completed","blocked","cancelled"].includes(String(raw.status))){
           proposal={type:raw.type,companyId:String(raw.companyId),taskId:String(raw.taskId),status:String(raw.status)};

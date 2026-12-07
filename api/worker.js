@@ -26,7 +26,7 @@ export default async function handler(req, res) {
         WHERE q.status='queued'
           AND (q.agent_id IS NULL OR EXISTS (
             SELECT 1 FROM wf_agents a
-            WHERE a.id=q.agent_id AND a.company_id=q.company_id AND a.status IN ('active','configured')
+            WHERE a.id=q.agent_id AND a.company_id=q.company_id AND a.status='active'
           ))
         ORDER BY CASE q.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,q.created_at
         FOR UPDATE SKIP LOCKED LIMIT 1

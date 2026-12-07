@@ -172,8 +172,8 @@ export default async function handler(req,res){
   }
   if(b.action==="task.run"){
    if(!process.env.GEMINI_API_KEY)return res.status(503).json({ok:false,error:"AI_NOT_CONFIGURED"});
-   const id=String(b.id||"");const rows=await sql`SELECT t.*,a.name AS agent_name,a.role AS agent_role,a.instructions AS agent_instructions,pr.profile_json AS agent_profile FROM wf_tasks t LEFT JOIN wf_agents a ON a.id=t.agent_id AND a.company_id=t.company_id LEFT JOIN wf_agent_profiles pr ON pr.agent_id=a.id AND pr.company_id=a.company_id WHERE t.id=${id} AND t.company_id=${company}`;
-   const task=rows[0];if(!task)return res.status(404).json({ok:false,error:"TASK_NOT_FOUND"});
+   const id=String(b.id||"");const rows=await sql`SELECT t.*,a.name AS agent_name,a.role AS agent_role,a.instructions AS agent_instructions,a.status AS agent_status,pr.profile_json AS agent_profile FROM wf_tasks t LEFT JOIN wf_agents a ON a.id=t.agent_id AND a.company_id=t.company_id LEFT JOIN wf_agent_profiles pr ON pr.agent_id=a.id AND pr.company_id=a.company_id WHERE t.id=${id} AND t.company_id=${company}`;
+   const task=rows[0];if(!task)return res.status(404).json({ok:false,error:"TASK_NOT_FOUND"});if(task.agent_id&&task.agent_status!=="active")return res.status(409).json({ok:false,error:"AGENT_NOT_ACTIVE",message:"لا يمكن تشغيل مهمة موظف غير نشط. فعّل الموظف أولاً."});
    if(task.status!=="queued")return res.status(409).json({ok:false,error:"TASK_NOT_QUEUED",message:"لا يمكن تشغيل المهمة مرتين. أعدها إلى حالة الانتظار أولاً إذا لزم."});
    const runId=randomUUID();await sql`INSERT INTO wf_runs(id,company_id,task_id,agent_id,status,input,started_at) VALUES(${runId},${company},${id},${task.agent_id||null},'running',${JSON.stringify({title:task.title,description:task.description})}::jsonb,now())`;
    await sql`UPDATE wf_tasks SET status='in_progress',updated_at=now() WHERE id=${id} AND company_id=${company}`;
