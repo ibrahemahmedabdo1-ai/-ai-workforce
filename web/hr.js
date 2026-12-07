@@ -31,7 +31,7 @@
       <dialog id="hrDialog" class="hr-dialog"><form id="hrForm"><div class="modal-head"><h3 id="hrDialogTitle">ملف الموظف</h3><button type="button" class="icon-btn" id="hrClose">×</button></div><div id="hrFormBody"></div><div class="modal-actions"><button type="button" class="secondary" id="hrCancel">إلغاء</button><button class="primary" type="submit" id="hrSave">حفظ الملف والترقية</button></div></form></dialog>
     </section>`);
   const link=document.createElement("link");link.rel="stylesheet";link.href="hr.css?v=1";document.head.appendChild(link);
-  async function api(action,payload={}){const r=await fetch(location.origin+"/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":code()},body:JSON.stringify({action,...payload,companyId:company()})});const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر الاتصال بالموارد البشرية");return d}
+  async function api(action,payload={}){const r=await fetch((window.API_BASE_URL||location.origin)+"/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":code()},body:JSON.stringify({action,...payload,companyId:company()})});const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر الاتصال بالموارد البشرية");return d}
   function personPhoto(e){return e.profile_json?.photoUrl&&e.profile_json.photoUrl.includes("randomuser.me")&&!e.profile_json.photoUrl.includes("/lego/")?e.profile_json.photoUrl:(photoFallback[e.id]||"https://randomuser.me/api/portraits/lego/1.jpg")}
   function render(){
     const total=employees.reduce((s,e)=>s+Number(e.monthly_budget_usd||0),0);

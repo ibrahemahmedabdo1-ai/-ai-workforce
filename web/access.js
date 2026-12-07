@@ -16,7 +16,7 @@
   document.body.appendChild(screen);
   const input=screen.querySelector("#aw-pin-input"),submit=screen.querySelector("#aw-pin-submit"),error=screen.querySelector("#aw-pin-error");
   async function verify(pin){
-    const r=await fetch("/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":pin},body:JSON.stringify({action:"companies.list"})});
+    const r=await fetch((window.API_BASE_URL||location.origin)+"/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":pin},body:JSON.stringify({action:"companies.list"})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(r.status===401?"رمز PIN غير صحيح.":(d.message||"تعذر التحقق من الرمز؛ حاول مرة أخرى."));
   }
