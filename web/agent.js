@@ -32,7 +32,7 @@
     const select=$("#workforceCompany");
     if(select){
       const companies=d.companies||[];
-      select.innerHTML=companies.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+' — '+c.agent_count+' موظف / '+c.task_count+' مهمة</option>').join("");
+      select.innerHTML=companies.map(c=>'<option value="'+esc(c.id)+'">'+(c.id==='otpprovider'?'الرئيسية':'مساحة إضافية')+' • '+esc(c.name)+' — '+c.agent_count+' موظف / '+c.task_count+' مهمة</option>').join("");
       let active=selectedCompany();
       if(!companies.some(c=>c.id===active))active=companies.some(c=>c.id==="otpprovider")?"otpprovider":(companies[0]?.id||"");
       if(active){localStorage.setItem("aw_company_id",active);select.value=active;}
@@ -56,6 +56,7 @@
   const companySelect=$("#workforceCompany");
   if(companySelect)companySelect.addEventListener("change",()=>{localStorage.setItem("aw_company_id",companySelect.value);loadTeam().catch(e=>$("#agentStatus").textContent=e.message);});
   window.addEventListener("storage",e=>{if(e.key==="aw_company_id"&&state.accessCode){if(companySelect)companySelect.value=e.newValue||"otpprovider";loadTeam().catch(err=>$("#agentStatus").textContent=err.message);}});
+  window.addEventListener("pageshow",()=>{if(state.accessCode)loadTeam().catch(err=>$("#agentStatus").textContent=err.message);});
   function addMessage(text, who, meta="") {
     const el = document.createElement("div");
     el.className = "agent-message " + who;
