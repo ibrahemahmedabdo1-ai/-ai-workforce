@@ -10,6 +10,11 @@ import android.view.Window;
 import android.graphics.Color;
 
 public class MainActivity extends Activity {
+    // Preview branch alias keeps API requests on the same HTTPS origin as the web app.
+    // Replace with the production domain only after the owner approves production release.
+    private static final String APP_URL =
+        "https://ai-workforce-free-git-fix-sara-company-switc-ad6aad-otpprovider.vercel.app/";
+
     private WebView webView;
 
     @Override
@@ -22,11 +27,12 @@ public class MainActivity extends Activity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setAllowFileAccess(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
         webView.setWebViewClient(new WebViewClient());
         webView.setWebChromeClient(new WebChromeClient());
         setContentView(webView);
-        webView.loadUrl("file:///android_asset/public/index.html");
+        webView.loadUrl(APP_URL);
     }
 
     @Override
