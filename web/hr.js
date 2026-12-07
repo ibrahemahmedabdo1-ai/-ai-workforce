@@ -17,7 +17,7 @@
   const gradeLabels={"Junior":"مبتدئ","Mid-Level":"متوسط","Senior":"خبير","Expert":"خبير متقدم","Lead":"قيادي"};
   const nav=$('[data-view="office"]');
   if(!nav||$("#view-hr"))return;
-  nav.insertAdjacentHTML("afterend",'<button class="nav" data-view="hr">♙ <span>الموارد البشرية</span><em>22</em></button>');
+  if(!$(`[data-view="hr"]`)) nav.insertAdjacentHTML("afterend",'<button class="nav" data-view="hr">♙ <span>الموارد البشرية</span><em>22</em></button>');
   const main=$("main.main");
   main.insertAdjacentHTML("beforeend",`
     <section id="view-hr" class="view">
