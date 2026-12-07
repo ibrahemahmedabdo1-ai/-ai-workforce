@@ -5,6 +5,7 @@
   const teamRoles = roles.filter(r => r[0] !== "e16");
   const $ = (s) => document.querySelector(s);
   const state = { employee:"e0", busy:false, endpoint:localStorage.getItem("aw_api_url") || "https://ai-workforce-free.vercel.app", accessCode:localStorage.getItem("aw_access_code") || "", history:[] };
+  const selectedCompany=()=>localStorage.getItem("aw_company_id")||"otpprovider";
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const nav = document.querySelector('[data-view="reports"]');
   if (!nav || document.getElementById("view-agents")) return;
@@ -24,10 +25,25 @@
   choices.innerHTML = teamRoles.map(r => '<button class="agent-choice '+(r[0]===state.employee?'active':'')+'" data-employee="'+r[0]+'"><b>'+esc(r[1])+'</b><small>'+esc(r[2])+'</small></button>').join("");
   $("#agentEndpoint").value = state.endpoint;
   $("#agentAccessCode").value = state.accessCode;
+  async function loadCompanies() {
+    if(!state.accessCode)return [];
+    const r=await fetch(endpoint("/api/workforce"),{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":state.accessCode},body:JSON.stringify({action:"companies.list"})});
+    const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر تحميل الشركات");
+    const select=$("#workforceCompany");
+    if(select){
+      const companies=d.companies||[];
+      select.innerHTML=companies.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+' — '+c.agent_count+' موظف / '+c.task_count+' مهمة</option>').join("");
+      let active=selectedCompany();
+      if(!companies.some(c=>c.id===active))active=companies.some(c=>c.id==="otpprovider")?"otpprovider":(companies[0]?.id||"");
+      if(active){localStorage.setItem("aw_company_id",active);select.value=active;}
+    }
+    return d.companies||[];
+  }
   async function loadTeam() {
     if (!state.accessCode) return null;
     const url=endpoint("/api/workforce");
-    const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":state.accessCode},body:JSON.stringify({action:"bootstrap"})});
+    await loadCompanies();
+    const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":state.accessCode},body:JSON.stringify({action:"bootstrap",companyId:selectedCompany()})});
     const d=await r.json();
     if(!r.ok) throw new Error(d.message||d.error||"تعذر تحميل بيانات الفريق");
     if(window.workforceApplyBootstrap) window.workforceApplyBootstrap(d);
@@ -35,6 +51,11 @@
     return d;
   }
   window.agentLoadTeam=loadTeam;
+  const topActions=document.querySelector(".top-actions");
+  if(topActions&&!document.getElementById("workforceCompany"))topActions.insertAdjacentHTML("afterbegin",'<label class="company-switch-label">الشركة <select id="workforceCompany" aria-label="الشركة النشطة"></select></label>');
+  const companySelect=$("#workforceCompany");
+  if(companySelect)companySelect.addEventListener("change",()=>{localStorage.setItem("aw_company_id",companySelect.value);loadTeam().catch(e=>$("#agentStatus").textContent=e.message);});
+  window.addEventListener("storage",e=>{if(e.key==="aw_company_id"&&state.accessCode){if(companySelect)companySelect.value=e.newValue||"otpprovider";loadTeam().catch(err=>$("#agentStatus").textContent=err.message);}});
   function addMessage(text, who, meta="") {
     const el = document.createElement("div");
     el.className = "agent-message " + who;
@@ -74,10 +95,10 @@
     state.busy=true;$("#agentSend").disabled=true;$("#agentSend").textContent="جارٍ تسجيل المهمة...";
     try{
       const headers={"Content-Type":"application/json","X-Workforce-Access-Code":state.accessCode};
-      const created=await fetch(url,{method:"POST",headers,body:JSON.stringify({action:"task.create",agentId:state.employee,title:task.slice(0,240),description:task,priority:"normal"})});
+      const created=await fetch(url,{method:"POST",headers,body:JSON.stringify({action:"task.create",companyId:selectedCompany(),agentId:state.employee,title:task.slice(0,240),description:task,priority:"normal"})});
       const td=await created.json();if(!created.ok)throw new Error(td.message||td.error||"تعذر تسجيل المهمة.");
       $("#agentSend").textContent="جارٍ تشغيل الموظف...";
-      const run=await fetch(url,{method:"POST",headers,body:JSON.stringify({action:"task.run",id:td.task.id})});
+      const run=await fetch(url,{method:"POST",headers,body:JSON.stringify({action:"task.run",companyId:selectedCompany(),id:td.task.id})});
       const d=await run.json();if(!run.ok)throw new Error(d.message||d.error||"تم تسجيل المهمة لكن تعذر تشغيلها.");
       addMessage(d.answer,"assistant","المهمة: "+d.taskId+" • التشغيل: "+d.runId+" • النموذج: "+d.model+" • النتيجة مسودة تحليلية فقط، ولم ينفذ إجراء خارجي.");await loadTeam();
     }catch(err){addMessage("لم تكتمل المهمة: "+err.message,"assistant");}
