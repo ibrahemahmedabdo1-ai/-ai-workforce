@@ -33,7 +33,7 @@
     return "idle";
   }
   function draw(){
-    const source=lastSnapshot;
+    const source=lastSnapshot;const countEl=$("#officeCount");if(countEl)countEl.textContent=source.length||22;
     const stats={working:0,waiting:0,paused:0,attention:0,idle:0};
     const people=source.length?source.map(p=>{const x=p.profile_json||{};return {id:p.id,name:p.name,role:p.role,age:x.age??'—',gender:x.gender||'—',nationality:x.nationality||'—',city:x.city||'—',languages:(x.languages||[]).join(' • '),shift:'حسب جدول الورديات',photo:x.photoUrl||'https://randomuser.me/api/portraits/lego/1.jpg',bio:x.bio||p.instructions||'',configured:p.status==='configured'};}):team;
     const cards=people.map(person=>{
