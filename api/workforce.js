@@ -73,7 +73,7 @@ export default async function handler(req,res){
    const task=rows[0];if(!task)return res.status(404).json({ok:false,error:"TASK_NOT_FOUND"});
    if(task.status!=="queued")return res.status(409).json({ok:false,error:"TASK_NOT_QUEUED",message:"لا يمكن تشغيل المهمة مرتين. أعدها إلى حالة الانتظار أولاً إذا لزم."});
    const runId=randomUUID();await sql`INSERT INTO wf_runs(id,company_id,task_id,agent_id,status,input,started_at) VALUES(${runId},${company},${id},${task.agent_id||null},'running',${JSON.stringify({title:task.title,description:task.description})}::jsonb,now())`;
-   await sql`UPDATE wf_tasks SET status='in_progress',updated_at=now() WHERE id=${id}`;
+   await sql`UPDATE wf_tasks SET status='in_progress',updated_at=now() WHERE id=${id} AND company_id=${company}`;
    const prompt=["أنت موظف ذكاء اصطناعي متخصص ضمن AI Workforce.","حلل المهمة وقدّم مسودة وخطوات قابلة للتحقق فقط.","لا تنفذ أي إجراء خارجي أو مالي أو أمني أو تعديل بيانات.","لا تدّع الوصول إلى أنظمة خارجية أو نجاح شيء لم يحدث.","أي إجراء حساس يتطلب موافقة المالك وتكامل أداة منفصل.","في OTPProvider لا يعتبر Accepted دليلاً على التسليم؛ يلزم إيصال موثوق، ويجب منع الخصم المكرر.","الموظف: "+(task.agent_name||"مساعد عام")+" — "+(task.agent_role||"محلل")+"\nتعليمات الدور: "+(task.agent_instructions||"حلل المهمة بوضوح.")+"\nعنوان المهمة: "+task.title+"\nالتفاصيل: "+task.description].join("\n");
    try{
     const model=process.env.GEMINI_MODEL||"gemini-3.8-flash";
@@ -81,12 +81,12 @@ export default async function handler(req,res){
     const data=await response.json();if(!response.ok)throw new Error(data.error?.message||"MODEL_ERROR");
     const answer=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).map(p=>p.text||"").join("\n").trim();if(!answer)throw new Error("EMPTY_MODEL_RESPONSE");
     const output={answer,model,execution:"analysis_only"};
-    await sql`UPDATE wf_runs SET status='completed',output=${JSON.stringify(output)}::jsonb,evidence=${JSON.stringify([{type:"gemini_response",model,at:new Date().toISOString()}])}::jsonb,finished_at=now() WHERE id=${runId}`;
+    await sql`UPDATE wf_runs SET status='completed',output=${JSON.stringify(output)}::jsonb,evidence=${JSON.stringify([{type:"gemini_response",model,at:new Date().toISOString()}])}::jsonb,finished_at=now() WHERE id=${runId} AND company_id=${company}`;
     await sql`UPDATE wf_tasks SET status='review',updated_at=now() WHERE id=${id}`;await sendAudit(sql,company,owner,"task.run.completed","run",runId,{taskId:id,model});
     return res.status(200).json({ok:true,runId,taskId:id,answer,model,execution:"analysis_only"});
    }catch(err){
     await sql`UPDATE wf_runs SET status='failed',error=${String(err.message||"MODEL_ERROR").slice(0,500)},finished_at=now() WHERE id=${runId}`;
-    await sql`UPDATE wf_tasks SET status='blocked',updated_at=now() WHERE id=${id}`;await sendAudit(sql,company,owner,"task.run.failed","run",runId,{taskId:id});
+    await sql`UPDATE wf_tasks SET status='blocked',updated_at=now() WHERE id=${id} AND company_id=${company}`;await sendAudit(sql,company,owner,"task.run.failed","run",runId,{taskId:id});
     return res.status(502).json({ok:false,error:"AGENT_RUN_FAILED",message:"فشل تشغيل المهمة؛ راجع الحصة أو إعداد النموذج."});
    }
   }
