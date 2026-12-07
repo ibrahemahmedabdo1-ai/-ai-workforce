@@ -1,14 +1,7 @@
 plugins { id 'com.android.application' }
-
 android {
-    namespace 'com.aiworkforce.app'
-    compileSdk 35
-
-    defaultConfig {
-        applicationId 'com.aiworkforce.app'
-        minSdk 23
-        targetSdk 35
-        versionCode 4
-        versionName '1.0.0'
-    }
+ namespace 'com.aiworkforce.app'
+ compileSdk 35
+ defaultConfig { applicationId 'com.aiworkforce.app'; minSdk 23; targetSdk 35; versionCode 5; versionName '1.0.2' }
 }
+dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
