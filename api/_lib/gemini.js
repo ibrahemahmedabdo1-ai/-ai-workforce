@@ -4,8 +4,9 @@
 // and may echo request details); use `userMessage` for display and `kind` for logic.
 
 export const DEFAULT_PRIMARY_MODEL = "gemini-3.8-flash";
-// Free-tier-capable models tried in order after the primary. Override with GEMINI_FALLBACK_MODELS (comma separated).
-export const DEFAULT_FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
+// Current free-tier models; older 2.5/2.0 IDs have passed their retirement dates.
+// Override with GEMINI_FALLBACK_MODELS (comma separated).
+export const DEFAULT_FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash"];
 
 const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504]);
 const BUSY_TEXT = /high demand|overloaded|temporarily unavailable|try again later|resource.?exhausted|unavailable/i;
