@@ -4,7 +4,7 @@
   ];
   let teamRoles = roles.filter(r => r[0] !== "e16");
   const $ = (s) => document.querySelector(s);
-  const state = { employee:"", companyId:"", busy:false, endpoint:localStorage.getItem("aw_api_url") || "", history:[], meetings:[] };
+  const state = { employee:"", companyId:"", busy:false, endpoint:"", history:[], meetings:[] };
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const nav = document.querySelector('[data-view="reports"]');
   if (!nav || document.getElementById("view-agents")) return;
