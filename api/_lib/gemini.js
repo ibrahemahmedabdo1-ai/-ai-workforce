@@ -59,10 +59,10 @@ export async function generate(request, options = {}) {
   const doFetch = options.fetchImpl || fetch;
   const wait = options.sleepImpl || sleep;
   const models = options.models || modelChain();
-  const perModel = options.attemptsPerModel ?? 1; // only fast, transient failures (429/5xx) are retried on the same model
+  const perModel = options.attemptsPerModel ?? 2; // only fast, transient failures (429/5xx) are retried on the same model
   const base = options.baseDelayMs ?? 400;
-  const reqTimeout = options.requestTimeoutMs ?? 12000; // per attempt; must exceed real model latency
-  const budget = options.totalBudgetMs ?? 15000; // must stay below the function maxDuration (60s in vercel.json)
+  const reqTimeout = options.requestTimeoutMs ?? 20000; // per attempt; must exceed real model latency
+  const budget = options.totalBudgetMs ?? 42000; // must stay below the function maxDuration (60s in vercel.json)
   const started = Date.now();
   const left = () => budget - (Date.now() - started);
   let attempts = 0;
