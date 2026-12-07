@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'owner',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 export default async function handler(req,res){
@@ -7,8 +7,18 @@ export default async function handler(req,res){
  if(req.method==="OPTIONS")return res.status(204).end();if(req.method!=="POST")return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
  const code=String(req.headers["x-workforce-access-code"]||"");if(!process.env.WORKFORCE_ACCESS_CODE||code!==process.env.WORKFORCE_ACCESS_CODE)return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
  if(!process.env.WORKFORCE_DATABASE_URL)return res.status(503).json({ok:false,error:"DATABASE_NOT_CONFIGURED"});
- const owner=createHash("sha256").update(code).digest("hex");const company="otpprovider";const sql=neon(process.env.WORKFORCE_DATABASE_URL);const b=req.body||{};
+ const sql=neon(process.env.WORKFORCE_DATABASE_URL);const b=req.body||{};
  try{
+  const ownerRows=await sql`SELECT id FROM wf_users WHERE role='owner' AND status='active' ORDER BY created_at ASC LIMIT 2`;
+  if(ownerRows.length!==1)return res.status(503).json({ok:false,error:"OWNER_MAPPING_INVALID",message:"تعذر تحديد حساب المالك بأمان."});
+  const owner=ownerRows[0].id;
+  if(b.action==="companies.list"){
+   const companies=await sql`SELECT c.id,c.name,c.status,COUNT(DISTINCT a.id)::int AS agent_count,COUNT(DISTINCT t.id)::int AS task_count FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' LEFT JOIN wf_agents a ON a.company_id=c.id LEFT JOIN wf_tasks t ON t.company_id=c.id WHERE c.status='active' GROUP BY c.id,c.name,c.status ORDER BY CASE WHEN c.id='otpprovider' THEN 0 ELSE 1 END,c.created_at ASC`;
+   return res.status(200).json({ok:true,companies});
+  }
+  const company=String(b.companyId||"otpprovider");
+  const membership=await sql`SELECT c.id FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' WHERE c.id=${company} AND c.status='active' LIMIT 1`;
+  if(!membership.length)return res.status(403).json({ok:false,error:"COMPANY_ACCESS_DENIED",message:"لا تملك صلاحية الوصول إلى هذه الشركة."});
   if(b.action==="bootstrap"){
    const [companyRows,agents,tasks,approvals,runs,audit]=await Promise.all([
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
