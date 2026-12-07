@@ -14,12 +14,12 @@ test("succeeds first try", async () => {
   assert.equal(r.ok, true); assert.equal(r.answer, "مرحبا"); assert.equal(f.calls.length, 1);
 });
 test("retries 503 'high demand' on same model then succeeds", async () => {
-  const f = seq(err(503, "This model is currently experiencing high demand."), err(503, "high demand"), ok("تمام"));
+  const f = seq(err(503, "This model is currently experiencing high demand."), ok("تمام"));
   const r = await generate(req, { apiKey: "k", fetchImpl: f, models: ["a", "b"], ...noSleep });
-  assert.equal(r.ok, true); assert.deepEqual(f.calls, ["a", "a", "a"]); assert.equal(r.model, "a");
+  assert.equal(r.ok, true); assert.deepEqual(f.calls, ["a", "a"]); assert.equal(r.model, "a");
 });
 test("falls back to next model after exhausting retries", async () => {
-  const f = seq(err(503, "high demand"), err(503, "high demand"), err(503, "high demand"), ok("من البديل"));
+  const f = seq(err(503, "high demand"), err(503, "high demand"), ok("من البديل"));
   const r = await generate(req, { apiKey: "k", fetchImpl: f, models: ["a", "b"], ...noSleep });
   assert.equal(r.ok, true); assert.equal(r.model, "b"); assert.equal(r.fellBack, true);
 });
@@ -33,11 +33,24 @@ test("404 unknown model is not retried; next model is used", async () => {
   const r = await generate(req, { apiKey: "k", fetchImpl: f, models: ["bad", "good"], ...noSleep });
   assert.equal(r.ok, true); assert.deepEqual(f.calls, ["bad", "good"]);
 });
-test("network error and timeout are retried", async () => {
+test("network error is retried; timeout is NOT retried on the same model", async () => {
+  const f1 = seq(new Error("ECONNRESET"), ok("ok"));
+  const r1 = await generate(req, { apiKey: "k", fetchImpl: f1, models: ["a"], ...noSleep });
+  assert.equal(r1.ok, true); assert.equal(f1.calls.length, 2);
   const abort = Object.assign(new Error("aborted"), { name: "AbortError" });
-  const f = seq(abort, new Error("ECONNRESET"), ok("ok"));
-  const r = await generate(req, { apiKey: "k", fetchImpl: f, models: ["a"], ...noSleep });
-  assert.equal(r.ok, true); assert.equal(f.calls.length, 3);
+  const f2 = seq(abort, ok("fallback"));
+  const r2 = await generate(req, { apiKey: "k", fetchImpl: f2, models: ["slow", "other"], ...noSleep });
+  assert.equal(r2.ok, true); assert.deepEqual(f2.calls, ["slow", "other"]);
+});
+test("slow-but-successful response within the per-attempt limit is accepted", async () => {
+  const slow = async () => { await new Promise((r) => setTimeout(r, 120)); return ok("بطيء لكن سليم"); };
+  const r = await generate(req, { apiKey: "k", fetchImpl: slow, models: ["a"], requestTimeoutMs: 2000, ...noSleep });
+  assert.equal(r.ok, true);
+});
+test("onAttempt reports latency and never the key or body", async () => {
+  const seen = [];
+  await generate(req, { apiKey: "SECRET", fetchImpl: async () => ok("x"), models: ["a"], onAttempt: (a) => seen.push(a), ...noSleep });
+  assert.equal(typeof seen[0].ms, "number"); assert.ok(!JSON.stringify(seen).includes("SECRET"));
 });
 test("all models fail: Arabic message, no raw provider text, no key leak", async () => {
   const raw = "This model is currently experiencing high demand. Spikes in demand are usually temporary.";

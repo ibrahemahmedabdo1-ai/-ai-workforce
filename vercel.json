@@ -8,7 +8,7 @@
       "maxDuration": 10
     },
     "api/sara.js": {
-      "maxDuration": 30
+      "maxDuration": 60
     },
     "api/sara-health.js": {
       "maxDuration": 15

@@ -59,10 +59,10 @@ export async function generate(request, options = {}) {
   const doFetch = options.fetchImpl || fetch;
   const wait = options.sleepImpl || sleep;
   const models = options.models || modelChain();
-  const perModel = options.attemptsPerModel ?? 2;
+  const perModel = options.attemptsPerModel ?? 2; // only fast, transient failures (429/5xx) are retried on the same model
   const base = options.baseDelayMs ?? 400;
-  const reqTimeout = options.requestTimeoutMs ?? 5500;
-  const budget = options.totalBudgetMs ?? 17000;
+  const reqTimeout = options.requestTimeoutMs ?? 20000; // per attempt; must exceed real model latency
+  const budget = options.totalBudgetMs ?? 42000; // must stay below the function maxDuration (60s in vercel.json)
   const started = Date.now();
   const left = () => budget - (Date.now() - started);
   let attempts = 0;
@@ -73,6 +73,7 @@ export async function generate(request, options = {}) {
       if (left() < 1500) return fail(lastKind, attempts);
       attempts++;
       let status = 0, bodyText = "", data = null, networkKind = null;
+      const t0 = Date.now();
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), Math.min(reqTimeout, Math.max(1000, left() - 500)));
@@ -97,11 +98,11 @@ export async function generate(request, options = {}) {
       if (!networkKind && status >= 200 && status < 300) {
         const answer = extractAnswer(data);
         if (answer) {
-          options.onAttempt?.({ model, attempt: i + 1, outcome: "ok" });
+          options.onAttempt?.({ model, attempt: i + 1, outcome: "ok", ms: Date.now() - t0 });
           return { ok: true, answer, model, attempts, fellBack: model !== models[0] };
         }
         lastKind = "empty";
-        options.onAttempt?.({ model, attempt: i + 1, outcome: "empty" });
+        options.onAttempt?.({ model, attempt: i + 1, outcome: "empty", ms: Date.now() - t0 });
         break; // empty answer: try next model, retrying same prompt is rarely useful
       }
 
@@ -109,9 +110,11 @@ export async function generate(request, options = {}) {
       const kind = networkKind || classify(status, errText);
       lastKind = kind === "busy" || kind === "quota" || kind === "timeout" ? kind : lastKind === "busy" ? "busy" : kind;
       // Log only status/kind (never bodies or keys).
-      options.onAttempt?.({ model, attempt: i + 1, outcome: kind, status });
+      options.onAttempt?.({ model, attempt: i + 1, outcome: kind, status, ms: Date.now() - t0 });
 
       const retryable = networkKind || RETRYABLE_STATUS.has(status) || BUSY_TEXT.test(String(errText));
+      // A timeout means the model is slow, not flaky: repeating the same request with the same limit just burns the budget.
+      if (networkKind === "timeout") break;
       if (!retryable) break; // 400/401/403/404 etc: this model is unusable, move to next model
       if (kind === "quota" && i === 0) break; // daily quota on this model: next model instead of hammering it
       if (i < perModel - 1) {
