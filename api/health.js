@@ -1,33 +1,39 @@
-const ALLOWED_ORIGINS = new Set([
-  "https://ai-workforce-free.vercel.app",
-  "http://localhost:3000",
-  "http://127.0.0.1:3000"
-]);
+import { neon } from "@neondatabase/serverless";
 
-export default function handler(req, res) {
-  res.setHeader("Cache-Control", "no-store");
-  res.setHeader("Vary", "Origin");
-  const origin = String(req.headers.origin || "");
-  if (ALLOWED_ORIGINS.has(origin)) {
-    res.setHeader("Access-Control-Allow-Origin", origin);
+async function databaseCheck(url) {
+  if (!url) return false;
+  try {
+    const rows = await neon(url)`SELECT 1 AS ok`;
+    return Number(rows[0]?.ok) === 1;
+  } catch {
+    return false;
   }
+}
 
+export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
   if (req.method !== "GET" && req.method !== "HEAD") {
     return res.status(405).json({ ok: false, error: "METHOD_NOT_ALLOWED" });
   }
 
+  const [saraDatabaseConnected, workforceDatabaseConnected] = await Promise.all([
+    databaseCheck(process.env.DATABASE_URL),
+    databaseCheck(process.env.WORKFORCE_DATABASE_URL)
+  ]);
   const checks = {
     saraDatabaseConfigured: Boolean(process.env.DATABASE_URL),
+    saraDatabaseConnected,
     workforceDatabaseConfigured: Boolean(process.env.WORKFORCE_DATABASE_URL),
-    modelConfigured: Boolean(process.env.GEMINI_API_KEY)
+    workforceDatabaseConnected,
+    modelConfigured: Boolean(process.env.GEMINI_API_KEY),
+    browserModelFallbackAvailable: true
   };
-  const configurationReady = Object.values(checks).every(Boolean);
-
-  return res.status(200).json({
-    ok: true,
+  const databasesReady = saraDatabaseConnected && workforceDatabaseConnected;
+  return res.status(databasesReady ? 200 : 503).json({
+    ok: databasesReady,
     service: "ai-workforce-api",
-    mode: configurationReady ? "configuration-ready" : "configuration-incomplete",
+    mode: databasesReady ? (checks.modelConfigured ? "ready" : "ready-with-browser-model-fallback") : "database-connection-failed",
     checks,
-    note: "Configuration presence only; database connectivity and model responses are not tested by this endpoint."
+    note: "Database connectivity is tested with SELECT 1. The browser model fallback requires the user to sign in to Puter and may be subject to its usage limits or charges."
   });
 }
