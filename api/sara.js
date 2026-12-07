@@ -113,6 +113,12 @@ export default async function handler(req,res){
       const rows=await sql`INSERT INTO sara_memory(owner_id,category,content) VALUES(${owner},${String(body.category||"معلومة").slice(0,60)},${content}) RETURNING id,category,content,created_at`;
       return res.status(201).json({ok:true,memory:rows[0]});
     }
+    if(body.action==="chat.save"){
+      const userMessage=String(body.userMessage||"").trim(),answer=String(body.answer||"").trim();
+      if(!userMessage||userMessage.length>5000||!answer||answer.length>12000) return res.status(400).json({ok:false,error:"INVALID_CHAT_SAVE",message:"الرسالة أو الرد غير صالح للحفظ."});
+      await sql`INSERT INTO sara_messages(owner_id,role,content) VALUES(${owner},'user',${userMessage}),(${owner},'assistant',${answer})`;
+      return res.status(201).json({ok:true,saved:true});
+    }
     if(body.action==="chat"){
       const message=String(body.message||"").trim(); if(!message||message.length>5000) return res.status(400).json({ok:false,error:"INVALID_MESSAGE"});
       if(!process.env.GEMINI_API_KEY) return res.status(503).json({ok:false,error:"MODEL_NOT_CONFIGURED",message:"مفتاح النموذج غير مضبوط حالياً؛ يمكنك استخدام المهام والمواعيد والذاكرة."});
