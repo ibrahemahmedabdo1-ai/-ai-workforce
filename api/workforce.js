@@ -59,16 +59,17 @@ export default async function handler(req,res){
    return res.status(200).json({ok:true,profile:rows[0]});
   }
   if(b.action==="bootstrap"){
-   const [companyRows,agents,tasks,approvals,runs,audit,files]=await Promise.all([
+   const [companyRows,agents,tasks,approvals,runs,audit,files,shifts]=await Promise.all([
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
-    sql`SELECT id,name,role,department,status,autonomy_level,instructions FROM wf_agents WHERE company_id=${company} ORDER BY id`,
+    sql`SELECT a.id,a.name,a.role,a.department,a.status,a.autonomy_level,a.instructions,a.project_id,p.name AS project_name FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id WHERE a.company_id=${company} ORDER BY a.id`,
     sql`SELECT * FROM wf_tasks WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT * FROM wf_approvals WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT id,task_id,agent_id,status,created_at,finished_at FROM wf_runs WHERE company_id=${company} ORDER BY created_at DESC LIMIT 30`,
     sql`SELECT id,event_type,resource_type,resource_id,details,created_at FROM wf_audit_events WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
-    sql`SELECT id,filename,mime_type,size_bytes,uploaded_by,created_at FROM wf_knowledge_files WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`
+    sql`SELECT id,filename,mime_type,size_bytes,uploaded_by,created_at FROM wf_knowledge_files WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
+    sql`SELECT s.id,s.agent_id,s.weekday,s.start_time,s.end_time,s.timezone,a.name AS agent_name,a.role,a.project_id,p.name AS project_name FROM wf_shifts s JOIN wf_agents a ON a.id=s.agent_id AND a.company_id=s.company_id LEFT JOIN wf_projects p ON p.id=a.project_id WHERE s.company_id=${company} AND s.active=true ORDER BY s.weekday,s.start_time,a.name`
    ]);
-   return res.status(200).json({ok:true,company:companyRows[0]||null,agents,tasks,approvals,runs,audit,files});
+   return res.status(200).json({ok:true,company:companyRows[0]||null,agents,tasks,approvals,runs,audit,files,shifts});
   }
   if(b.action==="agent.training.update"){
    const agentId=String(b.agentId||""),instructions=String(b.instructions||"").trim();
