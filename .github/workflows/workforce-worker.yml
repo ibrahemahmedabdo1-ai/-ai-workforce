@@ -25,6 +25,9 @@ jobs:
             echo "::error::Missing WORKFORCE_CRON_SECRET repository secret."
             exit 1
           fi
+          # gh secret set may preserve a trailing newline from PowerShell stdin.
+          # Strip CR/LF so the Authorization header is always a valid HTTP header.
+          CRON_SECRET="$(printf '%s' "$CRON_SECRET" | tr -d '\r\n')"
           for attempt in 1 2 3 4; do
             response="$(curl --fail-with-body --silent --show-error \
               --max-time 75 \
