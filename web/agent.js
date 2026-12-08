@@ -91,7 +91,7 @@
     state.busy=true;$("#agentSend").disabled=true;$("#agentSend").textContent="جارٍ تسجيل المهمة...";
     try{
       const headers={"Content-Type":"application/json","X-Workforce-Access-Code":state.accessCode};
-      const created=await fetch(url,{method:"POST",headers,body:JSON.stringify({action:"task.create",companyId:selectedCompany(),agentId:state.employee,title:task.slice(0,240),description:task,priority:"normal"})});
+      const created=await fetch(url,{method:"POST",headers,body:JSON.stringify({action:"task.create",requestId:crypto.randomUUID(),companyId:selectedCompany(),agentId:state.employee,title:task.slice(0,240),description:task,priority:"normal"})});
       const td=await created.json();if(!created.ok)throw new Error(td.message||td.error||"تعذر تسجيل المهمة.");
       $("#agentSend").textContent="جارٍ تشغيل الموظف...";
       const run=await fetch(url,{method:"POST",headers,body:JSON.stringify({action:"task.run",companyId:selectedCompany(),id:td.task.id})});
