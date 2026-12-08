@@ -19,6 +19,18 @@ export default async function handler(req, res) {
     const owners = await sql`SELECT id FROM wf_users WHERE role='owner' AND status='active' ORDER BY created_at ASC LIMIT 2`;
     if (owners.length !== 1) return res.status(503).json({ ok: false, error: "OWNER_MAPPING_INVALID" });
     const owner = owners[0].id;
+    // Recover leases left behind by a crashed invocation. A normal model run is
+    // bounded to seconds, so a 20-minute in_progress task is stale.
+    await sql`UPDATE wf_runs r SET status='failed',error='WORKER_LEASE_EXPIRED',finished_at=now()
+      FROM wf_tasks t
+      WHERE r.task_id=t.id AND r.company_id=t.company_id AND r.status='running'
+        AND t.status='in_progress' AND t.updated_at < now()-interval '20 minutes'
+        AND EXISTS (SELECT 1 FROM wf_memberships m WHERE m.company_id=t.company_id
+          AND m.user_id=${owner} AND m.status='active' AND m.membership_role='owner')`;
+    await sql`UPDATE wf_tasks t SET status='queued',updated_at=now()
+      WHERE t.status='in_progress' AND t.updated_at < now()-interval '20 minutes'
+        AND EXISTS (SELECT 1 FROM wf_memberships m WHERE m.company_id=t.company_id
+          AND m.user_id=${owner} AND m.status='active' AND m.membership_role='owner')`;
     const claimed = await sql`
       UPDATE wf_tasks t SET status='in_progress',updated_at=now()
       WHERE t.id = (
