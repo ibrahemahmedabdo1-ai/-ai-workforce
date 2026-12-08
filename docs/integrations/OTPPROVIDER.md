@@ -6,7 +6,7 @@ This document defines the first-company integration boundary for Code Empire / A
 
 ## Verified source constraints
 
-The OTPProvider repository's current API contract identifies itself as sandbox-only. Developer API keys use the `otp_test_` prefix; live sending is not enabled by that contract. The API deployment guide describes a separately hosted NestJS API and says the API is not intended to run as a Vercel serverless function. The go-live checklist says customer WhatsApp sending remains blocked, and that Email OTP still requires a full production delivery-and-ledger acceptance test.
+The OTPProvider repository's current API contract identifies itself as sandbox-only. Developer API keys use the `otp_test_` prefix; live sending is not enabled by that contract. The Vercel project `otpprovider-launch-api` has the verified project domain `https://otpprovider-launch-api.vercel.app` and its latest recorded deployment is READY, but the health endpoints were not verified from this integration check. The deployment guide describes a separately hosted NestJS API and says the API is not intended to run as a Vercel serverless function. The go-live checklist says customer WhatsApp sending remains blocked, and that Email OTP still requires a full production delivery-and-ledger acceptance test.
 
 The documented API includes:
 - Public health: `GET /health/live`, `GET /health/ready`.
@@ -24,7 +24,7 @@ Default mode: `disabled`. After the API host and a dedicated read-only credentia
 3. Admin-approved operational status summaries that can be exposed through a dedicated read-only service endpoint.
 
 Suggested server-side environment variables (never expose to browser, Android, prompts, logs, or Git):
-- `OTPPROVIDER_API_BASE_URL` — exact API origin confirmed by the operator.
+- `OTPPROVIDER_API_BASE_URL` — candidate verified Vercel project origin: `https://otpprovider-launch-api.vercel.app`; use only after `/health/live` and `/health/ready` return the expected responses.
 - `OTPPROVIDER_INTEGRATION_TOKEN` — dedicated, revocable, read-only service token; do not reuse a human staff session or a customer developer key.
 - `OTPPROVIDER_INTEGRATION_MODE` — keep `disabled` until acceptance checks pass; then `read_only`.
 
