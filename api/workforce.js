@@ -253,8 +253,8 @@ export default async function handler(req,res){
   // Keep the diagnostic useful without ever logging connection strings or credentials.
   const rawMessage=String(e?.message||e?.cause?.message||"");
   const safeMessage=rawMessage
-   .replace(/postgres(?:ql)?:\\/\\/[^\\s"'<>]+/gi,"[db-url-redacted]")
-   .replace(/(password|token|secret|api[_-]?key)\\s*[:=]\\s*[^\\s,;]+/gi,"$1=[redacted]")
+   .replace(/postgres(?:ql)?:\/\/[^\s"'<>]+/gi,"[db-url-redacted]")
+   .replace(/(password|token|secret|api[_-]?key)\s*[:=]\s*[^\s,;]+/gi,"$1=[redacted]")
    .replace(/[A-Za-z0-9_+/=-]{48,}/g,"[long-value-redacted]")
    .slice(0,240);
   console.error("[workforce.storage]",JSON.stringify({action:String(b.action||"unknown"),requestId,dbCode,constraint,errorName,causeName,httpStatus,safeMessage}));
