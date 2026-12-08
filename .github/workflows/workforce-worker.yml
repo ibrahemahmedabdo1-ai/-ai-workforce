@@ -15,9 +15,9 @@ concurrency:
 jobs:
   run-worker:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
-      - name: Run one queued workforce task
+      - name: Drain a small batch of queued workforce tasks
         env:
           CRON_SECRET: ${{ secrets.WORKFORCE_CRON_SECRET }}
         run: |
@@ -25,8 +25,16 @@ jobs:
             echo "::error::Missing WORKFORCE_CRON_SECRET repository secret."
             exit 1
           fi
-          curl --fail-with-body --silent --show-error \
-            --max-time 75 \
-            --request POST \
-            --header "Authorization: Bearer $CRON_SECRET" \
-            https://ai-workforce-free.vercel.app/api/worker
+          for attempt in 1 2 3 4; do
+            response="$(curl --fail-with-body --silent --show-error \
+              --max-time 75 \
+              --request POST \
+              --header "Authorization: Bearer $CRON_SECRET" \
+              https://ai-workforce-free.vercel.app/api/worker)"
+            echo "$response"
+            processed="$(printf '%s' "$response" | jq -r '.processed // 0')"
+            if [ "$processed" != "1" ]; then
+              echo "No more queued work; stopping this batch."
+              break
+            fi
+          done
