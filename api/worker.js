@@ -16,17 +16,18 @@ export default async function handler(req, res) {
   const sql = neon(process.env.WORKFORCE_DATABASE_URL);
   let task, runId;
   try {
-    const owners = await sql`SELECT id FROM wf_users WHERE role='owner' AND status='active' ORDER BY created_at ASC LIMIT 1`;
-    if (!owners.length) return res.status(503).json({ ok: false, error: "OWNER_NOT_CONFIGURED" });
+    const owners = await sql`SELECT id FROM wf_users WHERE role='owner' AND status='active' ORDER BY created_at ASC LIMIT 2`;
+    if (owners.length !== 1) return res.status(503).json({ ok: false, error: "OWNER_MAPPING_INVALID" });
     const owner = owners[0].id;
     const claimed = await sql`
       UPDATE wf_tasks t SET status='in_progress',updated_at=now()
       WHERE t.id = (
         SELECT q.id FROM wf_tasks q
         WHERE q.status='queued'
+          AND EXISTS (SELECT 1 FROM wf_memberships m WHERE m.company_id=q.company_id AND m.user_id=${owner} AND m.status='active' AND m.membership_role='owner')
           AND (q.agent_id IS NULL OR EXISTS (
             SELECT 1 FROM wf_agents a
-            WHERE a.id=q.agent_id AND a.company_id=q.company_id AND a.status IN ('active','configured')
+            WHERE a.id=q.agent_id AND a.company_id=q.company_id AND a.status='active'
           ))
         ORDER BY CASE q.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,q.created_at
         FOR UPDATE SKIP LOCKED LIMIT 1
