@@ -1,0 +1,32 @@
+name: Workforce scheduled worker
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workforce-scheduled-worker
+  cancel-in-progress: false
+
+jobs:
+  run-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Run one queued workforce task
+        env:
+          CRON_SECRET: ${{ secrets.WORKFORCE_CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Missing WORKFORCE_CRON_SECRET repository secret."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --max-time 75 \
+            --request POST \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            https://ai-workforce-free.vercel.app/api/worker
