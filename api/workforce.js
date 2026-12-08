@@ -1,6 +1,7 @@
 import { generate, modelChain } from "./_lib/gemini.js";
 import { neon } from "@neondatabase/serverless";
 import { randomUUID } from "node:crypto";
+import { createTaskAtomic, normalizeTaskInput, TaskInputError } from "./_lib/task-create.js";
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'owner',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 export default async function handler(req,res){
@@ -183,13 +184,19 @@ export default async function handler(req,res){
    return res.status(200).json({ok:true,file:rows[0]||null});
   }
   if(b.action==="task.create"){
-   const title=String(b.title||"").trim(),agentId=String(b.agentId||"");
-   if(!title||title.length>240)return res.status(400).json({ok:false,error:"INVALID_TASK"});
-   if(sensitiveInput.test(title+" "+String(b.description||""))||/(?:otp|verification|access)\s*(?:code|pin)[^\n]{0,30}\b\\d{4,8}\b/i.test(title+" "+String(b.description||"")))return res.status(400).json({ok:false,error:"SENSITIVE_INPUT_BLOCKED",message:"لا ترسل كلمات مرور أو مفاتيح أو رموز OTP أو بيانات عملاء حقيقية. استخدم بيانات اختبار منقحة."});
-   const agent=agentId?await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`:[];
-   if(agentId&&!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT"});
-   const id=randomUUID();const assignedProject=agentId?await sql`SELECT project_id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`:[];const projectId=assignedProject[0]?.project_id||null;const rows=await sql`INSERT INTO wf_tasks(id,company_id,agent_id,title,description,priority,status,created_by,due_at,project_id) VALUES(${id},${company},${agentId||null},${title},${String(b.description||"").slice(0,4000)},${String(b.priority||"normal")},'queued',${owner},${b.dueAt?new Date(b.dueAt):null},${projectId}) RETURNING *`;
-   await sendAudit(sql,company,owner,"task.created","task",id,{title});return res.status(201).json({ok:true,task:rows[0]});
+   let input;
+   try { input=normalizeTaskInput(b); }
+   catch(e) {
+    if(e instanceof TaskInputError)return res.status(400).json({ok:false,error:e.error,message:e.userMessage});
+    throw e;
+   }
+   if(sensitiveInput.test(input.title+" "+input.description)||/(?:otp|verification|access)\\s*(?:code|pin)[^\\n]{0,30}\\b\\d{4,8}\\b/i.test(input.title+" "+input.description))
+    return res.status(400).json({ok:false,error:"SENSITIVE_INPUT_BLOCKED",message:"لا ترسل كلمات مرور أو مفاتيح أو رموز OTP أو بيانات عملاء حقيقية. استخدم بيانات اختبار منقحة."});
+   const agentId=String(b.agentId||"");
+   const agent=agentId?await sql`SELECT id,project_id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`:[];
+   if(agentId&&!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT",message:"الموظف المحدد غير موجود في هذه الشركة."});
+   const saved=await createTaskAtomic(sql,{company,owner,agentId,projectId:agent[0]?.project_id||null,input});
+   return res.status(saved.created?201:200).json({ok:true,task:saved.task,duplicate:!saved.created,requestId:input.requestId});
   }
   if(b.action==="task.update"){
    const id=String(b.id||""),status=String(b.status||"");if(!id||!["queued","in_progress","review","completed","blocked","cancelled"].includes(status))return res.status(400).json({ok:false,error:"INVALID_UPDATE"});
@@ -236,5 +243,15 @@ export default async function handler(req,res){
    return res.status(200).json({ok:true,approval:rows[0]||null,execution:"approval_only_no_external_action"});
   }
   return res.status(400).json({ok:false,error:"UNKNOWN_ACTION"});
- }catch(e){return res.status(500).json({ok:false,error:"WORKFORCE_STORAGE_ERROR",message:"تعذر حفظ بيانات المهمة أو سجل التدقيق."});}
+ }catch(e){
+  const dbCode=String(e?.code||e?.cause?.code||"UNKNOWN").slice(0,12);
+  const constraint=String(e?.constraint||e?.cause?.constraint||"").slice(0,100);
+  const requestId=String(b.requestId||req.headers["x-vercel-id"]||"").slice(0,100)||null;
+  console.error("[workforce.storage]",JSON.stringify({action:String(b.action||"unknown"),requestId,dbCode,constraint}));
+  let message="تعذر حفظ البيانات. رقم المتابعة: "+(requestId||"غير متاح");
+  if(dbCode==="23503")message="الموظف أو الشركة المرتبطة بالمهمة غير صالحة. حدّث البيانات وأعد اختيار الموظف.";
+  else if(dbCode==="22P02"||dbCode==="22021"||dbCode==="22P05")message="عنوان المهمة أو تفاصيلها تحتوي على أحرف غير صالحة. راجع النص وحاول مرة أخرى.";
+  else if(dbCode==="23505")message="تم تسجيل هذا الطلب مسبقًا. حدّث قائمة المهام.";
+  return res.status(500).json({ok:false,error:"WORKFORCE_STORAGE_ERROR",dbCode,requestId,message});
+ }
 }
