@@ -35,7 +35,7 @@ export default async function handler(req, res) {
       if (!allowed.includes(String(p.type))) return send(res, 400, { ok: false, error: "INVALID_PROPOSAL" });
       const id = randomUUID();
       const reason = String(p.title || p.content || p.name || p.type).slice(0, 300);
-      const rows = await sql`INSERT INTO wf_approvals(id,company_id,requested_by,action_type,action_payload,reason,status) VALUES(${id},${companyId},${owner},'sara.proposal',${JSON.stringify(p)}::jsonb,${reason},'pending') RETURNING id,action_payload,status,reason,created_at`;
+      const rows = await sql`INSERT INTO wf_approvals(id,company_id,requested_by,action_type,action_payload,reason,status) VALUES(${id},${companyId},${owner},'sara.proposal',${JSON.stringify(p)}::jsonb,${reason},'pending') RETURNING id,company_id,action_payload,status,reason,created_at`;
       return send(res, 201, { ok: true, approval: rows[0] });
     }
 
