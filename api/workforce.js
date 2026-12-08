@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'owner',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 export default async function handler(req,res){
- res.setHeader("Cache-Control","no-store");res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Workforce-Access-Code");
+ res.setHeader("Cache-Control","no-store");
  if(req.method==="OPTIONS")return res.status(204).end();if(req.method!=="POST")return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
  const code=String(req.headers["x-workforce-access-code"]||"");if(!process.env.WORKFORCE_ACCESS_CODE||code!==process.env.WORKFORCE_ACCESS_CODE)return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
  if(!process.env.WORKFORCE_DATABASE_URL)return res.status(503).json({ok:false,error:"DATABASE_NOT_CONFIGURED"});
@@ -113,7 +113,7 @@ export default async function handler(req,res){
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
     sql`SELECT a.id,a.name,a.role,a.department,a.status,a.autonomy_level,a.instructions,a.project_id,p.name AS project_name FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id WHERE a.company_id=${company} ORDER BY a.id`,
     sql`SELECT * FROM wf_tasks WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
-    sql`SELECT * FROM wf_approvals WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
+    sql`SELECT * FROM wf_approvals WHERE company_id=${company} AND action_type<>'sara.proposal' ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT id,task_id,agent_id,status,created_at,finished_at FROM wf_runs WHERE company_id=${company} ORDER BY created_at DESC LIMIT 30`,
     sql`SELECT id,event_type,resource_type,resource_id,details,created_at FROM wf_audit_events WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT id,filename,mime_type,size_bytes,uploaded_by,created_at FROM wf_knowledge_files WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
@@ -231,7 +231,7 @@ export default async function handler(req,res){
   }
   if(b.action==="approval.decide"){
    const id=String(b.id||""),status=String(b.status||"");if(!id||!["approved","rejected"].includes(status))return res.status(400).json({ok:false,error:"INVALID_DECISION"});
-   const rows=await sql`UPDATE wf_approvals SET status=${status},decided_by=${owner},decided_at=now() WHERE id=${id} AND company_id=${company} AND status='pending' RETURNING *`;
+   const rows=await sql`UPDATE wf_approvals SET status=${status},decided_by=${owner},decided_at=now() WHERE id=${id} AND company_id=${company} AND action_type<>'sara.proposal' AND status='pending' RETURNING *`;
    if(rows[0])await sendAudit(sql,company,owner,"approval.decided","approval",id,{status,execution:"not_executed"});
    return res.status(200).json({ok:true,approval:rows[0]||null,execution:"approval_only_no_external_action"});
   }
