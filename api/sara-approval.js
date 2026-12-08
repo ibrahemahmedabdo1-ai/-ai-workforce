@@ -25,7 +25,7 @@ export default async function handler(req, res) {
     if (!memberships.length) return send(res, 403, { ok: false, error: "COMPANY_ACCESS_DENIED" });
 
     if (body.action === "list") {
-      const rows = await sql`SELECT id, action_payload, status, reason, created_at, decided_at FROM wf_approvals WHERE company_id=${companyId} AND requested_by=${owner} AND action_type='sara.proposal' ORDER BY created_at DESC LIMIT 50`;
+      const rows = await sql`SELECT id, company_id, action_payload, status, reason, created_at, decided_at FROM wf_approvals WHERE company_id=${companyId} AND requested_by=${owner} AND action_type='sara.proposal' ORDER BY created_at DESC LIMIT 50`;
       return send(res, 200, { ok: true, approvals: rows });
     }
 
