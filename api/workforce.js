@@ -247,7 +247,15 @@ export default async function handler(req,res){
   const dbCode=String(e?.code||e?.cause?.code||"UNKNOWN").slice(0,12);
   const constraint=String(e?.constraint||e?.cause?.constraint||"").slice(0,100);
   const requestId=String(b.requestId||req.headers["x-vercel-id"]||"").slice(0,100)||null;
-  console.error("[workforce.storage]",JSON.stringify({action:String(b.action||"unknown"),requestId,dbCode,constraint}));
+  const errorName=String(e?.name||"Error").slice(0,60);
+  const causeName=String(e?.cause?.name||"").slice(0,60);
+  const rawMessage=String(e?.cause?.message||e?.message||"");
+  const safeMessage=rawMessage
+   .replace(/(?:postgres(?:ql)?:\\/\\/|https?:\\/\\/)[^\\s"'<>]+/gi,"[redacted-url]")
+   .replace(/(password|token|secret|api[_-]?key)=([^&\\s]+)/gi,"$1=[redacted]")
+   .replace(/\\s+/g," ").slice(0,180);
+  const httpStatus=Number(e?.status||e?.cause?.status||0)||null;
+  console.error("[workforce.storage]",JSON.stringify({action:String(b.action||"unknown"),requestId,dbCode,constraint,errorName,causeName,httpStatus,safeMessage}));
   let message="تعذر حفظ البيانات. رقم المتابعة: "+(requestId||"غير متاح");
   if(dbCode==="23503")message="الموظف أو الشركة المرتبطة بالمهمة غير صالحة. حدّث البيانات وأعد اختيار الموظف.";
   else if(dbCode==="22P02"||dbCode==="22021"||dbCode==="22P05")message="عنوان المهمة أو تفاصيلها تحتوي على أحرف غير صالحة. راجع النص وحاول مرة أخرى.";
