@@ -250,7 +250,14 @@ export default async function handler(req,res){
   const errorName=String(e?.name||"Error").slice(0,60);
   const causeName=String(e?.cause?.name||"").slice(0,60);
   const httpStatus=Number(e?.status||e?.cause?.status||0)||null;
-  console.error("[workforce.storage]",JSON.stringify({action:String(b.action||"unknown"),requestId,dbCode,constraint,errorName,causeName,httpStatus}));
+  // Keep the diagnostic useful without ever logging connection strings or credentials.
+  const rawMessage=String(e?.message||e?.cause?.message||"");
+  const safeMessage=rawMessage
+   .replace(/postgres(?:ql)?:\\/\\/[^\\s"'<>]+/gi,"[db-url-redacted]")
+   .replace(/(password|token|secret|api[_-]?key)\\s*[:=]\\s*[^\\s,;]+/gi,"$1=[redacted]")
+   .replace(/[A-Za-z0-9_+/=-]{48,}/g,"[long-value-redacted]")
+   .slice(0,240);
+  console.error("[workforce.storage]",JSON.stringify({action:String(b.action||"unknown"),requestId,dbCode,constraint,errorName,causeName,httpStatus,safeMessage}));
   let message="تعذر حفظ البيانات. رقم المتابعة: "+(requestId||"غير متاح");
   if(dbCode==="23503")message="الموظف أو الشركة المرتبطة بالمهمة غير صالحة. حدّث البيانات وأعد اختيار الموظف.";
   else if(dbCode==="22P02"||dbCode==="22021"||dbCode==="22P05")message="عنوان المهمة أو تفاصيلها تحتوي على أحرف غير صالحة. راجع النص وحاول مرة أخرى.";
