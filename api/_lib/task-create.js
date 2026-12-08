@@ -68,8 +68,8 @@ export async function createTaskAtomic(sql, { company, owner, agentId, projectId
       VALUES
         (${id}, ${company}, ${agentId || null}, ${input.title}, ${input.description},
          ${input.priority}, 'queued', ${owner}, ${input.dueAt}, ${projectId || null})
-      ON CONFLICT (id) DO NOTHING
-      RETURNING *
+      ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
+      RETURNING *, (xmax = 0) AS created
     ),
     inserted_audit AS (
       INSERT INTO wf_audit_events
@@ -78,21 +78,10 @@ export async function createTaskAtomic(sql, { company, owner, agentId, projectId
         company_id, ${owner}, 'owner', 'task.created', 'task', id,
         jsonb_build_object('title', title, 'requestId', ${input.requestId})
       FROM inserted_task
+      WHERE created
       RETURNING resource_id
-    ),
-    result_task AS (
-      SELECT * FROM inserted_task
-      UNION ALL
-      SELECT existing.*
-      FROM wf_tasks AS existing
-      WHERE existing.id = ${id}
-        AND NOT EXISTS (SELECT 1 FROM inserted_task)
     )
-    SELECT result_task.*,
-      EXISTS (
-        SELECT 1 FROM inserted_audit WHERE inserted_audit.resource_id = result_task.id
-      ) AS created
-    FROM result_task
+    SELECT inserted_task.* FROM inserted_task
   `;
 
   if (!rows.length) {
