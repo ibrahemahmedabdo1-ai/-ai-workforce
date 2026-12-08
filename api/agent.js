@@ -52,7 +52,7 @@ export default async function handler(req, res) {
   ].join("\n");
   const prompt = system + "\n\nالموظف: " + employee[0] + " — " + employee[1] + "\nتعليمات الدور: " + employee[2] + "\n\nمهمة المالك:\n" + task;
   try {
-    const gen = await generate({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.35, maxOutputTokens: 1800 } });
+    const gen = await generate({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.35, maxOutputTokens: 1800 } }, { attemptsPerModel: 1, requestTimeoutMs: 8000, totalBudgetMs: 16000 });
     if (!gen.ok) return res.status(gen.kind === "quota" ? 429 : 502).json({ ok: false, error: "MODEL_UNAVAILABLE", kind: gen.kind, retryable: gen.retryable, message: gen.userMessage });
     const answer = gen.answer, model = gen.model;
     return res.status(200).json({ ok: true, employee: employee[0], model, answer, execution: "analysis_only", evidence: "AI response generated; no external action was executed." });

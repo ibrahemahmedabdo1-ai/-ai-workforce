@@ -210,7 +210,7 @@ export default async function handler(req,res){
 
    try{
     const preferred=task.agent_profile?.modelId;const allowedModels=["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-3.8-flash"];const models=allowedModels.includes(preferred)?[preferred,...modelChain().filter(x=>x!==preferred)]:modelChain();
-    const gen=await generate({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:.35,maxOutputTokens:1800}},{models});
+    const gen=await generate({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:.35,maxOutputTokens:1800}},{models,attemptsPerModel:1,requestTimeoutMs:8000,totalBudgetMs:16000});
     if(!gen.ok)throw new Error("MODEL_"+String(gen.kind).toUpperCase());
     const answer=gen.answer,model=gen.model;
     const output={answer,model,execution:"analysis_only",knowledgeFilesUsed:usedFiles};
