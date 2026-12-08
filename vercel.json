@@ -31,5 +31,12 @@
   ],
   "git": {
     "deploymentEnabled": false
-  }
+  },
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/sara.html",
+      "permanent": false
+    }
+  ]
 }
