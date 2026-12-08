@@ -34,9 +34,10 @@
   }
   function draw(){
     if(!document.getElementById("office-photo-fallback-style")){const style=document.createElement("style");style.id="office-photo-fallback-style";style.textContent=".photo-fallback{display:none;width:70px;height:70px;place-items:center;border-radius:15px;background:linear-gradient(135deg,#24445b,#344b70);color:#e5f2ff;font-size:26px;font-weight:800}.office-photo img{display:block}@media(max-width:620px){.photo-fallback{width:62px;height:62px}}";document.head.appendChild(style);}
-    const source=lastSnapshot;const countEl=$("#officeCount");if(countEl)countEl.textContent=people.length;
+    const source=lastSnapshot;const countEl=$("#officeCount");
     const stats={working:0,waiting:0,paused:0,attention:0,idle:0};
     const people=source.length?source.map(p=>{const x=p.profile_json||{};const fallback=team.find(t=>t.id===p.id)||{};return {id:p.id,name:p.name||fallback.name||'موظف',role:p.role||fallback.role||'موظف ذكاء اصطناعي',age:x.age??fallback.age??'—',gender:x.gender||fallback.gender||'—',nationality:x.nationality||fallback.nationality||'—',city:x.city||fallback.city||'—',languages:Array.isArray(x.languages)?x.languages.join(' • '):(x.languages||fallback.languages||'—'),shift:'حسب جدول الورديات',photo:x.photoUrl||fallback.photo||'',bio:x.bio||fallback.bio||p.instructions||'',configured:p.status==='configured'};}):team;
+    if(countEl)countEl.textContent=people.length;
     const cards=people.map(person=>{
       const p=source.find(x=>x.id===person.id)||{};
       const state=getState({...p,...person});
