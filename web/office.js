@@ -33,16 +33,17 @@
     return "idle";
   }
   function draw(){
-    const source=lastSnapshot;const countEl=$("#officeCount");if(countEl)countEl.textContent=source.length||22;
+    if(!document.getElementById("office-photo-fallback-style")){const style=document.createElement("style");style.id="office-photo-fallback-style";style.textContent=".photo-fallback{display:none;width:70px;height:70px;place-items:center;border-radius:15px;background:linear-gradient(135deg,#24445b,#344b70);color:#e5f2ff;font-size:26px;font-weight:800}.office-photo img{display:block}@media(max-width:620px){.photo-fallback{width:62px;height:62px}}";document.head.appendChild(style);}
+    const source=lastSnapshot;const countEl=$("#officeCount");if(countEl)countEl.textContent=people.length;
     const stats={working:0,waiting:0,paused:0,attention:0,idle:0};
-    const people=source.length?source.map(p=>{const x=p.profile_json||{};return {id:p.id,name:p.name,role:p.role,age:x.age??'—',gender:x.gender||'—',nationality:x.nationality||'—',city:x.city||'—',languages:(x.languages||[]).join(' • '),shift:'حسب جدول الورديات',photo:x.photoUrl||'https://randomuser.me/api/portraits/lego/1.jpg',bio:x.bio||p.instructions||'',configured:p.status==='configured'};}):team;
+    const people=source.length?source.map(p=>{const x=p.profile_json||{};const fallback=team.find(t=>t.id===p.id)||{};return {id:p.id,name:p.name||fallback.name||'موظف',role:p.role||fallback.role||'موظف ذكاء اصطناعي',age:x.age??fallback.age??'—',gender:x.gender||fallback.gender||'—',nationality:x.nationality||fallback.nationality||'—',city:x.city||fallback.city||'—',languages:Array.isArray(x.languages)?x.languages.join(' • '):(x.languages||fallback.languages||'—'),shift:'حسب جدول الورديات',photo:x.photoUrl||fallback.photo||'',bio:x.bio||fallback.bio||p.instructions||'',configured:p.status==='configured'};}):team;
     const cards=people.map(person=>{
       const p=source.find(x=>x.id===person.id)||{};
       const state=getState({...p,...person});
       stats[state]++;
       const activity=p.last_activity?new Date(p.last_activity).toLocaleString("ar-EG"):"لم يبدأ تشغيل مسجل";
       const task=p.task_title?esc(p.task_title):"لا توجد مهمة نشطة";
-      return '<button class="office-card state-'+state+'" data-profile="'+person.id+'"><div class="office-photo"><img src="'+esc(person.photo)+'" alt="صورة رمزية لـ '+esc(person.name)+'" loading="lazy" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'"><span class="photo-fallback">'+esc(person.name.slice(0,1))+'</span><i></i></div><div class="office-card-body"><div class="office-card-title"><b>'+esc(person.name)+'</b><span class="office-state '+state+'"'+(person.configured?'مهيأ — غير مفعل':statusText[state])+'</span></div><small>'+esc(person.role)+'</small><p>'+task+'</p><div class="office-last">آخر نشاط: '+esc(activity)+'</div></div></button>';
+      return '<button class="office-card state-'+state+'" data-profile="'+person.id+'"><div class="office-photo"><img src="'+esc(person.photo)+'" alt="صورة رمزية لـ '+esc(person.name)+'" loading="lazy" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'"><span class="photo-fallback">'+esc(person.name.slice(0,1))+'</span><i></i></div><div class="office-card-body"><div class="office-card-title"><b>'+esc(person.name)+'</b><span class="office-state '+state+'">'+(person.configured?'مهيأ — غير مفعل':statusText[state])+'</span></div><small>'+esc(person.role)+'</small><p>'+task+'</p><div class="office-last">آخر نشاط: '+esc(activity)+'</div></div></button>';
     }).join("");
     const summary=$("#officeSummary");
     if(summary)summary.innerHTML='<div><b>'+stats.working+'</b><span>يعمل الآن</span></div><div><b>'+stats.waiting+'</b><span>بانتظار مهمة</span></div><div><b>'+stats.idle+'</b><span>جاهز</span></div><div><b>'+stats.paused+'</b><span>معطل</span></div><div><b>'+stats.attention+'</b><span>يحتاج تدخلاً</span></div>';
