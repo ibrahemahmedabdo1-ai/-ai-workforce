@@ -188,8 +188,12 @@ export default async function handler(req,res){
    if(sensitiveInput.test(input.title+" "+input.description)||/(?:otp|verification|access)\s*(?:code|pin)[^\n]{0,30}\b\d{4,8}\b/i.test(input.title+" "+input.description))return res.status(400).json({ok:false,error:"SENSITIVE_INPUT_BLOCKED",message:"لا ترسل كلمات مرور أو مفاتيح أو رموز OTP أو بيانات عملاء حقيقية. استخدم بيانات اختبار منقحة."});
    const agentId=String(b.agentId||"");
    const agent=agentId?await sql`SELECT id,project_id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`:[];
-   if(agentId&&!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT",message:"الموظف المحدد غير موجود في هذه الشركة."});
-   const saved=await createTaskAtomic(sql,{company,owner,agentId,projectId:agent[0]?.project_id||null,input});
+   if(agentId&&!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT",message:"الموظف المحدد غير موجود في الشركة الأم."});
+   const requestedProjectId=String(b.projectId||"");
+   const selectedProject=requestedProjectId?await sql`SELECT id FROM wf_projects WHERE id=${requestedProjectId} AND company_id=${company} AND status='active'`:[];
+   if(requestedProjectId&&!selectedProject.length)return res.status(400).json({ok:false,error:"INVALID_PROJECT",message:"المشروع المحدد غير موجود ضمن Code Empire."});
+   const projectId=requestedProjectId||agent[0]?.project_id||null;
+   const saved=await createTaskAtomic(sql,{company,owner,agentId,projectId,input});
    return res.status(saved.created?201:200).json({ok:true,task:saved.task,duplicate:!saved.created,requestId:input.requestId});
   }
   if(b.action==="task.update"){
