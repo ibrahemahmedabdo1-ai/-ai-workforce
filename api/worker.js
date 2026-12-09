@@ -14,7 +14,7 @@ async function verifyGitHubActionsOidc(authHeader) {
     if (parts.length !== 3) return false;
     const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
     const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
-    if (header.alg !== "ES256" || !header.kid) return false;
+    if (!["RS256", "ES256"].includes(header.alg) || !header.kid) return false;
 
     const now = Math.floor(Date.now() / 1000);
     const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
@@ -36,14 +36,17 @@ async function verifyGitHubActionsOidc(authHeader) {
       githubOidcKeys = Array.isArray(jwks.keys) ? jwks.keys : [];
       githubOidcKeysExpiresAt = Date.now() + 60 * 60 * 1000;
     }
-    const jwk = githubOidcKeys.find((key) => key.kid === header.kid && key.kty === "EC" && key.crv === "P-256");
+    const expectedKeyType = header.alg === "RS256" ? "RSA" : "EC";
+    const jwk = githubOidcKeys.find((key) =>
+      key.kid === header.kid && key.kty === expectedKeyType &&
+      (header.alg !== "ES256" || key.crv === "P-256")
+    );
     if (!jwk) return false;
     const publicKey = createPublicKey({ key: jwk, format: "jwk" });
     const signature = Buffer.from(parts[2], "base64url");
-    return verify("SHA256", Buffer.from(parts[0] + "." + parts[1]), {
-      key: publicKey,
-      dsaEncoding: "ieee-p1363"
-    }, signature);
+    const signedContent = Buffer.from(parts[0] + "." + parts[1]);
+    if (header.alg === "RS256") return verify("RSA-SHA256", signedContent, publicKey, signature);
+    return verify("SHA256", signedContent, { key: publicKey, dsaEncoding: "ieee-p1363" }, signature);
   } catch {
     return false;
   }
