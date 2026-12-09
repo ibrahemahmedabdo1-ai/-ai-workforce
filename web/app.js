@@ -6,6 +6,7 @@ const $=s=>document.querySelector(s);
 const labels={queued:"بانتظار التشغيل",in_progress:"قيد التنفيذ",review:"بانتظار المراجعة",completed:"مكتملة",blocked:"متوقفة",cancelled:"ملغاة"};
 const priorities={urgent:"عاجلة",high:"عالية",normal:"عادية"};
 const code=()=>localStorage.getItem("aw_access_code")||"";
+if(localStorage.getItem("aw_company_id")==="otpprovider")localStorage.setItem("aw_company_id","code-empire");
 async function api(action,payload={}){if(!code())throw new Error("أدخل رمز الوصول من قسم تشغيل الموظفين أولاً.");const apiBase=location.origin;const r=await fetch(apiBase+"/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":code()},body:JSON.stringify({action,...payload,companyId:localStorage.getItem("aw_company_id")||"code-empire"})});const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر الاتصال بخادم الفريق");return d}
 const saveLocal=()=>{};
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
