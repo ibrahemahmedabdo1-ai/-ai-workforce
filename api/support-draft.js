@@ -36,9 +36,9 @@ function detectLikelyLanguage(messages, requested) {
   const lang = String(requested || "").toLowerCase();
   if (LANGUAGES.has(lang)) return lang;
   const sample = messages.map((m) => m.body).join(" ").slice(-3000);
-  if (/[\\u0600-\\u06FF]/.test(sample)) return "ar";
-  if (/[\\u0400-\\u04FF]/.test(sample)) return "ru";
-  if (/[\\u4E00-\\u9FFF]/.test(sample)) return "zh";
+  if (/[\u0600-\u06FF]/.test(sample)) return "ar";
+  if (/[\u0400-\u04FF]/.test(sample)) return "ru";
+  if (/[\u4E00-\u9FFF]/.test(sample)) return "zh";
   if (/[äöüßÄÖÜ]/.test(sample)) return "de";
   if (/[¿¡ñáéíóúü]/i.test(sample)) return "es";
   if (/[A-Za-z]/.test(sample)) return "en";
