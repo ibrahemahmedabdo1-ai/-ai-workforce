@@ -28,7 +28,7 @@ export default async function handler(req,res){
    await sql`INSERT INTO wf_memberships(company_id,user_id,membership_role,status) VALUES(${id},${owner},'owner','active')`;
    return res.status(201).json({ok:true,company:rows[0]});
   }
-  const company=String(b.companyId||"otpprovider");
+  const company=String(b.companyId||"code-empire");
   const membership=await sql`SELECT c.id FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' WHERE c.id=${company} AND c.status='active' LIMIT 1`;
   if(!membership.length)return res.status(403).json({ok:false,error:"COMPANY_ACCESS_DENIED",message:"لا تملك صلاحية الوصول إلى هذه الشركة."});
   if(b.action==="projects.list"){
