@@ -5,7 +5,7 @@
   const company=()=>localStorage.getItem("aw_company_id")||"otpprovider";
   let employees=[];
   let activeAgentId=null;
-  function avatarUrl(person){return window.AWAvatar.url(person)};const n=p.nationality||person.nationality||"";const custom=p.photoUrl||person.photo||"";if(custom&&!/randomuser\.me|dicebear\.com/.test(custom))return custom;const seed=encodeURIComponent((person.id||"agent")+"-"+(p.fullName||person.name||"AI"));return "https://api.dicebear.com/9.x/avataaars/svg?seed="+seed+"&skinColor="+nationalityTone(n)+"&backgroundColor=1b2b42";}
+  function avatarUrl(person){return window.AWAvatar.url(person)}
   
   const flag=n=>({"مصر":"🇪🇬","السعودية":"🇸🇦","كندا":"🇨🇦","اليابان":"🇯🇵","إندونيسيا":"🇮🇩","روسيا":"🇷🇺","البرازيل":"🇧🇷","الإمارات":"🇦🇪","ألمانيا":"🇩🇪","نيجيريا":"🇳🇬","إسبانيا":"🇪🇸","فرنسا":"🇫🇷","الأردن":"🇯🇴","المملكة المتحدة":"🇬🇧","المغرب":"🇲🇦","الهند":"🇮🇳","تونس":"🇹🇳","تركيا":"🇹🇷","لبنان":"🇱🇧","بولندا":"🇵🇱"}[n]||"🌐");
   const gradeLabels={"Junior":"مبتدئ","Mid-Level":"متوسط","Senior":"خبير","Expert":"خبير متقدم","Lead":"قيادي"};
