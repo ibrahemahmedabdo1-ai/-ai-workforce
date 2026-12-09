@@ -1,0 +1,6 @@
+:root{--gold:#ffb86b;--pink:#ff8fb1}
+.orb{background:linear-gradient(135deg,#ff8fb1,#ffb86b);color:#2b1020}
+.eyebrow{color:#ff8fb1}
+.bubble.sara{border-color:#5a3a52}
+.note{font-size:12px;color:#a4a5b9;margin:8px 0}
+.mem-offer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px solid #30334c;font-size:12px;color:#a4a5b9}

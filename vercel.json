@@ -7,6 +7,9 @@
     "api/health.js": {
       "maxDuration": 10
     },
+    "api/dalia.js": {
+      "maxDuration": 60
+    },
     "api/sara.js": {
       "maxDuration": 60
     },
