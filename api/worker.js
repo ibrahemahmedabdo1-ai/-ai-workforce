@@ -4,6 +4,138 @@ import { generate, modelChain } from "./_lib/gemini.js";
 
 export const config = { maxDuration: 60 };
 
+ 
+async function ensureShiftAutomation(sql, ownerId) {
+  await sql\`
+    WITH clocked AS (
+      SELECT s.*, a.name, a.role, a.instructions,
+        now() AT TIME ZONE s.timezone AS local_now,
+        EXTRACT(ISODOW FROM (now() AT TIME ZONE s.timezone))::int - 1 AS today_weekday,
+        EXTRACT(ISODOW FROM ((now() AT TIME ZONE s.timezone) - interval '1 day'))::int - 1 AS yesterday_weekday
+      FROM wf_shifts s
+      JOIN wf_agents a ON a.id=s.agent_id AND a.company_id=s.company_id
+      WHERE s.company_id='code-empire' AND a.project_id='proj-otpprovider'
+        AND s.active=true AND a.status='active'
+    ), active_shifts AS (
+      SELECT *, CASE
+        WHEN end_time <= start_time AND local_now::time < end_time THEN local_now::date - 1
+        ELSE local_now::date
+      END AS shift_date
+      FROM clocked
+      WHERE (
+        (end_time > start_time AND weekday=today_weekday AND local_now::time >= start_time AND local_now::time < end_time)
+        OR (end_time <= start_time AND weekday=today_weekday AND local_now::time >= start_time)
+        OR (end_time <= start_time AND weekday=yesterday_weekday AND local_now::time < end_time)
+      )
+    )
+    INSERT INTO wf_tasks(id,company_id,project_id,agent_id,title,description,priority,status,due_at,created_by)
+    SELECT
+      'shift_task_' || agent_id || '_' || to_char(shift_date,'YYYYMMDD'),
+      company_id,'proj-otpprovider',agent_id,
+      'مراجعة المناوبة اليومية — ' || name,
+      'راجع ملفات المعرفة والمهام المتاحة لمشروع OTPProvider. قدّم ملخص حالة دورك (' || role ||
+      ')، ما أمكن التحقق منه، المخاطر، الأولويات، وما يحتاج مراجعة بشرية. تعليمات الدور: ' ||
+      COALESCE(instructions,'') ||
+      '. ممنوع إرسال رسائل أو تعديل أرصدة أو بيانات أو تنفيذ إجراء خارجي أو مالي؛ اكتب تحليلاً ومسودة فقط.',
+      'normal','queued',
+      ((shift_date + CASE WHEN end_time <= start_time THEN 1 ELSE 0 END) + end_time) AT TIME ZONE timezone,
+      \${ownerId}
+    FROM active_shifts
+    ON CONFLICT (id) DO NOTHING
+  \`;
+
+  await sql\`
+    WITH clocked AS (
+      SELECT s.*, a.name, a.role,
+        now() AT TIME ZONE s.timezone AS local_now,
+        EXTRACT(ISODOW FROM (now() AT TIME ZONE s.timezone))::int - 1 AS today_weekday,
+        EXTRACT(ISODOW FROM ((now() AT TIME ZONE s.timezone) - interval '1 day'))::int - 1 AS yesterday_weekday
+      FROM wf_shifts s
+      JOIN wf_agents a ON a.id=s.agent_id AND a.company_id=s.company_id
+      WHERE s.company_id='code-empire' AND a.project_id='proj-otpprovider'
+        AND s.active=true AND a.status='active'
+    ), active_shifts AS (
+      SELECT *, CASE
+        WHEN end_time <= start_time AND local_now::time < end_time THEN local_now::date - 1
+        ELSE local_now::date
+      END AS shift_date
+      FROM clocked
+      WHERE (
+        (end_time > start_time AND weekday=today_weekday AND local_now::time >= start_time AND local_now::time < end_time)
+        OR (end_time <= start_time AND weekday=today_weekday AND local_now::time >= start_time)
+        OR (end_time <= start_time AND weekday=yesterday_weekday AND local_now::time < end_time)
+      )
+    )
+    INSERT INTO wf_daily_reports(id,company_id,agent_id,report_date,report_type,summary,completed_items,pending_items,evidence)
+    SELECT
+      'shift_start_' || agent_id || '_' || to_char(shift_date,'YYYYMMDD'),
+      company_id,agent_id,shift_date,'start',
+      'تسجيل بداية مناوبة ' || name || ' (' || role || ') من ' || start_time::text || ' إلى ' || end_time::text || ' — ' || timezone,
+      '[]'::jsonb,
+      COALESCE((
+        SELECT jsonb_agg(jsonb_build_object('id',t.id,'title',t.title,'status',t.status) ORDER BY t.created_at)
+        FROM wf_tasks t
+        WHERE t.company_id=active_shifts.company_id AND t.agent_id=active_shifts.agent_id
+          AND t.status IN ('queued','in_progress','blocked','review')
+          AND t.created_at >= ((shift_date + start_time) AT TIME ZONE timezone)
+          AND t.created_at < (((shift_date + CASE WHEN end_time <= start_time THEN 1 ELSE 0 END) + end_time) AT TIME ZONE timezone)
+      ),'[]'::jsonb),
+      jsonb_build_array(jsonb_build_object('shift_id',id,'start_time',start_time::text,'end_time',end_time::text,'timezone',timezone,'recorded_at',local_now))
+    FROM active_shifts
+    ON CONFLICT (company_id,agent_id,report_date,report_type) DO NOTHING
+  \`;
+
+  await sql\`
+    WITH clocked AS (
+      SELECT s.*, a.name, a.role,
+        now() AT TIME ZONE s.timezone AS local_now,
+        EXTRACT(ISODOW FROM (now() AT TIME ZONE s.timezone))::int - 1 AS today_weekday,
+        EXTRACT(ISODOW FROM ((now() AT TIME ZONE s.timezone) - interval '1 day'))::int - 1 AS yesterday_weekday
+      FROM wf_shifts s
+      JOIN wf_agents a ON a.id=s.agent_id AND a.company_id=s.company_id
+      WHERE s.company_id='code-empire' AND a.project_id='proj-otpprovider'
+        AND s.active=true AND a.status='active'
+    ), ended_shifts AS (
+      SELECT *, CASE WHEN end_time <= start_time THEN local_now::date - 1 ELSE local_now::date END AS shift_date
+      FROM clocked
+      WHERE local_now::time >= end_time
+        AND local_now::time < end_time + interval '2 hours'
+        AND (
+          (end_time > start_time AND weekday=today_weekday)
+          OR (end_time <= start_time AND weekday=yesterday_weekday)
+        )
+    )
+    INSERT INTO wf_daily_reports(id,company_id,agent_id,report_date,report_type,summary,completed_items,pending_items,evidence)
+    SELECT
+      'shift_end_' || agent_id || '_' || to_char(shift_date,'YYYYMMDD'),
+      company_id,agent_id,shift_date,'end',
+      'تقرير نهاية مناوبة ' || name || ' (' || role || '). مكتملة: ' ||
+      (SELECT count(*)::text FROM wf_tasks t WHERE t.company_id=ended_shifts.company_id AND t.agent_id=ended_shifts.agent_id
+        AND t.status='completed' AND t.created_at >= ((shift_date + start_time) AT TIME ZONE timezone)
+        AND t.created_at < (((shift_date + CASE WHEN end_time <= start_time THEN 1 ELSE 0 END) + end_time) AT TIME ZONE timezone)) ||
+      '؛ تحتاج متابعة/مراجعة: ' ||
+      (SELECT count(*)::text FROM wf_tasks t WHERE t.company_id=ended_shifts.company_id AND t.agent_id=ended_shifts.agent_id
+        AND t.status IN ('queued','in_progress','blocked','review') AND t.created_at >= ((shift_date + start_time) AT TIME ZONE timezone)
+        AND t.created_at < (((shift_date + CASE WHEN end_time <= start_time THEN 1 ELSE 0 END) + end_time) AT TIME ZONE timezone)),
+      COALESCE((
+        SELECT jsonb_agg(jsonb_build_object('id',t.id,'title',t.title,'status',t.status) ORDER BY t.updated_at DESC)
+        FROM wf_tasks t WHERE t.company_id=ended_shifts.company_id AND t.agent_id=ended_shifts.agent_id
+          AND t.status='completed' AND t.created_at >= ((shift_date + start_time) AT TIME ZONE timezone)
+          AND t.created_at < (((shift_date + CASE WHEN end_time <= start_time THEN 1 ELSE 0 END) + end_time) AT TIME ZONE timezone)
+      ),'[]'::jsonb),
+      COALESCE((
+        SELECT jsonb_agg(jsonb_build_object('id',t.id,'title',t.title,'status',t.status) ORDER BY t.updated_at DESC)
+        FROM wf_tasks t WHERE t.company_id=ended_shifts.company_id AND t.agent_id=ended_shifts.agent_id
+          AND t.status IN ('queued','in_progress','blocked','review')
+          AND t.created_at >= ((shift_date + start_time) AT TIME ZONE timezone)
+          AND t.created_at < (((shift_date + CASE WHEN end_time <= start_time THEN 1 ELSE 0 END) + end_time) AT TIME ZONE timezone)
+      ),'[]'::jsonb),
+      jsonb_build_array(jsonb_build_object('shift_id',id,'start_time',start_time::text,'end_time',end_time::text,'timezone',timezone,'recorded_at',local_now))
+    FROM ended_shifts
+    ON CONFLICT (company_id,agent_id,report_date,report_type) DO NOTHING
+  \`;
+}
+
 let githubOidcKeys = null;
 let githubOidcKeysExpiresAt = 0;
 
@@ -61,14 +193,14 @@ export default async function handler(req, res) {
   const githubAuthorized = cronAuthorized ? false : await verifyGitHubActionsOidc(auth);
   if (!cronAuthorized && !githubAuthorized) return res.status(401).json({ ok: false, error: "UNAUTHORIZED" });
   if (!process.env.WORKFORCE_DATABASE_URL) return res.status(503).json({ ok: false, error: "DATABASE_NOT_CONFIGURED" });
-  if (!process.env.GEMINI_API_KEY) return res.status(503).json({ ok: false, error: "AI_NOT_CONFIGURED" });
-
   const sql = neon(process.env.WORKFORCE_DATABASE_URL);
   let task, runId;
   try {
     const owners = await sql`SELECT id FROM wf_users WHERE role='owner' AND status='active' ORDER BY created_at ASC LIMIT 2`;
     if (owners.length !== 1) return res.status(503).json({ ok: false, error: "OWNER_MAPPING_INVALID" });
     const owner = owners[0].id;
+    await ensureShiftAutomation(sql, owner);
+    if (!process.env.GEMINI_API_KEY) return res.status(503).json({ ok: false, error: "AI_NOT_CONFIGURED" });
     // Recover leases left behind by a crashed invocation. A normal model run is
     // bounded to seconds, so a 20-minute in_progress task is stale.
     await sql`UPDATE wf_runs r SET status='failed',error='WORKER_LEASE_EXPIRED',finished_at=now()
