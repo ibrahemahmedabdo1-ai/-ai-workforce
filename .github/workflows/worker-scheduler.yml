@@ -1,0 +1,34 @@
+name: Hourly AI Workforce Worker
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ai-workforce-hourly-worker
+  cancel-in-progress: false
+
+jobs:
+  run-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Invoke production worker with GitHub OIDC
+        env:
+          ACTIONS_ID_TOKEN_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
+        run: |
+          set -euo pipefail
+          TOKEN_RESPONSE="$(curl -fsSL \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https://ai-workforce-free.vercel.app")"
+          TOKEN="$(printf '%s' "$TOKEN_RESPONSE" | jq -r '.value')"
+          test -n "$TOKEN"
+          curl -fsS -o /dev/null -w 'worker_http_status=%{http_code}\n' \
+            -X POST "https://ai-workforce-free.vercel.app/api/worker" \
+            -H "Authorization: Bearer ${TOKEN}"
