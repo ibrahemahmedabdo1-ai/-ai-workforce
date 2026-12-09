@@ -22,7 +22,7 @@
       <div class="notice">البيانات الحساسة ومفاتيح API وكلمات المرور ممنوع إدخالها. سارة الشخصية لها مساحة مستقلة. مهام فريق الشركة تُحفظ في قاعدة البيانات وتُشغّل عند الطلب؛ لا توجد إجراءات خارجية تلقائية أو اتصال مباشر بأنظمة الإنتاج.</div>
     </section>`);
   const choices = $("#agentChoices");
-  choices.innerHTML = teamRoles.map(r => '<button class="agent-choice '+(r[0]===state.employee?'active':'')+'" data-employee="'+r[0]+'"><b>'+esc(r[1])+'</b><small>'+esc(r[2])+'</small></button>').join("");
+  choices.innerHTML = teamRoles.map(r => '<button class="agent-choice '+(r[0]===state.employee?'active':'')+'" data-employee="'+r[0]+'"><img src="'+AWAvatar.url({id:r[0],name:r[1],nationality:r[0]==="e3"?"بريطانية":"مصري"})+'" alt=""><span><b>'+esc(r[1])+'</b><small>'+esc(r[2])+'</small></span></button>').join("");
 
   $("#agentAccessCode").value = state.accessCode;
   async function loadCompanies() {
