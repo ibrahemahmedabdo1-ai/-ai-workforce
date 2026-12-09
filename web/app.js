@@ -1,7 +1,7 @@
 const seedEmployees=[
 ["e0","عمر","مدير التشغيل","الإدارة"],["e1","ليلى","دعم عربي أول","الدعم"],["e2","كريم","دعم عربي ثانٍ","الدعم"],["e3","Emma","English Support","الدعم"],["e4","نور","متابعة التذاكر","الدعم"],["e5","أحمد","تشغيل OTP","التشغيل"],["e6","مريم","WhatsApp والموردون","التشغيل"],["e7","يوسف","فشل التسليم","التشغيل"],["e8","سلمى","المدفوعات","المالية"],["e9","محمود","المحافظ والفواتير","المالية"],["e10","جنى","متابعة العملاء","الدعم"],["e11","زياد","مراقبة النظام","المراقبة والأمن"],["e12","خالد","الأمن والاحتيال","المراقبة والأمن"],["e13","دينا","الجودة والاختبارات","الجودة والنمو"],["e14","مصطفى","المراجعة المالية","المالية"],["e15","ملك","التسويق والمبيعات","الجودة والنمو"],["e16","سارة","السكرتيرة الشخصية","شخصي"]
 ].map((x)=>({id:x[0],name:x[1],role:x[2],dept:x[3],personal:x[0]==="e16"}));
-const state={employees:seedEmployees,tasks:[],files:[],approvals:[],runs:[],audit:[],shifts:[],companies:[],projects:[],remote:false};
+const state={employees:[],tasks:[],files:[],approvals:[],runs:[],audit:[],shifts:[],companies:[],projects:[],remote:false};
 const $=s=>document.querySelector(s);
 const labels={queued:"بانتظار التشغيل",in_progress:"قيد التنفيذ",review:"بانتظار المراجعة",completed:"مكتملة",blocked:"متوقفة",cancelled:"ملغاة"};
 const priorities={urgent:"عاجلة",high:"عالية",normal:"عادية"};
@@ -16,9 +16,9 @@ function taskRow(t){const status=t.status||"queued";return '<div class="task-row
 function render(){
  const count=state.employees.filter(e=>!e.personal).length,open=state.tasks.filter(t=>!["completed","cancelled"].includes(t.status)).length;
  $("#employeeCount").textContent=count;$("#statEmployees").textContent=count;$("#statTasks").textContent=open;$("#statApprovals").textContent=state.approvals.filter(a=>a.status==="pending").length;$("#approvalCount").textContent=state.approvals.filter(a=>a.status==="pending").length;$("#statKnowledge").textContent=state.files.length;$("#reportEmployees").textContent=count;$("#reportTasks").textContent=state.tasks.length;$("#reportDone").textContent=state.tasks.filter(t=>t.status==="completed").length;$("#reportFiles").textContent=state.files.length;
- $("#featuredEmployees").innerHTML=state.employees.slice(0,6).map(employeeCard).join("");
+ $("#featuredEmployees").innerHTML=state.employees.length?state.employees.slice(0,6).map(employeeCard).join(""):'<div class="panel empty">جارٍ تحميل الموظفين من قاعدة البيانات.</div>';
  const q=($("#employeeSearch")?.value||"").toLowerCase(),f=$("#employeeFilter")?.value||"all";
- $("#employeeList").innerHTML=state.employees.filter(e=>(f==="all"||e.dept===f)&&[e.name,e.role,e.dept].join(" ").toLowerCase().includes(q)).map(employeeCard).join("")||'<div class="panel empty">لا توجد نتائج.</div>';
+ $("#employeeList").innerHTML=state.employees.filter(e=>(f==="all"||e.dept===f)&&[e.name,e.role,e.dept].join(" ").toLowerCase().includes(q)).map(employeeCard).join("")||'<div class="panel empty">لا توجد بيانات موظفين محملة حالياً.</div>';
  $("#taskList").innerHTML=state.tasks.length?state.tasks.map(taskRow).join(""):'<div class="empty">لا توجد مهام مسجلة في قاعدة بيانات الفريق.</div>';
  $("#recentTasks").className="panel"+(state.tasks.length?"":" empty");$("#recentTasks").innerHTML=state.tasks.length?state.tasks.slice(0,4).map(t=>'<div class="task-row"><div><b>'+esc(t.title)+'</b><small>'+esc(state.employees.find(e=>e.id===t.agent_id)?.name||"غير محدد")+'</small></div><span class="pill">'+esc(labels[t.status]||t.status)+'</span></div>').join(""):"لا توجد مهام بعد.";
  $("#knowledgeList").innerHTML=state.files.length?state.files.map(x=>'<div class="file-row"><div><b>▤ '+esc(x.filename)+'</b><small>'+esc(((x.size_bytes||0)/1024).toFixed(1)+" KB")+' • '+esc(x.created_at?new Date(x.created_at).toLocaleString("ar-EG"):"") +'</small></div><span class="pill">محفوظ سحابياً</span></div>').join(""):"لم تتم إضافة ملفات بعد.";
