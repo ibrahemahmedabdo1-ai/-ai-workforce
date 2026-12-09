@@ -11,12 +11,12 @@
   const gradeLabels={"Junior":"مبتدئ","Mid-Level":"متوسط","Senior":"خبير","Expert":"خبير متقدم","Lead":"قيادي"};
   const nav=$('[data-view="office"]');
   if(!nav||$("#view-hr"))return;
-  if(!$(`[data-view="hr"]`)) nav.insertAdjacentHTML("afterend",'<button class="nav" data-view="hr">♙ <span>الموارد البشرية</span><em>22</em></button>');
+  if(!$(`[data-view="hr"]`)) nav.insertAdjacentHTML("afterend",'<button class="nav" data-view="hr">♙ <span>الموارد البشرية</span><em id="hrNavCount">0</em></button>');
   const main=$("main.main");
   main.insertAdjacentHTML("beforeend",`
     <section id="view-hr" class="view">
       <div class="toolbar"><div><h2>الموارد البشرية — Code Empire</h2><p>ملفات تعريف وسير افتراضية لوكلاء الذكاء الاصطناعي، مع درجات وميزانيات وسجل ترقيات.</p></div><button class="secondary" id="hrRefresh">تحديث القائمة</button></div>
-      <div class="notice">تنبيه: هذه شخصيات اصطناعية وليست موظفين بشريين. الصور رمزية، والعمر والجنسية والتعليم والخبرة بيانات تمثيلية وليست هويات أو شهادات حقيقية. المبالغ ميزانيات تشغيل افتراضية وليست رواتب مدفوعة.</div>
+      <div class="notice">تنبيه: هذه شخصيات اصطناعية وليست موظفين بشريين. الصور المرفوعة تمثيلية لملفات وكلاء الذكاء الاصطناعي ولا تثبت هوية موظفين بشريين. العمر والجنسية والتعليم والخبرة بيانات تمثيلية وليست هويات أو شهادات حقيقية. المبالغ ميزانيات تشغيل افتراضية وليست رواتب مدفوعة.</div>
       <div class="hr-stats" id="hrStats"></div>
       <div class="hr-company-tree" id="hrCompanyTree"><div class="panel empty">جارٍ تحميل الشركات والمشروعات الفعلية...</div></div>
       <div class="hr-filters"><input id="hrSearch" placeholder="ابحث بالاسم أو الدور أو المهارات"><select id="hrDepartment"><option value="all">كل الأقسام</option></select></div>
@@ -27,6 +27,7 @@
   async function api(action,payload={}){const r=await fetch(location.origin+"/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":code()},body:JSON.stringify({action,...payload,companyId:company()})});const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر الاتصال بالموارد البشرية");return d}
   function personPhoto(e){return avatarUrl(e)}
   function render(){
+    const navCount=$("#hrNavCount");if(navCount)navCount.textContent=String(employees.length);
     const total=employees.reduce((s,e)=>s+Number(e.monthly_budget_usd||0),0);
     const avg=employees.length?total/employees.length:0;
     $("#hrStats").innerHTML='<div><b>'+employees.length+'</b><small>وكلاء في الشركة النشطة</small></div><div><b>$'+total.toLocaleString("en-US")+'</b><small>إجمالي الميزانية الشهرية</small></div><div><b>$'+avg.toFixed(0)+'</b><small>متوسط الميزانية لكل وكيل</small></div><div><b>'+employees.filter(e=>e.grade==="Senior"||e.grade==="Expert"||e.grade==="Lead").length+'</b><small>درجات متقدمة</small></div>';
