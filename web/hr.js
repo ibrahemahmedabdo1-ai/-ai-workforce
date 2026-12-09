@@ -2,7 +2,7 @@
   const $=s=>document.querySelector(s);
   const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const code=()=>localStorage.getItem("aw_access_code")||"";
-  const company=()=>localStorage.getItem("aw_company_id")||"otpprovider";
+  const company=()=>localStorage.getItem("aw_company_id")||"code-empire";
   let employees=[];
   let activeAgentId=null;
   function avatarUrl(person){return window.AWAvatar.url(person)}
@@ -15,7 +15,7 @@
   const main=$("main.main");
   main.insertAdjacentHTML("beforeend",`
     <section id="view-hr" class="view">
-      <div class="toolbar"><div><h2>الموارد البشرية — Code Empire / OTPProvider</h2><p>ملفات تعريف وسير افتراضية لوكلاء الذكاء الاصطناعي، مع درجات وميزانيات وسجل ترقيات.</p></div><button class="secondary" id="hrRefresh">تحديث القائمة</button></div>
+      <div class="toolbar"><div><h2>الموارد البشرية — Code Empire</h2><p>ملفات تعريف وسير افتراضية لوكلاء الذكاء الاصطناعي، مع درجات وميزانيات وسجل ترقيات.</p></div><button class="secondary" id="hrRefresh">تحديث القائمة</button></div>
       <div class="notice">تنبيه: هذه شخصيات اصطناعية وليست موظفين بشريين. الصور رمزية، والعمر والجنسية والتعليم والخبرة بيانات تمثيلية وليست هويات أو شهادات حقيقية. المبالغ ميزانيات تشغيل افتراضية وليست رواتب مدفوعة.</div>
       <div class="hr-stats" id="hrStats"></div>
       <div class="hr-company-tree" id="hrCompanyTree"><div class="panel empty">جارٍ تحميل الشركات والمشروعات الفعلية...</div></div>
