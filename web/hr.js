@@ -5,8 +5,7 @@
   const company=()=>localStorage.getItem("aw_company_id")||"otpprovider";
   let employees=[];
   let activeAgentId=null;
-  function nationalityTone(n){const s=String(n||"").toLowerCase();if(/مصر|مصري|مصرية|السعود|إمارات|أردن|لبنان|مغرب|تونس|عراق|سوريا|يمن|قطر|كويت|عمان|بحرين|egypt|arab|saudi|emirati|jordan|lebanon|morocc|tunis|iraq|syria|yemen|qatar|kuwait|oman/.test(s))return "ae5d29";if(/نيجير|غانا|كينيا|أفريقيا|niger|ghana|kenya|africa/.test(s))return "614335";if(/الهند|باكستان|بنغلادش|إندونيس|india|pakistan|bangladesh|indonesia/.test(s))return "ae5d29";if(/اليابان|كوريا|الصين|تايلند|فيتنام|japan|korea|china|thailand|vietnam/.test(s))return "edb98a";if(/روسيا|ألمانيا|فرنسا|إسبانيا|بريطانيا|المملكة المتحدة|كندا|بولندا|أوكرانيا|تركيا|russia|german|france|spain|brit|canada|poland|ukraine|turkey/.test(s))return "ffdbb4";if(/البرازيل|المكسيك|كولومبيا|brazil|mexic|colombia/.test(s))return "d08b5b";return "d08b5b";}
-  function avatarUrl(person){const p=person.profile_json||person.profile||{};const n=p.nationality||person.nationality||"";const custom=p.photoUrl||person.photo||"";if(custom&&!/randomuser\.me|dicebear\.com/.test(custom))return custom;const seed=encodeURIComponent((person.id||"agent")+"-"+(p.fullName||person.name||"AI"));return "https://api.dicebear.com/9.x/avataaars/svg?seed="+seed+"&skinColor="+nationalityTone(n)+"&backgroundColor=1b2b42";}
+  function avatarUrl(person){return window.AWAvatar.url(person)};const n=p.nationality||person.nationality||"";const custom=p.photoUrl||person.photo||"";if(custom&&!/randomuser\.me|dicebear\.com/.test(custom))return custom;const seed=encodeURIComponent((person.id||"agent")+"-"+(p.fullName||person.name||"AI"));return "https://api.dicebear.com/9.x/avataaars/svg?seed="+seed+"&skinColor="+nationalityTone(n)+"&backgroundColor=1b2b42";}
   
   const flag=n=>({"مصر":"🇪🇬","السعودية":"🇸🇦","كندا":"🇨🇦","اليابان":"🇯🇵","إندونيسيا":"🇮🇩","روسيا":"🇷🇺","البرازيل":"🇧🇷","الإمارات":"🇦🇪","ألمانيا":"🇩🇪","نيجيريا":"🇳🇬","إسبانيا":"🇪🇸","فرنسا":"🇫🇷","الأردن":"🇯🇴","المملكة المتحدة":"🇬🇧","المغرب":"🇲🇦","الهند":"🇮🇳","تونس":"🇹🇳","تركيا":"🇹🇷","لبنان":"🇱🇧","بولندا":"🇵🇱"}[n]||"🌐");
   const gradeLabels={"Junior":"مبتدئ","Mid-Level":"متوسط","Senior":"خبير","Expert":"خبير متقدم","Lead":"قيادي"};
@@ -67,8 +66,7 @@
       if(!isActive)status.textContent+=" · الموظف غير نشط";
     }catch(err){status.textContent="تعذر تحميل الحضور: "+err.message;checkIn.disabled=true;checkOut.disabled=true}
   }
-  $("#hrCheckIn").onclick=async()=>{const btn=$("#hrCheckIn");btn.disabled=true;try{await api("attendance.checkin",{agentId:activeAgentId});await loadAttendance(activeAgentId,true)}catch(err){alert(err.message);await loadAttendance(activeAgentId,false)}};
-  $("#hrCheckOut").onclick=async()=>{const btn=$("#hrCheckOut");btn.disabled=true;try{await api("attendance.checkout",{agentId:activeAgentId});await loadAttendance(activeAgentId,true)}catch(err){alert(err.message);await loadAttendance(activeAgentId,true)}};
+  $("#hrFormBody").addEventListener("click",async e=>{const checkIn=e.target.closest("#hrCheckIn"),checkOut=e.target.closest("#hrCheckOut");if(!checkIn&&!checkOut)return;const btn=checkIn||checkOut;btn.disabled=true;try{await api(checkIn?"attendance.checkin":"attendance.checkout",{agentId:activeAgentId});await loadAttendance(activeAgentId,true)}catch(err){alert(err.message);await loadAttendance(activeAgentId,true)}});
   $("#hrGrid").addEventListener("click",e=>{const b=e.target.closest("[data-hr-id]");if(b)openProfile(b.dataset.hrId)});
   $("#hrSearch").addEventListener("input",render);$("#hrDepartment").addEventListener("change",render);
   $("#hrRefresh").onclick=refresh;$("#hrClose").onclick=()=>$("#hrDialog").close();$("#hrCancel").onclick=()=>$("#hrDialog").close();
