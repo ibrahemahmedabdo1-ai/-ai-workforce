@@ -88,7 +88,6 @@ export default async function handler(req,res){
    const reason=String(b.reason||"مراجعة وتحديث ملف الموظف").trim().slice(0,300);
    const allowedGrades=["Junior","Mid-Level","Senior","Expert","Lead"];
    if(!agentId||!allowedGrades.includes(grade)||!Number.isFinite(years)||years<0||years>30||!Number.isFinite(budget)||budget<0||budget>10000)return res.status(400).json({ok:false,error:"INVALID_HR_UPDATE"});
-   const previousProfile=previous[0].profile_json||{};
    const previous=await sql`SELECT monthly_budget_usd,profile_json FROM wf_agent_profiles WHERE agent_id=${agentId} AND company_id=${company}`;
    if(!previous.length)return res.status(404).json({ok:false,error:"HR_PROFILE_NOT_FOUND"});
    const previousProfile=previous[0].profile_json||{};
