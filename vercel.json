@@ -35,7 +35,7 @@
   "redirects": [
     {
       "source": "/",
-      "destination": "/sara.html",
+      "destination": "/index.html",
       "permanent": false
     }
   ]
