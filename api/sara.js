@@ -82,8 +82,8 @@ export default async function handler(req,res){
             workforceSql`SELECT k.company_id,c.name company_name,k.filename,k.mime_type,k.size_bytes,k.created_at FROM wf_knowledge_files k JOIN wf_companies c ON c.id=k.company_id WHERE EXISTS(SELECT 1 FROM wf_memberships m WHERE m.company_id=c.id AND m.user_id=${workforceOwner} AND m.status='active') ORDER BY k.created_at DESC LIMIT 60`,
             workforceSql`SELECT k.company_id,k.filename,k.mime_type,k.content_base64 FROM wf_knowledge_files k JOIN wf_companies c ON c.id=k.company_id WHERE EXISTS(SELECT 1 FROM wf_memberships m WHERE m.company_id=c.id AND m.user_id=${workforceOwner} AND m.status='active') AND k.mime_type IN ('text/plain','text/markdown','application/json','text/csv') ORDER BY k.created_at DESC LIMIT 12`
           ]);
-          const requestedCompany=String(body.companyId||"otpprovider");
-          const selectedCompany=companies.find(x=>x.id===requestedCompany)||companies.find(x=>x.id==="otpprovider")||companies[0]||null;
+          const requestedCompany=String(body.companyId||"code-empire");
+          const selectedCompany=companies.find(x=>x.id===requestedCompany)||companies.find(x=>x.id==="code-empire")||companies[0]||null;
           let remainingKnowledge=14000;const knowledgeContent=[];for(const file of knowledgeText){if(remainingKnowledge<=0)break;const content=Buffer.from(file.content_base64||"","base64").toString("utf8").slice(0,Math.min(2500,remainingKnowledge));if(content){knowledgeContent.push({company_id:file.company_id,filename:file.filename,mime_type:file.mime_type,content});remainingKnowledge-=content.length;}}
           companyContext={available:true,selectedCompany,companies,projects,employees:agents,tasks,reports,attendance,shifts,pendingApprovals:approvals,meetings,recentRuns:runs,knowledgeFiles:knowledge,knowledgeContent};
           let matches=await workforceSql`SELECT file_path,line_start,line_end,content FROM wf_code_knowledge_chunks WHERE search_vector @@ plainto_tsquery('simple',${message}) ORDER BY created_at DESC LIMIT 6`;
