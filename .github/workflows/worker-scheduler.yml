@@ -1,6 +1,7 @@
 name: 15-Minute AI Workforce Worker
 # Runs on a public repository schedule; no always-on paid server is required.
 # Authenticated with GitHub OIDC; processes a small capped batch per run.
+# Post-deployment smoke trigger for the repaired production worker (2026-12-10).
 
 on:
   push:
