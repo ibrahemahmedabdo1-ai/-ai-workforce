@@ -1,5 +1,5 @@
 name: Hourly AI Workforce Worker
-# Runs the analysis-only task queue hourly; GitHub OIDC authenticates each call.
+# Authenticated with GitHub OIDC; processes a small capped batch per run.
 
 on:
   push:
@@ -22,9 +22,10 @@ concurrency:
 jobs:
   run-worker:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
-      - name: Invoke production worker with GitHub OIDC
+      - name: Drain up to four queued tasks with OIDC
+        shell: bash
         run: |
           set -euo pipefail
           TOKEN_RESPONSE="$(curl -fsSL \
@@ -32,6 +33,16 @@ jobs:
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https://ai-workforce-free.vercel.app")"
           TOKEN="$(printf '%s' "$TOKEN_RESPONSE" | jq -r '.value')"
           test -n "$TOKEN"
-          curl -fsS -o /dev/null -w 'worker_http_status=%{http_code}\n' \
-            -X POST "https://ai-workforce-free.vercel.app/api/worker" \
-            -H "Authorization: Bearer ${TOKEN}"
+          for attempt in 1 2 3 4; do
+            RESPONSE="$(curl --fail-with-body --silent --show-error \
+              --max-time 40 \
+              --request POST \
+              --header "Authorization: Bearer $TOKEN" \
+              https://ai-workforce-free.vercel.app/api/worker)"
+            echo "$RESPONSE"
+            PROCESSED="$(printf '%s' "$RESPONSE" | jq -r '.processed // 0')"
+            if [ "$PROCESSED" != "1" ]; then
+              echo "No more queued tasks; stopping batch."
+              break
+            fi
+          done
