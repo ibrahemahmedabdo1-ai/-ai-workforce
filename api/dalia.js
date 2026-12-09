@@ -90,7 +90,14 @@ export default async function handler(req, res) {
         system: PERSONA + "\n\n" + RESPONSE_FORMAT + "\n\nالسياق الخاص بداليا فقط: " + context,
         contents: [{ role: "user", parts: [{ text: message }] }],
         generationConfig: { temperature: 0.9, maxOutputTokens: 1200, responseMimeType: "application/json" },
-      }, { onAttempt: (a) => console.log("dalia.model", JSON.stringify(a)) });
+      }, {
+        // Use the model proven fast in production first and cap slow attempts.
+        models: ["gemini-3.6-flash", "gemini-3.8-flash"],
+        attemptsPerModel: 1,
+        requestTimeoutMs: 8000,
+        totalBudgetMs: 18000,
+        onAttempt: (a) => console.log("dalia.model", JSON.stringify(a))
+      });
       if (!result.ok) {
         // Nothing is stored on failure, so a retry cannot duplicate the message.
         return res.status(result.kind === "config" ? 503 : result.kind === "quota" ? 429 : 502)
