@@ -24,9 +24,6 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Invoke production worker with GitHub OIDC
-        env:
-          ACTIONS_ID_TOKEN_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
-          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
         run: |
           set -euo pipefail
           TOKEN_RESPONSE="$(curl -fsSL \
