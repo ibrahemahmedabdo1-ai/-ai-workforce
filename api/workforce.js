@@ -32,7 +32,7 @@ export default async function handler(req,res){
   const membership=await sql`SELECT c.id FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' WHERE c.id=${company} AND c.status='active' LIMIT 1`;
   if(!membership.length)return res.status(403).json({ok:false,error:"COMPANY_ACCESS_DENIED",message:"لا تملك صلاحية الوصول إلى هذه الشركة."});
   if(b.action==="projects.list"){
-   const projects=await sql`SELECT p.id,p.company_id,p.name,p.description,p.status,c.name company_name FROM wf_projects p JOIN wf_companies c ON c.id=p.company_id WHERE p.status='active' AND (p.company_id=${company} OR p.company_id=(SELECT parent_company_id FROM wf_companies WHERE id=${company}) OR EXISTS(SELECT 1 FROM wf_companies child WHERE child.parent_company_id=${company} AND child.id=p.company_id)) ORDER BY c.name,p.name`;
+   const projects=await sql`SELECT p.id,p.company_id,p.name,p.description,p.status,c.name company_name FROM wf_projects p JOIN wf_companies c ON c.id=p.company_id WHERE p.status='active' AND (p.company_id=${company} OR EXISTS(SELECT 1 FROM wf_companies child WHERE child.parent_company_id=${company} AND child.id=p.company_id)) ORDER BY c.name,p.name`;
    return res.status(200).json({ok:true,projects});
   }
   if(b.action==="project.create"){
