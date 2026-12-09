@@ -115,7 +115,7 @@ export default async function handler(req, res) {
       "Return JSON only with keys language and draft."
     ].join("\n");
     const preferred = employee.profile_json?.modelId;
-    const allowed = ["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-3.8-flash"];
+    const allowed = ["gemini-3.8-flash","gemini-3.6-flash"];
     const models = allowed.includes(preferred) ? [preferred, ...modelChain().filter((m) => m !== preferred)] : modelChain();
     const result = await generate({
       system,
