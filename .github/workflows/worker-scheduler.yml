@@ -1,6 +1,11 @@
 name: Hourly AI Workforce Worker
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/worker-scheduler.yml
   schedule:
     - cron: "0 * * * *"
   workflow_dispatch:
