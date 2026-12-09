@@ -57,7 +57,7 @@
     const code=localStorage.getItem("aw_access_code")||"";
     if(!code){$("#officeGrid").innerHTML='<div class="panel empty">أدخل رمز الوصول من تبويب تشغيل الموظفين لتحميل حالات الفريق.</div>';return}
     try{
-      const r=await fetch(location.origin+"/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":code},body:JSON.stringify({action:"office.snapshot",companyId:localStorage.getItem("aw_company_id")||"otpprovider"})});
+      const r=await fetch(location.origin+"/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":code},body:JSON.stringify({action:"office.snapshot",companyId:localStorage.getItem("aw_company_id")||"code-empire"})});
       const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر تحميل حالة المكتب");
       lastSnapshot=d.agents||[];draw();
     }catch(e){$("#officeGrid").innerHTML='<div class="panel empty">'+esc(e.message)+'</div>';}
