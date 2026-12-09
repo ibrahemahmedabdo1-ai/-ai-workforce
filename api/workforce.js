@@ -88,6 +88,7 @@ export default async function handler(req,res){
    const reason=String(b.reason||"مراجعة وتحديث ملف الموظف").trim().slice(0,300);
    const allowedGrades=["Junior","Mid-Level","Senior","Expert","Lead"];
    if(!agentId||!allowedGrades.includes(grade)||!Number.isFinite(years)||years<0||years>30||!Number.isFinite(budget)||budget<0||budget>10000)return res.status(400).json({ok:false,error:"INVALID_HR_UPDATE"});
+   const previousProfile=previous[0].profile_json||{};
    const safeProfile={
     fullName:String(profile.fullName||'').slice(0,100),
     age:profile.age===null||profile.age===undefined||String(profile.age).trim()===""?null:(Number.isFinite(Number(profile.age))?Math.max(18,Math.min(90,Number(profile.age))):null),
@@ -98,7 +99,7 @@ export default async function handler(req,res){
     languages:Array.isArray(profile.languages)?profile.languages.map(x=>String(x).slice(0,40)).slice(0,10):[],
     skills:Array.isArray(profile.skills)?profile.skills.map(x=>String(x).slice(0,80)).slice(0,20):[],
     bio:String(profile.bio||"").slice(0,1200),
-    photoUrl:String(profile.photoUrl||"").slice(0,500),
+    photoUrl:String(profile.photoUrl||previousProfile.photoUrl||"").slice(0,200000),
     modelId:["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-3.8-flash"].includes(String(profile.modelId||previous[0]?.profile_json?.modelId||""))?String(profile.modelId||previous[0]?.profile_json?.modelId):"gemini-3.5-flash-lite",
     profileDisclaimer:"شخصية افتراضية لوكيل ذكاء اصطناعي؛ ليست بيانات موظف بشري أو مؤهلات حقيقية."
    };
