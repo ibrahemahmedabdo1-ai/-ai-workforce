@@ -6,7 +6,7 @@ export const config = { maxDuration: 60 };
 
  
 async function ensureShiftAutomation(sql, ownerId) {
-  await sql\`
+  await sql`
     WITH clocked AS (
       SELECT s.*, a.name, a.role, a.instructions,
         now() AT TIME ZONE s.timezone AS local_now,
@@ -42,9 +42,9 @@ async function ensureShiftAutomation(sql, ownerId) {
       \${ownerId}
     FROM active_shifts
     ON CONFLICT (id) DO NOTHING
-  \`;
+  `;
 
-  await sql\`
+  await sql`
     WITH clocked AS (
       SELECT s.*, a.name, a.role,
         now() AT TIME ZONE s.timezone AS local_now,
@@ -83,9 +83,9 @@ async function ensureShiftAutomation(sql, ownerId) {
       jsonb_build_array(jsonb_build_object('shift_id',id,'start_time',start_time::text,'end_time',end_time::text,'timezone',timezone,'recorded_at',local_now))
     FROM active_shifts
     ON CONFLICT (company_id,agent_id,report_date,report_type) DO NOTHING
-  \`;
+  `;
 
-  await sql\`
+  await sql`
     WITH clocked AS (
       SELECT s.*, a.name, a.role,
         now() AT TIME ZONE s.timezone AS local_now,
@@ -133,7 +133,7 @@ async function ensureShiftAutomation(sql, ownerId) {
       jsonb_build_array(jsonb_build_object('shift_id',id,'start_time',start_time::text,'end_time',end_time::text,'timezone',timezone,'recorded_at',local_now))
     FROM ended_shifts
     ON CONFLICT (company_id,agent_id,report_date,report_type) DO NOTHING
-  \`;
+  `;
 }
 
 let githubOidcKeys = null;
