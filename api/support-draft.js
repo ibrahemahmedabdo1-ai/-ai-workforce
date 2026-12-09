@@ -24,11 +24,11 @@ function authorized(header, expected) {
 
 function redact(value) {
   return String(value || "")
-    .replace(/Bearer\\s+[A-Za-z0-9._~+/-]+=*/gi, "[REDACTED AUTH]")
-    .replace(/\\b(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|password|secret)\\s*[:=]\\s*[^\\s,;]+/gi, "[REDACTED CREDENTIAL]")
-    .replace(/\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi, "[REDACTED EMAIL]")
-    .replace(/\\b\\+?\\d[\\d ().-]{7,}\\d\\b/g, "[REDACTED PHONE]")
-    .replace(/\\b\\d{4,8}\\b/g, "[REDACTED CODE]")
+    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, "[REDACTED AUTH]")
+    .replace(/\b(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|password|secret)\s*[:=]\s*[^\s,;]+/gi, "[REDACTED CREDENTIAL]")
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[REDACTED EMAIL]")
+    .replace(/\b\+?\d[\d ().-]{7,}\d\b/g, "[REDACTED PHONE]")
+    .replace(/\b\d{4,8}\b/g, "[REDACTED CODE]")
     .slice(0, 1600);
 }
 
