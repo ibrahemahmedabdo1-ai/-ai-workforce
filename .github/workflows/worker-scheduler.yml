@@ -34,14 +34,23 @@ jobs:
           TOKEN="$(printf '%s' "$TOKEN_RESPONSE" | jq -r '.value')"
           test -n "$TOKEN"
           for attempt in 1 2 3 4; do
-            RESPONSE="$(curl --fail-with-body --silent --show-error \
-              --max-time 40 \
+            HTTP_RESULT="$(curl --silent --show-error --max-time 40 --write-out $'\\n%{http_code}' \
               --request POST \
               --header "Authorization: Bearer $TOKEN" \
-              https://ai-workforce-free.vercel.app/api/worker)"
+              https://ai-workforce-free.vercel.app/api/worker || true)"
+            HTTP_STATUS="${HTTP_RESULT##*$'\\n'}"
+            RESPONSE="${HTTP_RESULT%$'\\n'*}"
             echo "$RESPONSE"
+            if [[ "$HTTP_STATUS" == "502" ]]; then
+              echo "Worker marked this task failed; continuing to the next queued task."
+              continue
+            fi
+            if [[ "$HTTP_STATUS" != "200" ]]; then
+              echo "Worker returned HTTP $HTTP_STATUS; stopping batch."
+              exit 1
+            fi
             PROCESSED="$(printf '%s' "$RESPONSE" | jq -r '.processed // 0')"
-            if [ "$PROCESSED" != "1" ]; then
+            if [[ "$PROCESSED" != "1" ]]; then
               echo "No more queued tasks; stopping batch."
               break
             fi
