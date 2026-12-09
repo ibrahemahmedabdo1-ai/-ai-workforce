@@ -105,7 +105,7 @@ export default async function handler(req, res) {
       VALUES(${runId},${task.company_id},${task.id},${task.agent_id || null},'running',
       ${JSON.stringify({title:task.title,description:task.description,source:"scheduled_worker"})}::jsonb,now())`;
     const knowledge = await sql`SELECT filename,mime_type,content_base64 FROM wf_knowledge_files
-      WHERE company_id=${task.company_id} AND mime_type IN ('text/plain','text/markdown','application/json','text/csv')
+      WHERE company_id=${task.company_id} AND (project_id IS NULL OR project_id=${task.project_id}) AND (agent_id IS NULL OR agent_id=${task.agent_id}) AND mime_type IN ('text/plain','text/markdown','application/json','text/csv')
       ORDER BY created_at DESC LIMIT 10`;
     let context = "";
     for (const f of knowledge) {
