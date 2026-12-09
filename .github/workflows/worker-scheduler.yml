@@ -1,4 +1,5 @@
 name: Hourly AI Workforce Worker
+# Runs the analysis-only task queue hourly; GitHub OIDC authenticates each call.
 
 on:
   push:
