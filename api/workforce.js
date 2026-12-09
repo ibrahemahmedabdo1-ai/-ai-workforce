@@ -1,7 +1,7 @@
 import { generate, modelChain } from "./_lib/gemini.js";
 import { neon } from "@neondatabase/serverless";
 import { randomUUID } from "node:crypto";
-import { createTaskAtomic, normalizeTaskInput, TaskInputError } from "./_lib/task-create.js";
+import { createTaskAtomic, normalizeTaskInput, InputError, classifyDbError, logStorageError } from "./_lib/task-create.js";
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'owner',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 export default async function handler(req,res){
@@ -184,14 +184,8 @@ export default async function handler(req,res){
    return res.status(200).json({ok:true,file:rows[0]||null});
   }
   if(b.action==="task.create"){
-   let input;
-   try { input=normalizeTaskInput(b); }
-   catch(e) {
-    if(e instanceof TaskInputError)return res.status(400).json({ok:false,error:e.error,message:e.userMessage});
-    throw e;
-   }
-   if(sensitiveInput.test(input.title+" "+input.description)||/(?:otp|verification|access)\s*(?:code|pin)[^\n]{0,30}\b\d{4,8}\b/i.test(input.title+" "+input.description))
-    return res.status(400).json({ok:false,error:"SENSITIVE_INPUT_BLOCKED",message:"لا ترسل كلمات مرور أو مفاتيح أو رموز OTP أو بيانات عملاء حقيقية. استخدم بيانات اختبار منقحة."});
+   let input;try{input=normalizeTaskInput(b);}catch(e){if(e instanceof InputError)return res.status(400).json({ok:false,error:e.error,message:e.userMessage});throw e;}
+   if(sensitiveInput.test(input.title+" "+input.description)||/(?:otp|verification|access)\s*(?:code|pin)[^\n]{0,30}\b\d{4,8}\b/i.test(input.title+" "+input.description))return res.status(400).json({ok:false,error:"SENSITIVE_INPUT_BLOCKED",message:"لا ترسل كلمات مرور أو مفاتيح أو رموز OTP أو بيانات عملاء حقيقية. استخدم بيانات اختبار منقحة."});
    const agentId=String(b.agentId||"");
    const agent=agentId?await sql`SELECT id,project_id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`:[];
    if(agentId&&!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT",message:"الموظف المحدد غير موجود في هذه الشركة."});
@@ -243,25 +237,5 @@ export default async function handler(req,res){
    return res.status(200).json({ok:true,approval:rows[0]||null,execution:"approval_only_no_external_action"});
   }
   return res.status(400).json({ok:false,error:"UNKNOWN_ACTION"});
- }catch(e){
-  const dbCode=String(e?.code||e?.cause?.code||"UNKNOWN").slice(0,12);
-  const constraint=String(e?.constraint||e?.cause?.constraint||"").slice(0,100);
-  const requestId=String(b.requestId||req.headers["x-vercel-id"]||"").slice(0,100)||null;
-  const errorName=String(e?.name||"Error").slice(0,60);
-  const causeName=String(e?.cause?.name||"").slice(0,60);
-  const httpStatus=Number(e?.status||e?.cause?.status||0)||null;
-  // Keep the diagnostic useful without ever logging connection strings or credentials.
-  const rawMessage=String(e?.message||e?.cause?.message||"");
-  const safeMessage=rawMessage
-   .replace(/postgres(?:ql)?:\/\/[^\s"'<>]+/gi,"[db-url-redacted]")
-   .replace(/(password|token|secret|api[_-]?key)\s*[:=]\s*[^\s,;]+/gi,"$1=[redacted]")
-   .replace(/[A-Za-z0-9_+/=-]{48,}/g,"[long-value-redacted]")
-   .slice(0,240);
-  console.error("[workforce.storage]",JSON.stringify({action:String(b.action||"unknown"),requestId,dbCode,constraint,errorName,causeName,httpStatus,safeMessage}));
-  let message="تعذر حفظ البيانات. رقم المتابعة: "+(requestId||"غير متاح");
-  if(dbCode==="23503")message="الموظف أو الشركة المرتبطة بالمهمة غير صالحة. حدّث البيانات وأعد اختيار الموظف.";
-  else if(dbCode==="22P02"||dbCode==="22021"||dbCode==="22P05")message="عنوان المهمة أو تفاصيلها تحتوي على أحرف غير صالحة. راجع النص وحاول مرة أخرى.";
-  else if(dbCode==="23505")message="تم تسجيل هذا الطلب مسبقًا. حدّث قائمة المهام.";
-  return res.status(500).json({ok:false,error:"WORKFORCE_STORAGE_ERROR",dbCode,requestId,message});
- }
+ }catch(e){const info=classifyDbError(e);const rid=String(req.headers["x-vercel-id"]||"").slice(0,80)||null;logStorageError(String(b.action||"unknown"),rid,info);return res.status(info.status).json({ok:false,error:"WORKFORCE_STORAGE_ERROR",kind:info.kind,retryable:info.retryable,requestId:rid,message:info.userMessage});}
 }
