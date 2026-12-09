@@ -20,7 +20,7 @@ export default async function handler(req, res) {
     const owners = await sql`SELECT id FROM wf_users WHERE role='owner' AND status='active' ORDER BY created_at ASC LIMIT 2`;
     if (owners.length !== 1) return send(res, 503, { ok: false, error: "OWNER_MAPPING_INVALID" });
     const owner = owners[0].id;
-    const companyId = String(body.companyId || "otpprovider");
+    const companyId = String(body.companyId || "code-empire");
     const memberships = await sql`SELECT c.id FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' AND m.membership_role='owner' WHERE c.id=${companyId} AND c.status='active' LIMIT 1`;
     if (!memberships.length) return send(res, 403, { ok: false, error: "COMPANY_ACCESS_DENIED" });
 
