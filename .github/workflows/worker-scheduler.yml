@@ -37,7 +37,7 @@ jobs:
           test -n "$TOKEN"
           for attempt in 1 2 3 4; do
             BODY_FILE="$(mktemp)"
-            HTTP_STATUS="$(curl --silent --show-error --max-time 40 --output "$BODY_FILE" --write-out '%{http_code}' \
+            HTTP_STATUS="$(curl --silent --show-error --max-time 55 --output "$BODY_FILE" --write-out '%{http_code}' \
               --request POST \
               --header "Authorization: Bearer $TOKEN" \
               https://ai-workforce-free.vercel.app/api/worker || true)"
