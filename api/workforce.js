@@ -91,7 +91,7 @@ export default async function handler(req,res){
    const previous=await sql`SELECT monthly_budget_usd,profile_json FROM wf_agent_profiles WHERE agent_id=${agentId} AND company_id=${company}`;
    if(!previous.length)return res.status(404).json({ok:false,error:"HR_PROFILE_NOT_FOUND"});
    const previousProfile=previous[0].profile_json||{};
-   const safeProfile={
+   const safeProfile={...previousProfile,
     fullName:String(profile.fullName||'').slice(0,100),
     age:profile.age===null||profile.age===undefined||String(profile.age).trim()===""?null:(Number.isFinite(Number(profile.age))?Math.max(18,Math.min(90,Number(profile.age))):null),
     gender:String(profile.gender||"").slice(0,40),
