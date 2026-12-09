@@ -112,7 +112,7 @@ export default async function handler(req,res){
   if(b.action==="bootstrap"){
    const [companyRows,agents,tasks,approvals,runs,audit,files,shifts,projects]=await Promise.all([
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
-    sql`SELECT a.id,a.name,a.role,a.department,a.status,a.autonomy_level,a.instructions,a.project_id,p.name AS project_name FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id WHERE a.company_id=${company} ORDER BY a.id`,
+    sql`SELECT a.id,a.name,a.role,a.department,a.status,a.autonomy_level,a.instructions,a.project_id,p.name AS project_name,pr.profile_json FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id LEFT JOIN wf_agent_profiles pr ON pr.agent_id=a.id AND pr.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.id`,
     sql`SELECT * FROM wf_tasks WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT * FROM wf_approvals WHERE company_id=${company} AND action_type<>'sara.proposal' ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT id,task_id,agent_id,status,created_at,finished_at FROM wf_runs WHERE company_id=${company} ORDER BY created_at DESC LIMIT 30`,
