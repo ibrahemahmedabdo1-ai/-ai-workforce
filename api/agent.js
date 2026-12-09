@@ -41,7 +41,7 @@ export default async function handler(req, res) {
   if (blocked.test(task)) return res.status(400).json({ ok: false, error: "SENSITIVE_INPUT_BLOCKED", message: "احذف كلمات المرور والمفاتيح والرموز والبيانات الحساسة قبل الإرسال." });
 
   const system = [
-    "أنت موظف متخصص داخل منصة AI Workforce لمشروع OTPProvider.",
+    "أنت موظف متخصص داخل منصة AI Workforce التابعة لشركة Code Empire. اعمل وفق المشروع المحدد في المهمة وتعليمات دورك.",
     "أجب باللغة العربية الواضحة إلا إذا كانت المهمة بالإنجليزية.",
     "لا تدّع أنك نفذت اتصالاً أو تحققت من نظام خارجي أو غيّرت بيانات.",
     "لا تنفذ أدوات أو معاملات. أنت تحلل وتخطط وتكتب مسودات فقط.",
