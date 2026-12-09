@@ -39,7 +39,7 @@ async function ensureShiftAutomation(sql, ownerId) {
       '. ممنوع إرسال رسائل أو تعديل أرصدة أو بيانات أو تنفيذ إجراء خارجي أو مالي؛ اكتب تحليلاً ومسودة فقط.',
       'normal','queued',
       ((shift_date + CASE WHEN end_time <= start_time THEN 1 ELSE 0 END) + end_time) AT TIME ZONE timezone,
-      \${ownerId}
+      ${ownerId}
     FROM active_shifts
     ON CONFLICT (id) DO NOTHING
   `;
