@@ -1,4 +1,5 @@
 name: 15-Minute AI Workforce Worker
+# Runs on a public repository schedule; no always-on paid server is required.
 # Authenticated with GitHub OIDC; processes a small capped batch per run.
 
 on:
