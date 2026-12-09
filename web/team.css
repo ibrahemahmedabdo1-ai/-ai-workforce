@@ -6,3 +6,6 @@
 .team-profile-head{display:flex;align-items:center;gap:12px}.team-profile-head img{width:64px;height:64px;object-fit:cover;border-radius:15px}.team-profile-head h2{margin:0;font-size:19px}
 
 .team-live{display:block;margin-top:6px;color:#9db4ca;font-size:11px;line-height:1.5}.team-live:first-letter{color:#62d8cd}.team-employee .team-live{overflow-wrap:anywhere}
+
+/* Unified employee portrait sizing: cards and profile details */
+.team-avatar{width:56px!important;height:56px!important;min-width:56px;flex:0 0 56px;border-radius:50%;overflow:hidden;display:block!important;padding:0}.team-avatar img{position:static!important;display:block;width:56px!important;height:56px!important;min-width:56px;max-width:56px;aspect-ratio:1/1;object-fit:cover;object-position:center;border-radius:50%}.team-profile-head img{width:56px!important;height:56px!important;min-width:56px;max-width:56px;aspect-ratio:1/1;object-fit:cover;object-position:center;border-radius:50%;flex:0 0 56px}
