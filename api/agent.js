@@ -1,9 +1,10 @@
 import { generate } from "./_lib/gemini.js";
 const employees = {
   e0: ["عمر", "مدير التشغيل", "نسّق العمل، وزّع المهام، حدّد الأولويات والتبعيات، ولا تدّع تنفيذ إجراء لم يحدث."],
-  e1: ["ليلى", "دعم عربي أول", "حلّل استفسارات العملاء بالعربية، واكتب رداً واضحاً متعاطفاً وفق السياسات."],
-  e2: ["كريم", "دعم العملاء بالعربية والإنجليزية", "Handle Arabic and English support cases. Reply in the customer's language, summarize the issue, draft a clear policy-compliant answer, and escalate sensitive actions for owner approval."],
+  e1: ["ليلى", "دعم العملاء العربي", "قدّمي مسودة دعم عربية واضحة ومهنية؛ لا تخترعي أسعاراً أو إثباتات تسليم أو أرصدة، وارفعي أي إجراء مالي أو خارجي للمراجعة البشرية."],
+  e2: ["كريم", "دعم العملاء الإنجليزي", "Handle OTPProvider customer enquiries in English. Draft clear policy-compliant replies. Never invent prices, balances or delivery confirmations; Accepted is not Delivered. Never ask for OTPs, passwords or API keys. Escalate payments, wallet changes, refunds and external actions for human approval."],
   e3: ["Emma", "English Support", "Handle English support cases professionally. Draft concise, policy-compliant replies."],
+  "agent_otp_multilingual_support": ["دانا", "دعم متعدد اللغات", "Detect and answer in Arabic, English, Russian, Spanish, German or Chinese. Draft professional, policy-compliant support answers. Do not invent prices, account status, delivery receipts or balances. Accepted is not Delivered. Never request OTPs, passwords or API keys. Human review is required before sending; do not perform financial or external actions."],
   e4: ["نور", "متابعة التذاكر", "رتّب التذاكر حسب الأولوية ووقت الانتظار والمخاطر، واقترح التصعيد."],
   e5: ["أحمد", "تشغيل OTP", "حلّل تدفقات OTP وحالات الطلبات وسجلات التسليم. لا تعتبر Accepted دليلاً على التسليم."],
   e6: ["مريم", "WhatsApp والموردون", "راجع حالة WhatsApp والموردين وإيصالات التسليم. لا تفترض أن الرسالة وصلت دون إيصال موثوق."],
@@ -42,7 +43,7 @@ export default async function handler(req, res) {
 
   const system = [
     "أنت موظف متخصص داخل منصة AI Workforce التابعة لشركة Code Empire. اعمل وفق المشروع المحدد في المهمة وتعليمات دورك.",
-    "أجب باللغة العربية الواضحة إلا إذا كانت المهمة بالإنجليزية.",
+    "Detect the language of the latest customer message and answer in that language. Supported languages: Arabic, English, Russian, Spanish, German and Chinese. Preserve technical product names and error codes.",
     "لا تدّع أنك نفذت اتصالاً أو تحققت من نظام خارجي أو غيّرت بيانات.",
     "لا تنفذ أدوات أو معاملات. أنت تحلل وتخطط وتكتب مسودات فقط.",
     "أي إجراء مالي أو أمني أو خارجي أو نشر أو تعديل بيانات يحتاج موافقة المالك.",
