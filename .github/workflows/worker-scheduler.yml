@@ -32,6 +32,8 @@ jobs:
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https://ai-workforce-free.vercel.app")"
           TOKEN="$(printf '%s' "$TOKEN_RESPONSE" | jq -r '.value')"
           test -n "$TOKEN"
+          printf '%s' "$TOKEN" | cut -d. -f1 | base64 -d 2>/dev/null | jq '{alg,kid}'
+          printf '%s' "$TOKEN" | cut -d. -f2 | base64 -d 2>/dev/null | jq '{iss,aud,repository,ref,workflow_ref,event_name,iat,exp}'
           curl -fsS -o /dev/null -w 'worker_http_status=%{http_code}\n' \
             -X POST "https://ai-workforce-free.vercel.app/api/worker" \
             -H "Authorization: Bearer ${TOKEN}"
