@@ -4,7 +4,7 @@
   ];
   const teamRoles = roles.filter(r => r[0] !== "e16");
   const $ = (s) => document.querySelector(s);
-  const state = { employee:"e0", busy:false, accessCode:localStorage.getItem("aw_access_code") || "", history:[] };
+  const state = { employee:"e0", busy:false, accessCode:localStorage.getItem("aw_access_code") || "", history:[], agents:teamRoles.map(r=>({id:r[0],name:r[1],role:r[2],department:"",profile_json:{},status:"active"})) };
   const selectedCompany=()=>localStorage.getItem("aw_company_id")||"otpprovider";
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const nav = document.querySelector('[data-view="reports"]');
@@ -22,7 +22,15 @@
       <div class="notice">البيانات الحساسة ومفاتيح API وكلمات المرور ممنوع إدخالها. سارة الشخصية لها مساحة مستقلة. مهام فريق الشركة تُحفظ في قاعدة البيانات وتُشغّل عند الطلب؛ لا توجد إجراءات خارجية تلقائية أو اتصال مباشر بأنظمة الإنتاج.</div>
     </section>`);
   const choices = $("#agentChoices");
-  choices.innerHTML = teamRoles.map(r => '<button class="agent-choice '+(r[0]===state.employee?'active':'')+'" data-employee="'+r[0]+'"><img src="'+AWAvatar.url({id:r[0],name:r[1],nationality:r[0]==="e3"?"بريطانية":"مصري"})+'" alt=""><span><b>'+esc(r[1])+'</b><small>'+esc(r[2])+'</small></span></button>').join("");
+  function renderChoices(agents) {
+    const rows=(agents||[]).filter(a=>a&&a.id&&a.name&&a.role);
+    if(rows.length) state.agents=rows;
+    if(!state.agents.some(a=>String(a.id)===String(state.employee))) state.employee=state.agents[0]?.id||"";
+    choices.innerHTML=state.agents.map(a=>'<button class="agent-choice '+(String(a.id)===String(state.employee)?'active':'')+'" data-employee="'+esc(a.id)+'"><img src="'+AWAvatar.url(a)+'" alt=""><span><b>'+esc(a.name)+'</b><small>'+esc(a.role)+' · '+esc(a.department||"")+(a.status&&a.status!=="active"?" · "+esc(a.status):"")+'</small></span></button>').join("");
+    const selected=state.agents.find(a=>String(a.id)===String(state.employee));
+    if(selected) $("#agentSelected").textContent=selected.name+" — "+selected.role;
+  }
+  renderChoices(state.agents);
 
   $("#agentAccessCode").value = state.accessCode;
   async function loadCompanies() {
@@ -48,6 +56,7 @@
     const d=await r.json();
     if(!r.ok) throw new Error(d.message||d.error||"تعذر تحميل بيانات الفريق");
     if(window.workforceApplyBootstrap) window.workforceApplyBootstrap(d);
+    renderChoices(d.agents||[]);
     $("#agentStatus").textContent="قاعدة بيانات الفريق متصلة • "+(d.agents||[]).length+" موظفاً";
     return d;
   }
@@ -70,9 +79,10 @@
     const b=e.target.closest("[data-employee]"); if(!b)return;
     state.employee=b.dataset.employee;
     choices.querySelectorAll(".agent-choice").forEach(x=>x.classList.toggle("active",x===b));
-    const r=teamRoles.find(x=>x[0]===state.employee); $("#agentSelected").textContent=r[1]+" — "+r[2];
+    const r=state.agents.find(x=>String(x.id)===String(state.employee)); if(!r)return;
+    $("#agentSelected").textContent=r.name+" — "+r.role;
     $("#agentMessages").innerHTML="";
-    addMessage("أنا "+r[1]+". اكتب المهمة وسأحللها وفق دوري. لا أمتلك وصولاً تلقائياً إلى أنظمة الشركة.","assistant");
+    addMessage("أنا "+r.name+". اكتب المهمة وسأحللها وفق دوري. لا أمتلك وصولاً تلقائياً إلى أنظمة الشركة.","assistant");
   });
   $("#saveAccessCode").onclick=()=>{state.accessCode=$("#agentAccessCode").value.trim();localStorage.setItem("aw_access_code",state.accessCode);$("#agentStatus").textContent="تم حفظ الرمز؛ جارٍ اختبار قاعدة بيانات الفريق...";loadTeam().catch(e=>$("#agentStatus").textContent=e.message);};
   $("#agentHealth").onclick=async()=>{
