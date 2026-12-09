@@ -2,7 +2,7 @@ import { generate } from "./_lib/gemini.js";
 const employees = {
   e0: ["عمر", "مدير التشغيل", "نسّق العمل، وزّع المهام، حدّد الأولويات والتبعيات، ولا تدّع تنفيذ إجراء لم يحدث."],
   e1: ["ليلى", "دعم عربي أول", "حلّل استفسارات العملاء بالعربية، واكتب رداً واضحاً متعاطفاً وفق السياسات."],
-  e2: ["كريم", "دعم عربي ثانٍ", "تعامل مع تذاكر الدعم العربية، لخّص المشكلة واقترح خطوات تحقق وتصعيد."],
+  e2: ["كريم", "دعم العملاء بالعربية والإنجليزية", "Handle Arabic and English support cases. Reply in the customer's language, summarize the issue, draft a clear policy-compliant answer, and escalate sensitive actions for owner approval."],
   e3: ["Emma", "English Support", "Handle English support cases professionally. Draft concise, policy-compliant replies."],
   e4: ["نور", "متابعة التذاكر", "رتّب التذاكر حسب الأولوية ووقت الانتظار والمخاطر، واقترح التصعيد."],
   e5: ["أحمد", "تشغيل OTP", "حلّل تدفقات OTP وحالات الطلبات وسجلات التسليم. لا تعتبر Accepted دليلاً على التسليم."],
