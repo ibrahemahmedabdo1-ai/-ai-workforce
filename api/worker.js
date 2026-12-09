@@ -23,7 +23,7 @@ async function verifyGitHubActionsOidc(authHeader) {
         claims.repository !== "ibrahemahmedabdo1-ai/-ai-workforce" ||
         claims.ref !== "refs/heads/main" ||
         claims.workflow_ref !== "ibrahemahmedabdo1-ai/-ai-workforce/.github/workflows/worker-scheduler.yml@refs/heads/main" ||
-        !["schedule", "workflow_dispatch"].includes(claims.event_name) ||
+        !["schedule", "workflow_dispatch", "push"].includes(claims.event_name) ||
         Number(claims.exp) <= now || Number(claims.iat) > now + 30 ||
         now - Number(claims.iat) > 600) return false;
 
