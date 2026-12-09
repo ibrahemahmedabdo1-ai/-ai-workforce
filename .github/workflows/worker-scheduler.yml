@@ -1,4 +1,4 @@
-name: Hourly AI Workforce Worker
+name: 15-Minute AI Workforce Worker
 # Authenticated with GitHub OIDC; processes a small capped batch per run.
 
 on:
@@ -8,7 +8,7 @@ on:
     paths:
       - .github/workflows/worker-scheduler.yml
   schedule:
-    - cron: "0 * * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - name: Drain up to four queued tasks with OIDC
+      - name: Drain up to four queued tasks with OIDC (15-minute schedule)
         shell: bash
         run: |
           set -euo pipefail
