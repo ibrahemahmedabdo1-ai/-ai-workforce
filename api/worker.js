@@ -1,15 +1,62 @@
 import { neon } from "@neondatabase/serverless";
-import { randomUUID } from "node:crypto";
+import { createPublicKey, randomUUID, verify } from "node:crypto";
 import { generate, modelChain } from "./_lib/gemini.js";
 
 export const config = { maxDuration: 30 };
+
+let githubOidcKeys = null;
+let githubOidcKeysExpiresAt = 0;
+
+async function verifyGitHubActionsOidc(authHeader) {
+  try {
+    const token = String(authHeader || "").startsWith("Bearer ") ? String(authHeader).slice(7) : "";
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+    const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    if (header.alg !== "ES256" || !header.kid) return false;
+
+    const now = Math.floor(Date.now() / 1000);
+    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (claims.iss !== "https://token.actions.githubusercontent.com" ||
+        !audiences.includes("https://ai-workforce-free.vercel.app") ||
+        claims.repository !== "ibrahemahmedabdo1-ai/-ai-workforce" ||
+        claims.ref !== "refs/heads/main" ||
+        claims.workflow_ref !== "ibrahemahmedabdo1-ai/-ai-workforce/.github/workflows/worker-scheduler.yml@refs/heads/main" ||
+        !["schedule", "workflow_dispatch"].includes(claims.event_name) ||
+        Number(claims.exp) <= now || Number(claims.iat) > now + 30 ||
+        now - Number(claims.iat) > 600) return false;
+
+    if (!githubOidcKeys || Date.now() >= githubOidcKeysExpiresAt) {
+      const response = await fetch("https://token.actions.githubusercontent.com/.well-known/jwks", {
+        signal: AbortSignal.timeout(5000)
+      });
+      if (!response.ok) return false;
+      const jwks = await response.json();
+      githubOidcKeys = Array.isArray(jwks.keys) ? jwks.keys : [];
+      githubOidcKeysExpiresAt = Date.now() + 60 * 60 * 1000;
+    }
+    const jwk = githubOidcKeys.find((key) => key.kid === header.kid && key.kty === "EC" && key.crv === "P-256");
+    if (!jwk) return false;
+    const publicKey = createPublicKey({ key: jwk, format: "jwk" });
+    const signature = Buffer.from(parts[2], "base64url");
+    return verify("SHA256", Buffer.from(parts[0] + "." + parts[1]), {
+      key: publicKey,
+      dsaEncoding: "ieee-p1363"
+    }, signature);
+  } catch {
+    return false;
+  }
+}
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "GET" && req.method !== "POST") return res.status(405).json({ ok: false, error: "METHOD_NOT_ALLOWED" });
   const secret = String(process.env.CRON_SECRET || "");
   const auth = String(req.headers.authorization || "");
-  if (!secret || auth !== "Bearer " + secret) return res.status(401).json({ ok: false, error: "UNAUTHORIZED" });
+  const cronAuthorized = !!secret && auth === "Bearer " + secret;
+  const githubAuthorized = cronAuthorized ? false : await verifyGitHubActionsOidc(auth);
+  if (!cronAuthorized && !githubAuthorized) return res.status(401).json({ ok: false, error: "UNAUTHORIZED" });
   if (!process.env.WORKFORCE_DATABASE_URL) return res.status(503).json({ ok: false, error: "DATABASE_NOT_CONFIGURED" });
   if (!process.env.GEMINI_API_KEY) return res.status(503).json({ ok: false, error: "AI_NOT_CONFIGURED" });
 
