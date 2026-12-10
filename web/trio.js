@@ -1,0 +1,15 @@
+(()=>{
+const $=s=>document.querySelector(s), state={code:localStorage.getItem("aw_access_code")||"",busy:false};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const toast=t=>{const e=$("#toast");e.textContent=t;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),2600)};
+async function api(action,payload={}){const r=await fetch("/api/trio",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":state.code},body:JSON.stringify({action,...payload})});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.message||d.error||"تعذر الاتصال");return d}
+function bubble(name,text,who){const e=document.createElement("div");e.className="bubble "+who;const n=document.createElement("span");n.className="speaker";n.textContent=name;e.append(n,document.createTextNode(text));$("#messages").append(e);$("#messages").scrollTop=$("#messages").scrollHeight}
+async function refresh(){const d=await api("bootstrap");$("#messages").innerHTML="";for(const m of d.messages||[]){if(m.role==="user")bubble("أنت",m.content,"user");else{const match=String(m.content).match(/^سارة: ([\\s\\S]*?)\\nداليا: ([\\s\\S]*)$/);if(match){bubble("سارة",match[1],"sara");bubble("داليا",match[2],"dalia")}else bubble("المجموعة",m.content,"sara")}}}
+$("#todayLabel").textContent=new Date().toLocaleDateString("ar-EG",{dateStyle:"full"});
+$("#lockNow").onclick=()=>{localStorage.removeItem("aw_access_code");location.href="/index.html"};
+$("#chatForm").onsubmit=async e=>{e.preventDefault();if(state.busy)return;const message=$("#chatInput").value.trim();if(!message)return;state.busy=true;$("#send").disabled=true;bubble("أنت",message,"user");$("#chatInput").value="";try{const d=await api("chat",{message});bubble("سارة",d.sara,"sara");bubble("داليا",d.dalia,"dalia")}catch(err){bubble("تنبيه",err.message,"sara");$("#chatInput").value=message}finally{state.busy=false;$("#send").disabled=false}};
+$("#chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("#chatForm").requestSubmit()}});
+$("#voiceInput").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return toast("الإملاء الصوتي غير مدعوم في المتصفح");const rec=new SR();rec.lang="ar-EG";rec.interimResults=false;rec.onresult=e=>{$("#chatInput").value=e.results[0][0].transcript;$("#chatForm").requestSubmit()};rec.onerror=()=>toast("تعذر التقاط الصوت");rec.start()};
+$("#voiceOutput").onclick=()=>{const els=[...document.querySelectorAll(".bubble.sara,.bubble.dalia")].slice(-2);if(!els.length)return toast("لا توجد ردود للاستماع");if(!("speechSynthesis"in window))return toast("النطق غير مدعوم");speechSynthesis.cancel();const text=els.map(x=>x.textContent).join(". ");const u=new SpeechSynthesisUtterance(text);u.lang="ar-EG";speechSynthesis.speak(u)};
+if(!state.code)toast("افتح المنصة أولاً وسجّل رمز الدخول.");else refresh().catch(e=>toast(e.message));
+})();
