@@ -101,7 +101,7 @@ export default async function handler(req,res){
     languages:Array.isArray(profile.languages)?profile.languages.map(x=>String(x).slice(0,40)).slice(0,10):[],
     skills:Array.isArray(profile.skills)?profile.skills.map(x=>String(x).slice(0,80)).slice(0,20):[],
     bio:String(profile.bio||"").slice(0,1200),
-    photoUrl:String(profile.photoUrl||previousProfile.photoUrl||"").slice(0,200000),
+    photoUrl:String(profile.photoUrl||previousProfile.photoUrl||"").slice(0,2700000),
     photoSource:String(profile.photoSource||previousProfile.photoSource||"").slice(0,40),
     modelId:["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-3.8-flash"].includes(String(profile.modelId||previous[0]?.profile_json?.modelId||""))?String(profile.modelId||previous[0]?.profile_json?.modelId):"gemini-3.5-flash-lite",
     profileDisclaimer:"شخصية افتراضية لوكيل ذكاء اصطناعي؛ ليست بيانات موظف بشري أو مؤهلات حقيقية."
