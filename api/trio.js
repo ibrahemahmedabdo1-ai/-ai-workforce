@@ -33,10 +33,31 @@ export default async function handler(req, res) {
     if (!message) return res.status(400).json({ ok: false, error: "INVALID_MESSAGE", message: "اكتب رسالتك الأول." });
     const history = await sql`SELECT role, content FROM sara_messages WHERE owner_id=${owner} ORDER BY created_at DESC, id DESC LIMIT 18`;
     const transcript = history.reverse().map(x => ({ role: x.role, text: x.content }));
-    const prompt = `هذه محادثة جماعية ثلاثية: المستخدم + سارة + داليا. اقرئي سجل الحوار لتعرفي من قال ماذا، وردّي بصوت الشخصيتين كلتيهما على رسالة المستخدم الأخيرة. خلي سارة تبدأ برد عملي أو منظم إذا كان الموضوع شغلًا، وداليا تضيف روحًا مرحة ودلعًا ومشاكسة مناسبة. إذا كان الموضوع شخصيًا، خلي التفاعل طبيعيًا ومتبادلًا، ويمكن للشخصيتين أن تتفاعلا مع بعضهما دون افتعال. لا تجعلي الردين متطابقين ولا تجعليهما يتحدثان فوق بعضهما. لا تنسبي لأي منهما معرفة خاصة من ذاكرتها الفردية؛ هذه مساحة جماعية جديدة وذاكرتها تخص المجموعة فقط. لا تختلقي بيانات عن مهام أو مواعيد أو حالة مشاريع. أعيدي JSON صالحًا فقط بالشكل {"sara":"رد سارة","dalia":"رد داليا"}.
+    let workContext = { available: false, message: "بيانات الشركات غير متصلة في هذه الجلسة." };
+    if (process.env.WORKFORCE_DATABASE_URL) {
+      try {
+        const workSql = neon(process.env.WORKFORCE_DATABASE_URL);
+        const owners = await workSql`SELECT id FROM wf_users WHERE role='owner' AND status='active' ORDER BY created_at ASC LIMIT 2`;
+        if (owners.length === 1) {
+          const workOwner = owners[0].id;
+          const [companies, projects, employees, tasks, approvals, reports] = await Promise.all([
+            workSql`SELECT c.id,c.name,c.status FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${workOwner} AND m.status='active' WHERE c.status='active' ORDER BY c.name LIMIT 30`,
+            workSql`SELECT p.id,p.company_id,p.name,p.description,p.status,c.name company_name FROM wf_projects p JOIN wf_companies c ON c.id=p.company_id WHERE c.status='active' AND EXISTS(SELECT 1 FROM wf_memberships m WHERE m.company_id=c.id AND m.user_id=${workOwner} AND m.status='active') ORDER BY c.name,p.name LIMIT 50`,
+            workSql`SELECT a.id,a.company_id,c.name company_name,a.name,a.role,a.department,a.status,p.name project_name FROM wf_agents a JOIN wf_companies c ON c.id=a.company_id LEFT JOIN wf_projects p ON p.id=a.project_id WHERE c.status='active' AND EXISTS(SELECT 1 FROM wf_memberships m WHERE m.company_id=c.id AND m.user_id=${workOwner} AND m.status='active') ORDER BY c.name,a.name LIMIT 60`,
+            workSql`SELECT t.id,t.company_id,c.name company_name,t.project_id,p.name project_name,t.agent_id,a.name employee_name,t.title,t.description,t.priority,t.status,t.due_at,t.updated_at FROM wf_tasks t JOIN wf_companies c ON c.id=t.company_id LEFT JOIN wf_agents a ON a.id=t.agent_id AND a.company_id=t.company_id LEFT JOIN wf_projects p ON p.id=t.project_id WHERE c.status='active' AND EXISTS(SELECT 1 FROM wf_memberships m WHERE m.company_id=c.id AND m.user_id=${workOwner} AND m.status='active') ORDER BY CASE WHEN t.status IN ('queued','in_progress','review','blocked') THEN 0 ELSE 1 END,t.updated_at DESC LIMIT 80`,
+            workSql`SELECT x.id,x.company_id,c.name company_name,x.task_id,x.action_type,x.reason,x.status,x.created_at FROM wf_approvals x JOIN wf_companies c ON c.id=x.company_id WHERE EXISTS(SELECT 1 FROM wf_memberships m WHERE m.company_id=c.id AND m.user_id=${workOwner} AND m.status='active') AND x.status='pending' ORDER BY x.created_at DESC LIMIT 25`,
+            workSql`SELECT r.id,r.company_id,c.name company_name,a.name employee_name,r.title,r.summary,r.blockers,r.pending,r.status,r.created_at FROM wf_employee_reports r JOIN wf_companies c ON c.id=r.company_id LEFT JOIN wf_agents a ON a.id=r.agent_id AND a.company_id=r.company_id WHERE EXISTS(SELECT 1 FROM wf_memberships m WHERE m.company_id=c.id AND m.user_id=${workOwner} AND m.status='active') ORDER BY r.created_at DESC LIMIT 20`
+          ]);
+          workContext = { available: true, companies, projects, employees, tasks, pendingApprovals: approvals, recentReports: reports };
+        }
+      } catch (workError) {
+        console.error("trio.work_context", String(workError?.message || "unavailable").slice(0, 120));
+      }
+    }
+    const prompt = `هذه محادثة جماعية ثلاثية: المستخدم + سارة + داليا. اقرئي سجل الحوار لتعرفي من قال ماذا، وردّي بصوت الشخصيتين كلتيهما على رسالة المستخدم الأخيرة. خلي سارة تبدأ برد عملي أو منظم إذا كان الموضوع شغلًا، وداليا تضيف روحًا مرحة ودلعًا ومشاكسة مناسبة. إذا كان الموضوع شخصيًا، خلي التفاعل طبيعيًا ومتبادلًا، ويمكن للشخصيتين أن تتفاعلا مع بعضهما دون افتعال. لا تجعلي الردين متطابقين ولا تجعليهما يتحدثان فوق بعضهما. لا تنسبي لأي منهما معرفة خاصة من ذاكرتها الفردية؛ هذه مساحة جماعية جديدة وذاكرتها تخص المجموعة فقط. استخدمي بيانات العمل المرفقة عند صلتها بالسؤال، وميّزي الحقائق المسجلة عن الاقتراحات. إذا لم تتوفر البيانات فقولي ذلك. لا تختلقي بيانات عن مهام أو مواعيد أو حالة مشاريع. لا تنفذا أي تعديل على المهام أو الموظفين أو الموافقات من هذه الغرفة؛ قدما الاقتراح فقط ووجّهي المستخدم لمساحة سارة الأصلية لتنفيذه بعد موافقته. أعيدي JSON صالحًا فقط بالشكل {"sara":"رد سارة","dalia":"رد داليا"}.
 \nتعليمات سارة: ${SARA}
 \nتعليمات داليا: ${DALIA}
-\nسجل المحادثة الجماعية: ${JSON.stringify(transcript)}
+\nبيانات العمل المصرح بها (للقراءة فقط): ${JSON.stringify(workContext)}\nسجل المحادثة الجماعية: ${JSON.stringify(transcript)}
 \nرسالة المستخدم الأخيرة: ${message}`;
     const result = await generate({
       system: "أنت منسقة حوار لشخصيتين افتراضيتين مستقلتين. التزمي بتعليمات كل شخصية وأعيدي JSON فقط.",
