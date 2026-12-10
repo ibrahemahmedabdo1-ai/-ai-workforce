@@ -1,4 +1,4 @@
-const CACHE="ai-workforce-v3";
+const CACHE="ai-workforce-v4";
 const ASSETS=["./","./index.html","./styles.css","./app.js","./manifest.webmanifest","./agent.css","./agent.js","./sara.html","./sara.css","./sara.js"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
