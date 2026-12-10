@@ -53,10 +53,10 @@ async function ensureShiftAutomation(sql, ownerId) {
     SELECT count(*)::int AS created_count,
       (SELECT count(*)::int FROM audited) AS audited_count
     FROM inserted
-  `
+  `;
   if (Number(shiftTasks[0]?.created_count || 0) !== Number(shiftTasks[0]?.audited_count || 0)) {
     throw new Error("SHIFT_TASK_AUDIT_MISMATCH");
-  };
+  }
 
   await sql`
     WITH clocked AS (
