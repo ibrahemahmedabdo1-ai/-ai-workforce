@@ -8,7 +8,7 @@ const fakeSql = async (strings, ...values) => {
   if (/SELECT id FROM wf_users/.test(query)) return [{ id: "owner-test" }];
   if (/SELECT 1 FROM wf_companies/.test(query)) return [{ ok: 1 }];
   if (/SELECT p\.profile_json->>'photoUrl' AS photo_url/.test(query)) return [{ photo_url: "data:image/webp;base64,AAAA" }];
-  if (/SELECT a.id,a.name,p\\.profile_json->>'photoUrl' AS photo_url/.test(query)) return [{ id: "ce-secretary", name: "داليا", photo_url: null }, { id: "ce-product", name: "رامي", photo_url: "https://api.dicebear.com/9.x/notionists/svg?seed=rami" }];
+  if (/SELECT a.id,a.name,p\.profile_json->>'photoUrl' AS photo_url/.test(query)) return [{ id: "ce-secretary", name: "داليا", photo_url: null }, { id: "ce-product", name: "رامي", photo_url: "https://api.dicebear.com/9.x/notionists/svg?seed=rami" }];
   throw new Error("Unexpected SQL in test: " + query.slice(0, 100));
 };
 mock.module("@neondatabase/serverless", { namedExports: { neon: () => fakeSql } });
