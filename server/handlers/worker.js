@@ -27,7 +27,6 @@ async function ensureShiftAutomation(sql, ownerId) {
         OR (end_time <= start_time AND weekday=today_weekday AND local_now::time >= start_time)
         OR (end_time <= start_time AND weekday=yesterday_weekday AND local_now::time < end_time)
       )
-    )
     ), inserted AS (
       INSERT INTO wf_tasks(id,company_id,project_id,agent_id,title,description,priority,status,due_at,created_by)
       SELECT
