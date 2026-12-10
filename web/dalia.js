@@ -44,9 +44,9 @@ $("#voiceOutput").onclick=()=>{const last=[...document.querySelectorAll(".bubble
 $("#chatForm").onsubmit=async e=>{
   e.preventDefault();if(state.busy)return;
   const message=$("#chatInput").value.trim();if(!message)return;
-  state.busy=true;addBubble(message,"user");$("#chatInput").value="";$("#send").disabled=true;
+  state.busy=true;const pendingBubble=addBubble(message,"user");$("#chatInput").value="";$("#send").disabled=true;
   try{const d=await api("chat",{message});addBubble(d.answer,"sara",d.memoryProposal)}
-  catch(err){addBubble("حصلت مشكلة: "+err.message,"sara")}
+  catch(err){pendingBubble.remove();$("#chatInput").value=message;addBubble("تعذر الرد الآن، لكن رسالتك ما زالت محفوظة في مربع الكتابة. اضغط إرسال لإعادة المحاولة.","sara")}
   finally{state.busy=false;$("#send").disabled=false}
 };
 $("#chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("#chatForm").requestSubmit()}});
