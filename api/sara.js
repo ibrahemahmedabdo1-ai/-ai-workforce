@@ -103,7 +103,7 @@ export default async function handler(req,res){
         system:system+"\n\n"+actionInstructions+"\n\nالسياق الشخصي وسياق الشركات المصرح بها للمستخدم: "+context,
         contents:[{role:"user",parts:[{text:message}]}],
         generationConfig:{temperature:0.35,maxOutputTokens:1800,responseMimeType:"application/json"}
-      },{onAttempt:(a)=>console.log("sara.model",JSON.stringify(a))});
+      },{models:["gemini-3.5-flash-lite","gemini-3.6-flash","gemini-3.8-flash"],attemptsPerModel:1,requestTimeoutMs:10000,totalBudgetMs:28000,onAttempt:(a)=>console.log("sara.model",JSON.stringify(a))});
       if(!result.ok){
         // Nothing is saved on failure, so a retry from the client cannot duplicate the message; no technical provider text is exposed.
         return res.status(result.kind==="config"?503:result.kind==="quota"?429:502).json({ok:false,error:"MODEL_UNAVAILABLE",kind:result.kind,retryable:result.retryable,message:result.userMessage});
