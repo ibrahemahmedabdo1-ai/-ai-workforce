@@ -20,7 +20,7 @@ function addBubble(text,who,offer){
     b.onclick=async()=>{b.disabled=true;try{await api("memory.add",offer);b.textContent="تم الحفظ";await refresh()}catch(err){b.disabled=false;toast(err.message)}};
     w.append(t,b);e.append(w);
   }
-  $("#messages").append(e);$("#messages").scrollTop=$("#messages").scrollHeight;
+  $("#messages").append(e);$("#messages").scrollTop=$("#messages").scrollHeight;return e;
 }
 function showMemory(){
   const m=state.data.memory||[];
