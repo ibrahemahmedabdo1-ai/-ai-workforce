@@ -1,7 +1,10 @@
 {
   "version": 2,
   "functions": {
-    "api/image.js": {\n      "maxDuration": 60\n    },\n    "api/agent.js": {
+    "api/image.js": {
+      "maxDuration": 60
+    },
+    "api/agent.js": {
       "maxDuration": 30
     },
     "api/health.js": {
