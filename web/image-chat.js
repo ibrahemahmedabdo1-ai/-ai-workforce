@@ -1,5 +1,5 @@
 (()=> {
-  const imageIntent = /(?:اعمل|اعملي|ولد|ولدي|انشئ|أنشئ|صمم|صممي|ارسم|ارسمي|جهز|جهزي|generate|create|draw|make)\\s*(?:لي\\s*)?(?:صورة|صوره|صور|image|picture|artwork)|(?:صورة|صوره|صور|image|picture)\\s*(?:لـ|عن|بـ|من|توضح|تكون|تظهر|based on|of|with)/i;
+  const imageIntent = /(?:(?:اعمل|اعملي|ولد|ولدي|انشئ|أنشئ|صمم|صممي|ارسم|ارسمي|جهز|جهزي|عاوز|عاوزة|عايزة|محتاج|محتاجة|وريني|هاتلي|ابعتلي|generate|create|draw|make)[\s\S]{0,45}(?:صورة|صوره|صور|image|picture|artwork)|(?:صورة|صوره|صور|image|picture)[\s\S]{0,45}(?:لسارة|لداليا|لي|للمشهد|للشخصية|للملابس|للخلفية|عن|بـ|of|with|based on))/i;
   function bubble(text) {
     const node = document.createElement("div");
     node.className = "bubble sara";
