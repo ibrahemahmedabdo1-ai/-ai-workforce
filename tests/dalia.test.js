@@ -18,7 +18,7 @@ const fakeSql = async (strings, ...v) => {
 };
 mock.module("@neondatabase/serverless", { namedExports: { neon: () => fakeSql } });
 process.env.WORKFORCE_ACCESS_CODE = "test-code"; process.env.DATABASE_URL = "postgres://fake/fake"; process.env.GEMINI_API_KEY = "fake-key-for-test";
-const { default: handler, ownerFor } = await import("../api/dalia.js");
+const { default: handler, ownerFor } = await import("../server/handlers/dalia.js");
 
 let gemini = { status: 200, text: JSON.stringify({ reply: "أهلاً يا صاحبي!", memory: null }) }; let sentBodies = [];
 globalThis.fetch = async (url, init) => { sentBodies.push(JSON.parse(init.body)); return { status: gemini.status, text: async () => JSON.stringify(gemini.status === 200 ? { candidates: [{ content: { parts: [{ text: gemini.text }] } }] } : { error: { message: "busy" } }) }; };
