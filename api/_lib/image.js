@@ -1,4 +1,5 @@
 export async function generateImage({ prompt, context = "", apiKey = process.env.GEMINI_API_KEY, model = process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-lite-image", fetchImpl = fetch }) {
+  if (process.env.GEMINI_IMAGE_GENERATION_ENABLED !== "true") return { ok: false, kind: "disabled", message: "توليد الصور موقوف حاليًا لحماية حسابك من أي تكلفة غير متوقعة. لا توجد فاتورة أو طلب تم إرساله." };
   if (!apiKey) return { ok: false, kind: "config", message: "توليد الصور غير مُعدّ: مفتاح Gemini غير موجود على الخادم." };
   const brief = String(prompt || "").trim().slice(0, 3000);
   const history = String(context || "").trim().slice(-9000);
