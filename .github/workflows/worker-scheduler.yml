@@ -3,6 +3,7 @@ name: 15-Minute AI Workforce Worker
 # Authenticated with GitHub OIDC; processes a small capped batch per run.
 # Post-deployment smoke trigger for the repaired production worker (2026-12-10).
 # Retry queued shift tasks after the Gemini Lite model-routing fix is live.
+# Retry previously blocked analysis-only tasks after the production fallback update.
 
 on:
   push:
