@@ -24,7 +24,7 @@
     screen.remove();
     const path=location.pathname.toLowerCase();const files=document.querySelector(".app-shell")?["app.js","office.js","agent.js","hr.js"]:path.endsWith("/team.html")?["team.js"]:path.endsWith("/sara.html")?["sara.js"]:[];
     if(path.endsWith("/sara.html"))files.unshift("image-chat.js");if(files.length&&(document.querySelector(".app-shell")||path.endsWith("/team.html")||path.endsWith("/sara.html")))files.unshift("avatar.js");
-    for(const file of files){const s=document.createElement("script");s.src=file+"?v=code-empire-3";s.async=false;document.body.appendChild(s);}
+    for(const file of files){const s=document.createElement("script");s.src=file+"?v=20261210-2";s.async=false;document.body.appendChild(s);}
   }
   async function unlock(pin){
     if(!/^\d{4}$/.test(pin)){error.textContent="أدخل 4 أرقام.";return;}

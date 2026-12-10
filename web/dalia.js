@@ -41,14 +41,14 @@ $("#lockNow").onclick=()=>{localStorage.removeItem("aw_access_code");location.re
 $("#todayLabel").textContent=new Date().toLocaleDateString("ar-EG",{dateStyle:"full"});
 $("#voiceInput").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return toast("الإملاء الصوتي مش مدعوم في المتصفح ده");const rec=new SR();rec.lang="ar-EG";rec.interimResults=false;rec.onresult=e=>{$("#chatInput").value=e.results[0][0].transcript;$("#chatForm").requestSubmit()};rec.onerror=()=>toast("ماقدرتش أسمعك؛ اتأكد من إذن الميكروفون");rec.start()};
 $("#voiceOutput").onclick=()=>{const last=[...document.querySelectorAll(".bubble.sara")].pop();if(!last)return toast("مفيش رد أسمعه");if(!("speechSynthesis"in window))return toast("النطق الصوتي مش مدعوم");speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(last.firstChild?last.firstChild.textContent:last.textContent);u.lang="ar-EG";u.rate=1;speechSynthesis.speak(u)};
-$("#chatForm").onsubmit=async e=>{
+$("#chatForm").addEventListener("submit",async e=>{
   e.preventDefault();if(state.busy)return;
   const message=$("#chatInput").value.trim();if(!message)return;
   state.busy=true;const pendingBubble=addBubble(message,"user");$("#chatInput").value="";$("#send").disabled=true;
   try{const d=await api("chat",{message});addBubble(d.answer,"sara",d.memoryProposal);if(window.AWImageChat?.isImageRequest(message))await window.AWImageChat.generate(message,"داليا").catch(err=>toast(err.message))}
   catch(err){pendingBubble.remove();$("#chatInput").value=message;addBubble("تعذر الرد الآن، لكن رسالتك ما زالت محفوظة في مربع الكتابة. اضغط إرسال لإعادة المحاولة.","sara")}
   finally{state.busy=false;$("#send").disabled=false}
-};
+});
 $("#chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("#chatForm").requestSubmit()}});
 $("#exportDalia").onclick=()=>{const b=new Blob([JSON.stringify(state.data,null,2)],{type:"application/json"}),u=URL.createObjectURL(b),a=document.createElement("a");a.href=u;a.download="dalia-data.json";a.click();URL.revokeObjectURL(u)};
 (async()=>{if(!state.code){toast("افتح رمز الدخول من شاشة المنصة الأول.");return}await refresh().catch(e=>toast(e.message))})();
