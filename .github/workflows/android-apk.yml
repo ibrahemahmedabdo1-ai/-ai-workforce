@@ -6,6 +6,7 @@ on:
     branches:
       - fix/dynamic-workforce-employee-selector
       - fix/main-arabic-messages
+      - fix/apk-real-build
 
 permissions:
   contents: read
@@ -38,7 +39,28 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build debug APK
-        run: gradle -p android --no-daemon assembleDebug
+        run: gradle -p android --no-daemon assembleDebug -PgitSha=${{ github.sha }}
+
+      - name: Verify the APK is a real, complete app (not a stub)
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          SIZE=$(stat -c %s "$APK")
+          BADGING=$("$BT/aapt2" dump badging "$APK")
+          echo "$BADGING" | head -20
+          unzip -l "$APK" | grep -E "classes.dex|resources.arsc|AndroidManifest.xml|assets/offline.html"
+          echo "$BADGING" | grep -q "package: name='com.aiworkforce.app'"
+          echo "$BADGING" | grep -q "versionName='0.4.0+${GITHUB_SHA::7}'"
+          echo "$BADGING" | grep -q "application-label:'AI Workforce'"
+          echo "$BADGING" | grep -q "application-icon"
+          echo "$BADGING" | grep -q "launchable-activity: name='com.aiworkforce.app.MainActivity'"
+          PERMS=$(echo "$BADGING" | grep -o "uses-permission: name='[^']*'" | sort | tr '\n' ' ')
+          echo "permissions: $PERMS"
+          [ "$PERMS" = "uses-permission: name='android.permission.INTERNET' uses-permission: name='android.permission.RECORD_AUDIO' " ]
+          unzip -p "$APK" assets/offline.html | grep -q "لا يوجد اتصال"
+          echo "::notice title=APK verified::size=${SIZE} bytes, version=0.4.0+${GITHUB_SHA::7}, commit=${GITHUB_SHA}"
+          echo "APK_SIZE=${SIZE}" >> "$GITHUB_ENV"
 
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
@@ -47,3 +69,38 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+  smoke-install:
+    needs: build-debug-apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-workforce-android-debug-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Install and launch on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r app-debug.apk
+            adb shell pm list packages | grep com.aiworkforce.app
+            adb shell am start -W -n com.aiworkforce.app/.MainActivity
+            sleep 25
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep com.aiworkforce.app
+            adb shell pidof com.aiworkforce.app
+            if adb logcat -d | grep -E "FATAL EXCEPTION.*|AndroidRuntime.*com.aiworkforce"; then echo "CRASH DETECTED"; exit 1; fi
+            adb exec-out screencap -p > launch.png
+            echo "::notice title=Emulator smoke test passed::installed, launched and stayed resumed 25s on API 34 without a crash"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-launch-screenshot
+          path: launch.png
+          retention-days: 7
