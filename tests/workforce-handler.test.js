@@ -16,7 +16,7 @@ const fakeSql = async (strings, ...values) => {
 fakeSql.transaction = async () => { throw new Error("not used"); };
 mock.module("@neondatabase/serverless", { namedExports: { neon: () => fakeSql } });
 process.env.WORKFORCE_ACCESS_CODE = "test-access-code"; process.env.WORKFORCE_DATABASE_URL = "postgres://fake-host/fake";
-const { default: handler } = await import("../api/workforce.js");
+const { default: handler } = await import("../server/handlers/workforce.js");
 
 function call(body, { code = "test-access-code", method = "POST" } = {}) {
   const res = { headers: {}, statusCode: 200, body: null, setHeader(k, v) { this.headers[k] = v; }, status(c) { this.statusCode = c; return this; }, json(o) { this.body = o; return this; }, end() { return this; } };
