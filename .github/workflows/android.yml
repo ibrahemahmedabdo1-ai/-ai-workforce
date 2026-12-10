@@ -5,6 +5,7 @@ on:
     branches: [main, 'fix/main-arabic-messages']
     paths:
       - 'web/**'
+      - 'api/**'
       - 'android/**'
       - '.github/workflows/android.yml'
 jobs:
