@@ -15,7 +15,8 @@ $("#refreshSecretary").onclick=loadSecretary;
 $("#secretaryTask").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{await saraApi("task.create",{title:f.get("title"),details:f.get("details"),priority:f.get("priority"),dueAt:localISO(f.get("dueAt"))});e.currentTarget.reset();toast("سارة حفظت المهمة ✦");loadSecretary()}catch(err){toast(err.message)}};
 $("#secretaryEvent").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{await saraApi("event.create",{title:f.get("title"),details:f.get("details"),startsAt:localISO(f.get("startsAt")),endsAt:localISO(f.get("endsAt")),kind:"موعد"});e.currentTarget.reset();toast("تم حفظ الموعد في سكرتارية سارة");loadSecretary()}catch(err){toast(err.message)}};
 $("#secretaryMemory").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{await saraApi("memory.add",{category:"ملاحظة",content:f.get("content")});e.currentTarget.reset();toast("سارة حفظت الملاحظة");}catch(err){toast(err.message)}};
-\n$("#todayLabel").textContent=new Date().toLocaleDateString("ar-EG",{dateStyle:"full"});
+
+$("#todayLabel").textContent=new Date().toLocaleDateString("ar-EG",{dateStyle:"full"});
 $("#lockNow").onclick=()=>{localStorage.removeItem("aw_access_code");location.href="/index.html"};
 $("#chatForm").onsubmit=async e=>{e.preventDefault();if(state.busy)return;const message=$("#chatInput").value.trim();if(!message)return;state.busy=true;$("#send").disabled=true;bubble("أنت",message,"user");$("#chatInput").value="";try{const d=await api("chat",{message});bubble("سارة",d.sara,"sara");bubble("داليا",d.dalia,"dalia")}catch(err){bubble("تنبيه",err.message,"sara");$("#chatInput").value=message}finally{state.busy=false;$("#send").disabled=false}};
 $("#chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("#chatForm").requestSubmit()}});
