@@ -14,12 +14,27 @@ const handlers = {
   "workforce": () => import("../server/handlers/workforce.js"),
 };
 
+function getRouteName(req) {
+  const queryRoute = req.query?.route ?? req.query?.catchAll ?? req.query?.path;
+  const queryParts = Array.isArray(queryRoute)
+    ? queryRoute
+    : typeof queryRoute === "string"
+      ? queryRoute.split("/").filter(Boolean)
+      : [];
+
+  if (queryParts.length) return queryParts[0];
+
+  // Vercel's catch-all parameter can be absent in some CLI/deployment configurations.
+  // Derive the endpoint from the original request URL as a safe fallback.
+  const pathname = String(req.url || "").split("?")[0];
+  const pathParts = pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
+  return pathParts[0] || "";
+}
+
 export default async function handler(req, res) {
-  const raw = req.query?.route;
-  const parts = Array.isArray(raw) ? raw : String(raw || "").split("/").filter(Boolean);
-  const name = parts[0] || "";
+  const name = getRouteName(req);
   const load = handlers[name];
-  if (!load) return res.status(404).json({ ok: false, error: "NOT_FOUND" });
+  if (!load) return res.status(404).json({ ok: false, error: "NOT_FOUND", route: name || null });
   try {
     const mod = await load();
     return await mod.default(req, res);
