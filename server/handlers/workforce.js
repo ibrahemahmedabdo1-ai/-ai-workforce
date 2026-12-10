@@ -71,12 +71,12 @@ export default async function handler(req,res){
    return res.status(200).json({ok:true,attendance:rows[0]});
   }
   if(b.action==="office.snapshot"){
-   const agents=await sql`SELECT a.id,CASE WHEN a.id='e8' THEN 'سلمى' ELSE a.name END AS name,a.role,a.department,a.status,a.autonomy_level,a.project_id,p.name AS project_name,pr.profile_json,r.status AS last_run_status,r.created_at AS last_activity,r.finished_at,r.error,t.title AS task_title,t.status AS task_status FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id LEFT JOIN wf_agent_profiles pr ON pr.agent_id=a.id AND pr.company_id=a.company_id LEFT JOIN LATERAL (SELECT status,created_at,finished_at,error,task_id FROM wf_runs WHERE agent_id=a.id AND company_id=a.company_id ORDER BY created_at DESC LIMIT 1) r ON true LEFT JOIN wf_tasks t ON t.id=r.task_id AND t.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.id`;
+   const agents=await sql`SELECT a.id,CASE WHEN a.id='e8' THEN 'سلمى' ELSE a.name END AS name,a.role,a.department,a.status,a.autonomy_level,a.project_id,p.name AS project_name,pr.profile_json - 'photoUrl' AS profile_json,r.status AS last_run_status,r.created_at AS last_activity,r.finished_at,r.error,t.title AS task_title,t.status AS task_status FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id LEFT JOIN wf_agent_profiles pr ON pr.agent_id=a.id AND pr.company_id=a.company_id LEFT JOIN LATERAL (SELECT status,created_at,finished_at,error,task_id FROM wf_runs WHERE agent_id=a.id AND company_id=a.company_id ORDER BY created_at DESC LIMIT 1) r ON true LEFT JOIN wf_tasks t ON t.id=r.task_id AND t.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.id`;
    const queued=await sql`SELECT agent_id,COUNT(*)::int AS queued_count FROM wf_tasks WHERE company_id=${company} AND status='queued' GROUP BY agent_id`;
    return res.status(200).json({ok:true,agents:agents.map(a=>({...a,queued_count:queued.find(q=>q.agent_id===a.id)?.queued_count||0}))});
   }
   if(b.action==="hr.snapshot"){
-   const rows=await sql`SELECT a.id,a.name,a.role,a.department,a.status,a.instructions,a.project_id,pr.name AS project_name,p.profile_type,p.profile_json,p.experience_years,p.grade,p.monthly_budget_usd,p.salary_history,p.performance_score FROM wf_agents a LEFT JOIN wf_projects pr ON pr.id=a.project_id LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.department,a.name,a.id`;
+   const rows=await sql`SELECT a.id,a.name,a.role,a.department,a.status,a.instructions,a.project_id,pr.name AS project_name,p.profile_type,p.profile_json - 'photoUrl' AS profile_json,p.experience_years,p.grade,p.monthly_budget_usd,p.salary_history,p.performance_score FROM wf_agents a LEFT JOIN wf_projects pr ON pr.id=a.project_id LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.department,a.name,a.id`;
    return res.status(200).json({ok:true,employees:rows});
   }
   if(b.action==="hr.profile.update"){
@@ -101,7 +101,7 @@ export default async function handler(req,res){
     languages:Array.isArray(profile.languages)?profile.languages.map(x=>String(x).slice(0,40)).slice(0,10):[],
     skills:Array.isArray(profile.skills)?profile.skills.map(x=>String(x).slice(0,80)).slice(0,20):[],
     bio:String(profile.bio||"").slice(0,1200),
-    photoUrl:String(profile.photoUrl||previousProfile.photoUrl||"").slice(0,200000),
+    photoUrl:String(profile.photoUrl||previousProfile.photoUrl||"").slice(0,2700000),
     photoSource:String(profile.photoSource||previousProfile.photoSource||"").slice(0,40),
     modelId:["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-3.8-flash"].includes(String(profile.modelId||previous[0]?.profile_json?.modelId||""))?String(profile.modelId||previous[0]?.profile_json?.modelId):"gemini-3.5-flash-lite",
     profileDisclaimer:"شخصية افتراضية لوكيل ذكاء اصطناعي؛ ليست بيانات موظف بشري أو مؤهلات حقيقية."
@@ -114,7 +114,7 @@ export default async function handler(req,res){
   if(b.action==="bootstrap"){
    const [companyRows,agents,tasks,approvals,runs,audit,files,shifts,projects]=await Promise.all([
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
-    sql`SELECT a.id,a.name,a.role,a.department,a.status,a.autonomy_level,a.instructions,a.project_id,p.name AS project_name,pr.profile_json FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id LEFT JOIN wf_agent_profiles pr ON pr.agent_id=a.id AND pr.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.id`,
+    sql`SELECT a.id,a.name,a.role,a.department,a.status,a.autonomy_level,a.instructions,a.project_id,p.name AS project_name,pr.profile_json - 'photoUrl' AS profile_json FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id LEFT JOIN wf_agent_profiles pr ON pr.agent_id=a.id AND pr.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.id`,
     sql`SELECT * FROM wf_tasks WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT * FROM wf_approvals WHERE company_id=${company} AND action_type<>'sara.proposal' ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT id,task_id,agent_id,status,created_at,finished_at FROM wf_runs WHERE company_id=${company} ORDER BY created_at DESC LIMIT 30`,
