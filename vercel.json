@@ -1,31 +1,7 @@
 {
   "version": 2,
   "functions": {
-    "api/image.js": {
-      "maxDuration": 60
-    },
-    "api/agent.js": {
-      "maxDuration": 30
-    },
-    "api/health.js": {
-      "maxDuration": 10
-    },
-    "api/dalia.js": {
-      "maxDuration": 60
-    },
-    "api/sara.js": {
-      "maxDuration": 60
-    },
-    "api/sara-health.js": {
-      "maxDuration": 15
-    },
-    "api/workforce.js": {
-      "maxDuration": 30
-    },
-    "api/worker.js": {
-      "maxDuration": 60
-    },
-    "api/team.js": {
+    "api/[...route].js": {
       "maxDuration": 60
     }
   },
