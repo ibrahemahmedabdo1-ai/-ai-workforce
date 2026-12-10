@@ -8,6 +8,7 @@ const fakeSql = async (strings, ...values) => {
   if (/SELECT id FROM wf_users/.test(query)) return [{ id: "owner-test" }];
   if (/SELECT 1 FROM wf_companies/.test(query)) return [{ ok: 1 }];
   if (/SELECT p\.profile_json->>'photoUrl' AS photo_url/.test(query)) return [{ photo_url: "data:image/webp;base64,AAAA" }];
+  if (/SELECT a.id,a.name,p\\.profile_json->>'photoUrl' AS photo_url/.test(query)) return [{ id: "ce-secretary", name: "داليا", photo_url: null }, { id: "ce-product", name: "رامي", photo_url: "https://api.dicebear.com/9.x/notionists/svg?seed=rami" }];
   throw new Error("Unexpected SQL in test: " + query.slice(0, 100));
 };
 mock.module("@neondatabase/serverless", { namedExports: { neon: () => fakeSql } });
@@ -36,6 +37,14 @@ test("photo retrieval is owner-scoped and returns the saved image only", async (
   assert.equal(result.body.photoUrl, "data:image/webp;base64,AAAA");
   assert.ok(calls.some(x => /wf_users/.test(x.query)));
   assert.ok(calls.some(x => /wf_memberships/.test(x.query)));
+});
+
+test("missing-photo batch lists incomplete employees across projects", async () => {
+  calls = [];
+  const result = await call({ action: "employee.missing", companyId: "code-empire" });
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(result.body.employees, [{ id: "ce-secretary", name: "داليا" }, { id: "ce-product", name: "رامي" }]);
+  assert.equal(result.body.total, 2);
 });
 
 test("employee generation remains disabled by default and cannot invoke Gemini", async () => {
