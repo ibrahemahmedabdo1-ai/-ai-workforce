@@ -92,10 +92,10 @@ export default async function handler(req, res) {
         generationConfig: { temperature: 0.9, maxOutputTokens: 1200, responseMimeType: "application/json" },
       }, {
         // Use the model proven fast in production first and cap slow attempts.
-        models: ["gemini-3.6-flash", "gemini-3.8-flash"],
+        models: ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"],
         attemptsPerModel: 1,
-        requestTimeoutMs: 8000,
-        totalBudgetMs: 18000,
+        requestTimeoutMs: 12000,
+        totalBudgetMs: 40000,
         onAttempt: (a) => console.log("dalia.model", JSON.stringify(a))
       });
       if (!result.ok) {
