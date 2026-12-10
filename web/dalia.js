@@ -45,7 +45,7 @@ $("#chatForm").onsubmit=async e=>{
   e.preventDefault();if(state.busy)return;
   const message=$("#chatInput").value.trim();if(!message)return;
   state.busy=true;const pendingBubble=addBubble(message,"user");$("#chatInput").value="";$("#send").disabled=true;
-  try{const d=await api("chat",{message});addBubble(d.answer,"sara",d.memoryProposal)}
+  try{const d=await api("chat",{message});addBubble(d.answer,"sara",d.memoryProposal);if(window.AWImageChat?.isImageRequest(message))await window.AWImageChat.generate(message,"داليا").catch(err=>toast(err.message))}
   catch(err){pendingBubble.remove();$("#chatInput").value=message;addBubble("تعذر الرد الآن، لكن رسالتك ما زالت محفوظة في مربع الكتابة. اضغط إرسال لإعادة المحاولة.","sara")}
   finally{state.busy=false;$("#send").disabled=false}
 };
