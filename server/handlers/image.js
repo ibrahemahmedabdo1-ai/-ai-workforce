@@ -47,6 +47,24 @@ export default async function handler(req, res) {
     }
   }
 
+  if (body.action === "employee.missing") {
+    if (!process.env.WORKFORCE_DATABASE_URL) return res.status(503).json({ ok: false, error: "DATABASE_NOT_CONFIGURED" });
+    const companyId = clean(body.companyId || "code-empire", 120);
+    try {
+      const sql = neon(process.env.WORKFORCE_DATABASE_URL);
+      const context = await ownerContext(sql, companyId);
+      if (context.error) return res.status(context.error === "COMPANY_ACCESS_DENIED" ? 403 : 503).json({ ok: false, error: context.error });
+      const rows = await sql`SELECT a.id,a.name,p.profile_json->>'photoUrl' AS photo_url FROM wf_agents a JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.company_id=${companyId} AND a.id IN ('ce-secretary','agent_otp_multilingual_support','ce-product','ce-backend','ce-uxr','ce-mobile','ce-eng-lead','ce-uiux') ORDER BY a.name`;
+      const employees = rows.filter(row => {
+        const photo = String(row.photo_url || "");
+        return !photo || /^https:\/\/api\.dicebear\.com\//i.test(photo);
+      }).map(row => ({ id: row.id, name: row.name }));
+      return res.status(200).json({ ok: true, employees, total: employees.length });
+    } catch {
+      return res.status(500).json({ ok: false, error: "PHOTO_LIST_FAILED" });
+    }
+  }
+
   if (body.action === "employee.generate") {
     if (process.env.GEMINI_IMAGE_GENERATION_ENABLED !== "true") {
       return res.status(503).json({ ok: false, error: "IMAGE_GENERATION_DISABLED", message: "توليد الصور غير مفعّل حاليًا حتى لا يبدأ أي استهلاك أو تكلفة دون التأكد من حدود حساب Gemini." });
