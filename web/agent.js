@@ -4,7 +4,7 @@
   ];
   const teamRoles = roles.filter(r => r[0] !== "e16");
   const $ = (s) => document.querySelector(s);
-  const state = { employee:"e0", busy:false, accessCode:localStorage.getItem("aw_access_code") || "", history:[], agents:teamRoles.map(r=>({id:r[0],name:r[1],role:r[2],department:"",profile_json:{},status:"active"})) };
+  const state = { employee:"e0", busy:false, accessCode:localStorage.getItem("aw_access_code") || "", history:[], pendingTaskRequest:null, agents:teamRoles.map(r=>({id:r[0],name:r[1],role:r[2],department:"",profile_json:{},status:"active"})) };
   const selectedCompany=()=>localStorage.getItem("aw_company_id")||"otpprovider";
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const nav = document.querySelector('[data-view="reports"]');
@@ -98,15 +98,20 @@
     addMessage(task,"user");$("#agentTask").value="";
     if(!url){addMessage("أدخل رابط الخادم المنشور أولاً.","assistant");return;}
     if(!state.accessCode){addMessage("أدخل رمز الوصول واحفظه أولاً.","assistant");return;}
+    const scope=[selectedCompany(),state.employee,task].join("\u0000");
+    if(!state.pendingTaskRequest||state.pendingTaskRequest.scope!==scope) state.pendingTaskRequest={scope,id:crypto.randomUUID()};
+    const requestId=state.pendingTaskRequest.id;
     state.busy=true;$("#agentSend").disabled=true;$("#agentSend").textContent="جارٍ تسجيل المهمة...";
     try{
       const headers={"Content-Type":"application/json","X-Workforce-Access-Code":state.accessCode};
-      const created=await fetch(url,{method:"POST",headers,body:JSON.stringify({action:"task.create",requestId:crypto.randomUUID(),companyId:selectedCompany(),agentId:state.employee,title:task.slice(0,240),description:task,priority:"normal"})});
+      const created=await fetch(url,{method:"POST",headers,body:JSON.stringify({action:"task.create",requestId,companyId:selectedCompany(),agentId:state.employee,title:task.slice(0,240),description:task,priority:"normal"})});
       const td=await created.json();if(!created.ok)throw new Error(td.message||td.error||"تعذر تسجيل المهمة.");
       $("#agentSend").textContent="جارٍ تشغيل الموظف...";
       const run=await fetch(url,{method:"POST",headers,body:JSON.stringify({action:"task.run",companyId:selectedCompany(),id:td.task.id})});
       const d=await run.json();if(!run.ok)throw new Error(d.message||d.error||"تم تسجيل المهمة لكن تعذر تشغيلها.");
-      addMessage(d.answer,"assistant","المهمة: "+d.taskId+" • التشغيل: "+d.runId+" • النموذج: "+d.model+" • النتيجة مسودة تحليلية فقط، ولم ينفذ إجراء خارجي.");await loadTeam();
+      state.pendingTaskRequest=null;
+      addMessage(d.answer,"assistant","المهمة: "+d.taskId+" • التشغيل: "+d.runId+" • النموذج: "+d.model+" • النتيجة مسودة تحليلية فقط، ولم ينفذ إجراء خارجي.");
+      await loadTeam().catch(err=>addMessage("تم تشغيل المهمة، لكن تعذر تحديث بيانات الفريق: "+err.message,"assistant"));
     }catch(err){addMessage("لم تكتمل المهمة: "+err.message,"assistant");}
     finally{state.busy=false;$("#agentSend").disabled=false;$("#agentSend").textContent="إرسال المهمة للموظف";}
   };
