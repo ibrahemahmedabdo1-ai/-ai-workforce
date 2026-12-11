@@ -236,7 +236,7 @@ export default async function handler(req,res){
    const secret=process.env.WORKFORCE_BRIDGE_SECRET,callback=process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL;
    if(!secret||!callback)return res.status(503).json({ok:false,error:"BRIDGE_NOT_CONFIGURED",message:"لم يتم إعداد قناة الربط الآمنة؛ لم يتم تسجيل الموافقة."});
    let target;try{target=new URL(callback)}catch{return res.status(503).json({ok:false,error:"BRIDGE_CALLBACK_INVALID"});}
-   if(target.protocol!=="https:"||!/(^|\\.)otpprovider\\.com$/i.test(target.hostname))return res.status(503).json({ok:false,error:"BRIDGE_CALLBACK_NOT_ALLOWED"});
+   if(target.protocol!=="https:"||!/(^|\.)otpprovider\.com$/i.test(target.hostname))return res.status(503).json({ok:false,error:"BRIDGE_CALLBACK_NOT_ALLOWED"});
    const timestamp=String(Date.now()),signature=createHmac("sha256",secret).update(requestId+"."+decision+"."+timestamp).digest("hex");
    let response;try{response=await fetch(new URL("/v1/internal/workforce-bridge/"+requestId+"/decision",target.origin),{method:"POST",headers:{"Content-Type":"application/json","X-Bridge-Timestamp":timestamp,"X-Bridge-Signature":signature},body:JSON.stringify({decision}),signal:AbortSignal.timeout(8000)});}catch{return res.status(502).json({ok:false,error:"BRIDGE_CALLBACK_FAILED"});}
    if(!response.ok)return res.status(502).json({ok:false,error:"BRIDGE_CALLBACK_REJECTED",upstreamStatus:response.status});
