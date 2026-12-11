@@ -20,7 +20,7 @@ const outfits={home:"base",casual:"casual",formal:"business"};
 const loader=new GLTFLoader(),cache=new Map();
 async function loadAsset(key){if(cache.has(key))return cache.get(key);const p=loader.loadAsync(ASSETS[key]).then(g=>g);cache.set(key,p);try{return await p}catch(e){cache.delete(key);throw new Error("تعذر جلب ملف الشخصية عبر خادم النسخة: "+(e?.message||e))}}
 const actors={
- sara:{name:"سارة",key:"sara",root:new THREE.Group(),asset:"base",targetX:-1.2,mode:"idle",mixer:null,actions:{},activeAction:null,bones:{}},
+ sara:{name:"سارة",key:"sara",root:new THREE.Group(),asset:"casual",targetX:-1.2,mode:"idle",mixer:null,actions:{},activeAction:null,bones:{}},
  dalia:{name:"داليا",key:"dalia",root:new THREE.Group(),asset:"business",targetX:1.2,mode:"idle",mixer:null,actions:{},activeAction:null,bones:{}}
 };
 for(const a of Object.values(actors)){a.root.position.set(a.targetX,0,1);scene.add(a.root)}
