@@ -11,13 +11,13 @@ function cube(g,w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,
 function ball(g,m,sx,sy,sz,x,y,z){const o=new THREE.Mesh(new THREE.SphereGeometry(1,20,16),m);o.scale.set(sx,sy,sz);o.position.set(x,y,z);o.castShadow=true;g.add(o);return o}
 const rooms={};for(const [id,p] of Object.entries({sara:["#eadbd0","#b38b7e"],dalia:["#d9d8ce","#78908b"],shared:["#e7d9cd","#a88b7e"]})){const g=new THREE.Group();scene.add(g);rooms[id]=g;const wall=mat(p[0]),accent=mat(p[1]),wood=mat("#77574b"),linen=mat("#e4d9cf");cube(g,12,.16,10,mat("#9d8175"),0,-.1,0);cube(g,12,4.7,.15,wall,0,2.25,-4.9);cube(g,.15,4.7,10,wall,-5.9,2.25,0);cube(g,.15,4.7,10,wall,5.9,2.25,0);for(let x=-4.5;x<5;x+=1.1)cube(g,.04,3.1,.06,accent,x,2,-4.8);cube(g,3.7,.22,2.6,wood,0,.38,-1.8);cube(g,3.8,.25,2.55,linen,0,.63,-1.8);cube(g,3.9,1.15,.2,accent,0,1.15,-3);for(const x of [-2.8,2.8]){cube(g,.8,.7,.7,wood,x,.35,-2);ball(g,mat("#f1d9b5"),.25,.22,.25,x,1,-2)}cube(g,2.8,2,.07,mat("#d5e2df"),-3.3,2.5,-4.7);cube(g,1.4,2.5,.6,wood,4.6,1.25,-3.9);cube(g,2.3,.55,.9,accent,-3.4,.35,1.4);cube(g,2.3,.7,.18,accent,-3.4,.8,1.8);cube(g,.9,.3,.9,wood,-1.7,.15,1.4)}
 const ASSETS={
- base:"https://grab3d.com/dl/woman-base-character-rigged/woman-base-character-rigged.glb",
- business:"https://grab3d.com/dl/business-woman-rigged/business-woman-rigged.glb",
- casual:"https://grab3d.com/dl/woman-rigged/woman-rigged.glb"
+ base:"/api/world-asset?character=base",
+ business:"/api/world-asset?character=business",
+ casual:"/api/world-asset?character=casual"
 };
 const outfits={home:"base",casual:"casual",formal:"business"};
 const loader=new GLTFLoader(),cache=new Map();
-async function loadAsset(key){if(cache.has(key))return cache.get(key);const p=loader.loadAsync(ASSETS[key]).then(g=>g);cache.set(key,p);try{return await p}catch(e){cache.delete(key);throw e}}
+async function loadAsset(key){if(cache.has(key))return cache.get(key);const p=loader.loadAsync(ASSETS[key]).then(g=>g);cache.set(key,p);try{return await p}catch(e){cache.delete(key);throw new Error("تعذر جلب ملف الشخصية عبر خادم النسخة: "+(e?.message||e))}}
 const actors={
  sara:{name:"سارة",key:"sara",root:new THREE.Group(),asset:"base",targetX:-1.2,mode:"idle",mixer:null,actions:{},activeAction:null,bones:{}},
  dalia:{name:"داليا",key:"dalia",root:new THREE.Group(),asset:"business",targetX:1.2,mode:"idle",mixer:null,actions:{},activeAction:null,bones:{}}
