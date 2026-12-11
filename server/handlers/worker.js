@@ -6,7 +6,7 @@ export const config = { maxDuration: 60 };
 
  
 async function ensureShiftAutomation(sql, ownerId) {
-  await sql`
+  const shiftTasks = await sql`
     WITH clocked AS (
       SELECT s.*, a.name, a.role, a.instructions,
         now() AT TIME ZONE s.timezone AS local_now,
@@ -27,22 +27,36 @@ async function ensureShiftAutomation(sql, ownerId) {
         OR (end_time <= start_time AND weekday=today_weekday AND local_now::time >= start_time)
         OR (end_time <= start_time AND weekday=yesterday_weekday AND local_now::time < end_time)
       )
+    ), inserted AS (
+      INSERT INTO wf_tasks(id,company_id,project_id,agent_id,title,description,priority,status,due_at,created_by)
+      SELECT
+        'shift_task_' || agent_id || '_' || to_char(shift_date,'YYYYMMDD'),
+        company_id,'proj-otpprovider',agent_id,
+        'مراجعة المناوبة اليومية — ' || name,
+        'راجع ملفات المعرفة والمهام المتاحة لمشروع OTPProvider. قدّم ملخص حالة دورك (' || role ||
+        ')، ما أمكن التحقق منه، المخاطر، الأولويات، وما يحتاج مراجعة بشرية. تعليمات الدور: ' ||
+        COALESCE(instructions,'') ||
+        '. ممنوع إرسال رسائل أو تعديل أرصدة أو بيانات أو تنفيذ إجراء خارجي أو مالي؛ اكتب تحليلاً ومسودة فقط.',
+        'normal','queued',
+        ((shift_date + CASE WHEN end_time <= start_time THEN 1 ELSE 0 END) + end_time) AT TIME ZONE timezone,
+        ${ownerId}
+      FROM active_shifts
+      ON CONFLICT (id) DO NOTHING
+      RETURNING id,company_id,created_by,title
+    ), audited AS (
+      INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details)
+      SELECT company_id,created_by,'system','task.created','task',id,
+        jsonb_build_object('source','shift_scheduler','title',title)
+      FROM inserted
+      RETURNING resource_id
     )
-    INSERT INTO wf_tasks(id,company_id,project_id,agent_id,title,description,priority,status,due_at,created_by)
-    SELECT
-      'shift_task_' || agent_id || '_' || to_char(shift_date,'YYYYMMDD'),
-      company_id,'proj-otpprovider',agent_id,
-      'مراجعة المناوبة اليومية — ' || name,
-      'راجع ملفات المعرفة والمهام المتاحة لمشروع OTPProvider. قدّم ملخص حالة دورك (' || role ||
-      ')، ما أمكن التحقق منه، المخاطر، الأولويات، وما يحتاج مراجعة بشرية. تعليمات الدور: ' ||
-      COALESCE(instructions,'') ||
-      '. ممنوع إرسال رسائل أو تعديل أرصدة أو بيانات أو تنفيذ إجراء خارجي أو مالي؛ اكتب تحليلاً ومسودة فقط.',
-      'normal','queued',
-      ((shift_date + CASE WHEN end_time <= start_time THEN 1 ELSE 0 END) + end_time) AT TIME ZONE timezone,
-      ${ownerId}
-    FROM active_shifts
-    ON CONFLICT (id) DO NOTHING
+    SELECT count(*)::int AS created_count,
+      (SELECT count(*)::int FROM audited) AS audited_count
+    FROM inserted
   `;
+  if (Number(shiftTasks[0]?.created_count || 0) !== Number(shiftTasks[0]?.audited_count || 0)) {
+    throw new Error("SHIFT_TASK_AUDIT_MISMATCH");
+  }
 
   await sql`
     WITH clocked AS (
