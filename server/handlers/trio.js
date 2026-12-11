@@ -20,8 +20,8 @@ export default async function handler(req, res) {
   const code = String(req.headers["x-workforce-access-code"] || "");
   if (!expected || !code || !sameSecret(code, expected)) return res.status(401).json({ ok: false, error: "UNAUTHORIZED" });
 
-  // The shared conversation store can use either configured database URL.
-  const databaseUrl = process.env.DATABASE_URL || process.env.WORKFORCE_DATABASE_URL;
+  // Keep group conversation storage on Sara's dedicated DATABASE_URL. WORKFORCE_DATABASE_URL is the separate company/workforce database and must never be used as a fallback for personal/group chat.
+  const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) return res.status(503).json({ ok: false, error: "DATABASE_NOT_CONFIGURED", message: "قاعدة بيانات المحادثة الجماعية غير متاحة." });
 
   const sql = neon(databaseUrl);
