@@ -1,8 +1,8 @@
-name: Android APK 0.3.0
+name: Android APK — 3D world prototype
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'fix/main-arabic-messages']
+    branches: [main, 'fix/main-arabic-messages', 'feat/sara-dalia-3d-world']
     paths:
       - 'web/**'
       - 'api/**'
@@ -27,7 +27,7 @@ jobs:
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: ai-workforce-0.3.0-debug-apk
+          name: ai-workforce-3d-world-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
