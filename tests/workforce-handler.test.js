@@ -98,3 +98,74 @@ test("connection failure => 503 retryable with a different Arabic message", asyn
   try { reset(owner, member, agentRow, { match: /WITH ins AS/, rows: new Error("fetch failed") }); const r = await call(task());
     assert.equal(r.statusCode, 503); assert.equal(r.body.kind, "db_unavailable"); assert.equal(r.body.retryable, true); } finally { console.error = orig; }
 });
+
+
+test("bridge owner approval: signed HTTPS callback must succeed before approval is stored", async () => {
+  const secret = "test-bridge-secret";
+  const oldFetch = globalThis.fetch, oldSecret = process.env.WORKFORCE_BRIDGE_SECRET, oldUrl = process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL;
+  process.env.WORKFORCE_BRIDGE_SECRET = secret;
+  process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL = "https://otpprovider.com";
+  const callsBefore = [];
+  globalThis.fetch = async (url, init) => { callsBefore.push({ url: String(url), init }); return { ok: true, status: 200 }; };
+  try {
+    reset(owner, member,
+      { match: /INSERT INTO wf_approvals/, rows: [{ id: "approval-1", status: "approved", decided_at: "2026-12-11T00:00:00Z" }] },
+      { match: /INSERT INTO wf_audit_events/, rows: [] });
+    const requestId = "d7fa7297-78f1-4504-8e10-bbd1b0d7aafe";
+    const r = await call({ action: "bridge.owner.decision", companyId: "code-empire", requestId, decision: "approve" });
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.body.credentialIssued, false);
+    assert.equal(r.body.otpProviderCallbackConfirmed, true);
+    assert.equal(callsBefore.length, 1);
+    assert.equal(callsBefore[0].url, "https://otpprovider.com/v1/internal/workforce-bridge/" + requestId + "/decision");
+    const timestamp = callsBefore[0].init.headers["X-Bridge-Timestamp"];
+    const expected = (await import("node:crypto")).createHmac("sha256", secret).update(requestId + ".approve." + timestamp).digest("hex");
+    assert.equal(callsBefore[0].init.headers["X-Bridge-Signature"], expected);
+    assert.equal(calls.filter(c => /INSERT INTO wf_approvals/.test(c.text)).length, 1);
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (oldSecret === undefined) delete process.env.WORKFORCE_BRIDGE_SECRET; else process.env.WORKFORCE_BRIDGE_SECRET = oldSecret;
+    if (oldUrl === undefined) delete process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL; else process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL = oldUrl;
+  }
+});
+
+test("bridge owner approval: callback failure is fail-closed and stores no approval", async () => {
+  const oldFetch = globalThis.fetch, oldSecret = process.env.WORKFORCE_BRIDGE_SECRET, oldUrl = process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL;
+  process.env.WORKFORCE_BRIDGE_SECRET = "test-bridge-secret";
+  process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL = "https://otpprovider.com";
+  globalThis.fetch = async () => ({ ok: false, status: 401 });
+  try {
+    reset(owner, member);
+    const r = await call({ action: "bridge.owner.decision", companyId: "code-empire", requestId: "d7fa7297-78f1-4504-8e10-bbd1b0d7aafe", decision: "approve" });
+    assert.equal(r.statusCode, 502);
+    assert.equal(r.body.error, "BRIDGE_CALLBACK_REJECTED");
+    assert.equal(calls.filter(c => /INSERT/.test(c.text)).length, 0);
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (oldSecret === undefined) delete process.env.WORKFORCE_BRIDGE_SECRET; else process.env.WORKFORCE_BRIDGE_SECRET = oldSecret;
+    if (oldUrl === undefined) delete process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL; else process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL = oldUrl;
+  }
+});
+
+test("bridge owner approval: missing secret and non-OTPProvider hosts are rejected before network access", async () => {
+  const oldFetch = globalThis.fetch, oldSecret = process.env.WORKFORCE_BRIDGE_SECRET, oldUrl = process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL;
+  let networkCalls = 0;
+  globalThis.fetch = async () => { networkCalls++; return { ok: true, status: 200 }; };
+  try {
+    reset(owner, member);
+    delete process.env.WORKFORCE_BRIDGE_SECRET;
+    process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL = "https://otpprovider.com";
+    let r = await call({ action: "bridge.owner.decision", companyId: "code-empire", requestId: "d7fa7297-78f1-4504-8e10-bbd1b0d7aafe", decision: "approve" });
+    assert.equal(r.statusCode, 503);
+    process.env.WORKFORCE_BRIDGE_SECRET = "test-bridge-secret";
+    process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL = "https://evil.example";
+    reset(owner, member);
+    r = await call({ action: "bridge.owner.decision", companyId: "code-empire", requestId: "d7fa7297-78f1-4504-8e10-bbd1b0d7aafe", decision: "approve" });
+    assert.equal(r.statusCode, 503);
+    assert.equal(networkCalls, 0);
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (oldSecret === undefined) delete process.env.WORKFORCE_BRIDGE_SECRET; else process.env.WORKFORCE_BRIDGE_SECRET = oldSecret;
+    if (oldUrl === undefined) delete process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL; else process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL = oldUrl;
+  }
+});
