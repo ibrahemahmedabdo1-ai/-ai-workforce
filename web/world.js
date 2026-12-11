@@ -1,5 +1,5 @@
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
-import { GLTFLoader } from "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const stage=document.querySelector("#stage"),log=document.querySelector("#log"),title=document.querySelector("#roomTitle");
 const scene=new THREE.Scene();scene.background=new THREE.Color("#c9b9ad");scene.fog=new THREE.Fog("#c9b9ad",18,32);
