@@ -25,4 +25,29 @@ document.querySelectorAll("[data-outfit]").forEach(b=>b.onclick=()=>{const who=d
 document.querySelector("#commandForm").onsubmit=async e=>{e.preventDefault();const input=document.querySelector("#command"),v=input.value.trim();if(!v)return;input.value="";note("أنت: "+v);if(animateAction(v))return;if(/استدع|هات/.test(v)&&/سارة/.test(v)){summon("sara");return}if(/استدع|هات/.test(v)&&/داليا/.test(v)){summon("dalia");return}if(/استدع|هات/.test(v)&&/الاتنين|الاثنين|سارة.*داليا|داليا.*سارة/.test(v)){document.querySelector("#summonBoth").click();return}note("ده مش أمر حركة مدعوم حاليًا. الأوامر المتاحة: اقعدي، قفي، لوّحي، ابتسمي، تعالي، التفتي، واستدعاء سارة أو داليا. المحادثة الذكية غير موصولة بعد في هذه النسخة.")};
 document.querySelector("#lock").onclick=()=>{location.href="/index.html"};
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false)}new ResizeObserver(resize).observe(stage);resize();
-const clock=new THREE.Clock();function loop(){const t=clock.getElapsedTime();for(const a of [sara,dalia]){a.root.position.y+=(Math.sin(t*1.5+(a===sara?0:1))*0.018-a.root.position.y)*.03;if(a.mode==="wave")a.armR.rotation.z=-1.15+Math.sin(t*5)*.18}renderer.render(scene,camera);requestAnimationFrame(loop)}loop();
+const clock=new THREE.Clock();function loop(){const t=clock.getElapsedTime();for(const a of [sara,dalia]){const targetY=a.mode==="sit"?-.28:0;a.root.position.y+=(targetY-a.root.position.y)*.12;if(a.mode==="wave")a.armR.rotation.z=-1.15+Math.sin(t*5)*.18;else a.armR.rotation.z+=(0-a.armR.rotation.z)*.12;if(a.mode==="walk"){a.root.position.x+=(a.walkTarget-a.root.position.x)*.045;if(Math.abs(a.walkTarget-a.root.position.x)<.025)a.mode="stand"}if(a.mode==="smile")a.head.rotation.z=Math.sin(t*2)*.035;if(a.mode==="turn")a.root.rotation.y+=(a.turnTarget-a.root.rotation.y)*.08}renderer.render(scene,camera);requestAnimationFrame(loop)}loop();
+
+// Connect natural conversation to the existing protected group-chat endpoint.
+// Motion commands are allow-listed locally; no arbitrary text is executed as code.
+const commandForm=document.querySelector("#commandForm");
+commandForm.onsubmit=async e=>{e.preventDefault();const input=document.querySelector("#command"),message=input.value.trim();if(!message)return;input.value="";note("أنت: "+message);
+ const lower=message.toLowerCase();
+ const target=lower.includes("داليا")?"dalia":lower.includes("سارة")?"sara":null;
+ const people=target?[actors[target]]:[sara,dalia];
+ let action=null;
+ if(/اقعد|اجلس|اقعدي|اجلسي|sit/.test(lower))action="sit";
+ else if(/قفي|يقف|يقفوا|قوم|قومي|يقوموا|stand/.test(lower))action="stand";
+ else if(/لوح|سلمي|سلموا|باي|wave/.test(lower))action="wave";
+ else if(/ابتسم|ابتسمي|يبتسموا|smile/.test(lower))action="smile";
+ else if(/تعال|تعالي|قرب|اقترب|come/.test(lower))action="come";
+ else if(/لف|التفت|بصي|انظري|turn/.test(lower))action="turn";
+ if(action){for(const a of people){a.mode=action;if(action==="come"){a.walkTarget=0;a.mode="walk"}if(action==="turn"){a.turnTarget=Math.PI*.8}if(action==="stand")a.root.position.y=0}note("تم تنفيذ حركة "+action+" لـ "+people.map(a=>a.name).join(" و "));return}
+ if(/استدع|هات/.test(lower)&&/سارة/.test(lower)){summon("sara");return}
+ if(/استدع|هات/.test(lower)&&/داليا/.test(lower)){summon("dalia");return}
+ if(/استدع|هات/.test(lower)&&/الاتنين|الاثنين|سارة.*داليا|داليا.*سارة/.test(lower)){document.querySelector("#summonBoth").click();return}
+ const accessCode=localStorage.getItem("aw_access_code")||"";
+ if(!accessCode){note("افتح المنصة وسجّل الدخول أولًا حتى أقدر أوصل المحادثة الذكية بأمان.");return}
+ const submit=commandForm.querySelector("button");submit.disabled=true;submit.textContent="جارٍ الرد…";
+ try{const response=await fetch("/api/trio",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":accessCode},body:JSON.stringify({action:"chat",message:"نحن داخل العالم الافتراضي ثلاثي الأبعاد. أجيبي المستخدم كمحادثة طبيعية بين سارة وداليا. إذا طلب حركة في المشهد، اذكري بوضوح الشخصية والحركة المطلوبة، ولا تدّعي تنفيذ حركة لم ينفذها النظام.\n"+message})});const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.message||data.error||"تعذر الاتصال بالمحادثة");note("سارة: "+data.sara);note("داليا: "+data.dalia);if(/سارة.*(اقعد|اجلس|قفي|قومي|لوح|تعالي|التفت)|داليا.*(اقعد|اجلس|قفي|قومي|لوح|تعالي|التفت)/.test(message)){note("ملاحظة: اكتبي أمر الحركة مباشرة مثل «سارة اقعدي» لتنفيذه داخل المشهد.")}}catch(err){note("تعذر الحصول على رد: "+err.message)}finally{submit.disabled=false;submit.textContent="إرسال"}
+};
+
