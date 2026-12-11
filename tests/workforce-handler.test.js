@@ -121,6 +121,8 @@ test("bridge owner approval: signed HTTPS callback must succeed before approval 
     const timestamp = callsBefore[0].init.headers["X-Bridge-Timestamp"];
     const expected = (await import("node:crypto")).createHmac("sha256", secret).update(requestId + ".approve." + timestamp).digest("hex");
     assert.equal(callsBefore[0].init.headers["X-Bridge-Signature"], expected);
+    assert.equal(callsBefore[0].init.redirect, "error"); // signature must never follow a redirect to another host
+    assert.ok(!JSON.stringify(r.body).includes(secret)); // secret never leaks in responses
     assert.equal(calls.filter(c => /INSERT INTO wf_approvals/.test(c.text)).length, 1);
   } finally {
     globalThis.fetch = oldFetch;
