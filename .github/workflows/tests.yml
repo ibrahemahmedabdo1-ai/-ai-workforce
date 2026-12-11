@@ -1,9 +1,9 @@
 name: API tests
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "fix/main-arabic-messages"]
   push:
-    branches: [main, "fix/**"]
+    branches: [main, "fix/**", "feat/**"]
 jobs:
   test:
     runs-on: ubuntu-latest
