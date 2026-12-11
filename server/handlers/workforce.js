@@ -1,6 +1,6 @@
 import { generate, modelChain } from "../../api/_lib/gemini.js";
 import { neon } from "@neondatabase/serverless";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHmac } from "node:crypto";
 import { createTaskAtomic, normalizeTaskInput, InputError, classifyDbError, logStorageError } from "../../api/_lib/task-create.js";
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'owner',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
@@ -229,6 +229,20 @@ export default async function handler(req,res){
     await sql`UPDATE wf_tasks SET status='blocked',updated_at=now() WHERE id=${id} AND company_id=${company}`;await sendAudit(sql,company,owner,"task.run.failed","run",runId,{taskId:id});
     return res.status(502).json({ok:false,error:"AGENT_RUN_FAILED",message:"فشل تشغيل المهمة؛ راجع الحصة أو إعداد النموذج."});
    }
+  }
+  if(b.action==="bridge.owner.decision"){
+   const requestId=String(b.requestId||""),decision=String(b.decision||"");
+   if(!/^[0-9a-f-]{36}$/i.test(requestId)||!["approve","reject"].includes(decision))return res.status(400).json({ok:false,error:"INVALID_BRIDGE_DECISION"});
+   const secret=process.env.WORKFORCE_BRIDGE_SECRET,callback=process.env.OTP_PROVIDER_BRIDGE_CALLBACK_URL;
+   if(!secret||!callback)return res.status(503).json({ok:false,error:"BRIDGE_NOT_CONFIGURED",message:"لم يتم إعداد قناة الربط الآمنة؛ لم يتم تسجيل الموافقة."});
+   let target;try{target=new URL(callback)}catch{return res.status(503).json({ok:false,error:"BRIDGE_CALLBACK_INVALID"});}
+   if(target.protocol!=="https:"||!/(^|\.)otpprovider\.com$/i.test(target.hostname))return res.status(503).json({ok:false,error:"BRIDGE_CALLBACK_NOT_ALLOWED"});
+   const timestamp=String(Date.now()),signature=createHmac("sha256",secret).update(requestId+"."+decision+"."+timestamp).digest("hex");
+   let response;try{response=await fetch(new URL("/v1/internal/workforce-bridge/"+requestId+"/decision",target.origin),{method:"POST",headers:{"Content-Type":"application/json","X-Bridge-Timestamp":timestamp,"X-Bridge-Signature":signature},body:JSON.stringify({decision}),redirect:"error",signal:AbortSignal.timeout(8000)});}catch{return res.status(502).json({ok:false,error:"BRIDGE_CALLBACK_FAILED"});}
+   if(!response.ok)return res.status(502).json({ok:false,error:"BRIDGE_CALLBACK_REJECTED",upstreamStatus:response.status});
+   const id=randomUUID();const approval=await sql`INSERT INTO wf_approvals(id,company_id,requested_by,action_type,action_payload,reason,status,decided_by,decided_at) VALUES(${id},${company},${owner},'bridge.owner.decision',${JSON.stringify({requestId,decision,scope:"aggregate_status_read",callbackConfirmed:true})}::jsonb,'Owner approval for OTPProvider aggregate read-only bridge',${decision==="approve"?"approved":"rejected"},${owner},now()) RETURNING id,status,decided_at`;
+   await sendAudit(sql,company,owner,"bridge.owner.decision","workforce_bridge",requestId,{decision,callbackConfirmed:true,credentialIssued:false});
+   return res.status(200).json({ok:true,approval:approval[0],workforceOwnerDecision:decision,otpProviderCallbackConfirmed:true,credentialIssued:false});
   }
   if(b.action==="approval.request"){
    if(b.taskId){const linked=await sql`SELECT id FROM wf_tasks WHERE id=${String(b.taskId)} AND company_id=${company}`;if(!linked.length)return res.status(400).json({ok:false,error:"INVALID_TASK"});}
