@@ -1,7 +1,7 @@
 const ASSETS = {
   base: "https://grab3d.com/dl/woman-base-character-rigged/woman-base-character-rigged.glb",
   business: "https://grab3d.com/dl/business-woman-rigged/business-woman-rigged.glb",
-  casual: "https://grab3d.com/dl/woman-rigged/woman-rigged.glb"
+  casual: "https://grab3d.com/dl/woman-in-sweater-rigged/woman-in-sweater-rigged.glb"
 };
 
 export default async function handler(req, res) {
