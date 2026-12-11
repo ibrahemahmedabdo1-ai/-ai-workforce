@@ -1,5 +1,8 @@
 plugins { id 'com.android.application' }
 
+// The CI passes the exact commit being built so the APK can be matched to the deployed code.
+def gitSha = (providers.gradleProperty('gitSha').getOrElse('local')).take(7)
+
 android {
     namespace 'com.aiworkforce.app'
     compileSdk 35
@@ -8,7 +11,11 @@ android {
         applicationId 'com.aiworkforce.app'
         minSdk 23
         targetSdk 35
-        versionCode 4
-        versionName '0.3.0'
+        versionCode 5
+        versionName '0.4.0'
+    }
+
+    buildTypes {
+        debug { versionNameSuffix "+${gitSha}" }
     }
 }
