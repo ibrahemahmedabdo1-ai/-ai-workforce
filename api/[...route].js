@@ -10,6 +10,7 @@ const handlers = {
   "support-draft": () => import("../server/handlers/support-draft.js"),
   "team": () => import("../server/handlers/team.js"),
   "trio": () => import("../server/handlers/trio.js"),
+  "world-asset": () => import("../server/handlers/world-asset.js"),
   "worker": () => import("../server/handlers/worker.js"),
   "workforce": () => import("../server/handlers/workforce.js"),
 };

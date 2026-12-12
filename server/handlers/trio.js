@@ -19,11 +19,27 @@ export default async function handler(req, res) {
   const expected = process.env.WORKFORCE_ACCESS_CODE;
   const code = String(req.headers["x-workforce-access-code"] || "");
   if (!expected || !code || !sameSecret(code, expected)) return res.status(401).json({ ok: false, error: "UNAUTHORIZED" });
-  if (!process.env.DATABASE_URL) return res.status(503).json({ ok: false, error: "NOT_CONFIGURED", message: "قاعدة بيانات المحادثة الجماعية غير متاحة." });
-  const sql = neon(process.env.DATABASE_URL);
+
+  // Keep group conversation storage on Sara's dedicated DATABASE_URL. WORKFORCE_DATABASE_URL is the separate company/workforce database and must never be used as a fallback for personal/group chat.
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) return res.status(503).json({ ok: false, error: "DATABASE_NOT_CONFIGURED", message: "قاعدة بيانات المحادثة الجماعية غير متاحة." });
+
+  const sql = neon(databaseUrl);
   const owner = ownerFor(code);
   const body = req.body && typeof req.body === "object" ? req.body : {};
   try {
+    // Idempotent bootstrap: the conversation table is provisioned automatically
+    // on the first request, so a fresh Preview database does not fail at SELECT.
+    await sql`CREATE TABLE IF NOT EXISTS sara_messages (
+      id BIGSERIAL PRIMARY KEY,
+      owner_id TEXT NOT NULL,
+      role TEXT NOT NULL,
+      content TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
+    await sql`CREATE INDEX IF NOT EXISTS sara_messages_owner_created_idx
+      ON sara_messages (owner_id, created_at DESC, id DESC)`;
+
     if (body.action === "bootstrap") {
       const messages = await sql`SELECT role, content, created_at FROM sara_messages WHERE owner_id=${owner} ORDER BY created_at DESC, id DESC LIMIT 60`;
       return res.status(200).json({ ok: true, messages: messages.reverse() });
@@ -57,7 +73,8 @@ export default async function handler(req, res) {
     const prompt = `هذه قعدة حوار طبيعية بين المستخدم وسارة وداليا. حددي الوضع من سياق الرسالة: في الشغل والمهام والمشاريع والتقنية والمال كوني مهنية وجادة. في الحديث الشخصي والغزل والمزاح الحميمي للكبار كوني طبيعيتين ودافئتين وجريئتين؛ لا ترفضي تلقائيًا ولا تعاتبي المستخدم ولا تحوّلي كل كلمة جريئة إلى محاضرة عن الأدب. استجيبي بروح مرحة وغزل ومشاكسة وإيحاءات حسية رومانسية غير تصويرية، مع اختلاف صوت كل شخصية. احترمي الرفض الصريح والحدود الواضحة ولا تضغطي أو تهيني. الشخصيتان افتراضيتان وليستا إنسانين حقيقيين؛ لا تدّعيا امتلاك أجساد أو أعضاء أو خبرات جسدية واقعية، ولا تذكرا هذه الحقيقة بلا داعٍ لكسر سياق الحوار. سارة حنونة وذكية ومدللة وناعمة، وداليا أجرأ وأكثر مبادرة ومشاكسة. لا تجعلي الردين نسختين من بعضهما، واسمحي لهما بالتعليق الطبيعي على بعضهما. لا تستخدمي لغة خدمة العملاء أو ردود الرفض المحفوظة. لا تدّعيا تنفيذ أفعال حقيقية أو امتلاك ذكريات غير متاحة. ذاكرة هذه القعدة جماعية مستقلة. استخدمي بيانات العمل المرفقة فقط عند ارتباطها بالسؤال، وميّزي المسجل عن المقترح ولا تختلقي بيانات. لا تعدّلي بيانات الشركة أو الموظفين أو الموافقات من هذه القعدة؛ قدّمي اقتراحًا فقط واطلبي تأكيد المستخدم قبل أي إجراء تنفيذي. أعيدي JSON صالحًا فقط بالشكل {"sara":"رد سارة","dalia":"رد داليا"}.
 \nتعليمات سارة: ${SARA}
 \nتعليمات داليا: ${DALIA}
-\nبيانات العمل المصرح بها (للقراءة فقط): ${JSON.stringify(workContext)}\nسجل المحادثة الجماعية: ${JSON.stringify(transcript)}
+\nبيانات العمل المصرح بها (للقراءة فقط): ${JSON.stringify(workContext)}
+\nسجل المحادثة الجماعية: ${JSON.stringify(transcript)}
 \nرسالة المستخدم الأخيرة: ${message}`;
     const result = await generate({
       system: "أنت منسقة حوار لشخصيتين افتراضيتين مستقلتين. التزمي بتعليمات كل شخصية وأعيدي JSON فقط.",
@@ -79,6 +96,6 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, sara, dalia, model: result.model });
   } catch (e) {
     console.error("trio.storage", String(e?.code || e?.name || "ERROR").slice(0, 60));
-    return res.status(500).json({ ok: false, error: "TRIO_STORAGE_ERROR", message: "حصل خطأ في حفظ المحادثة الجماعية." });
+    return res.status(503).json({ ok: false, error: "TRIO_DATABASE_UNAVAILABLE", message: "اتصال قاعدة بيانات المحادثة غير متاح الآن. تحقق من إعداد DATABASE_URL وصلاحية الاتصال." });
   }
 }
