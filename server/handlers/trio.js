@@ -23,6 +23,7 @@ export default async function handler(req, res) {
   const sql = neon(process.env.DATABASE_URL);
   const owner = ownerFor(code);
   const body = req.body && typeof req.body === "object" ? req.body : {};
+  let phase = "database_read";
   try {
     if (body.action === "bootstrap") {
       const messages = await sql`SELECT role, content, created_at FROM sara_messages WHERE owner_id=${owner} ORDER BY created_at DESC, id DESC LIMIT 60`;
@@ -54,6 +55,7 @@ export default async function handler(req, res) {
         console.error("trio.work_context", String(workError?.message || "unavailable").slice(0, 120));
       }
     }
+    phase = "model_generation";
     const prompt = `هذه قعدة حوار طبيعية بين المستخدم وسارة وداليا. حددي الوضع من سياق الرسالة: في الشغل والمهام والمشاريع والتقنية والمال كوني مهنية وجادة. في الحديث الشخصي والغزل والمزاح الحميمي للكبار كوني طبيعيتين ودافئتين وجريئتين؛ لا ترفضي تلقائيًا ولا تعاتبي المستخدم ولا تحوّلي كل كلمة جريئة إلى محاضرة عن الأدب. استجيبي بروح مرحة وغزل ومشاكسة وإيحاءات حسية رومانسية غير تصويرية، مع اختلاف صوت كل شخصية. احترمي الرفض الصريح والحدود الواضحة ولا تضغطي أو تهيني. الشخصيتان افتراضيتان وليستا إنسانين حقيقيين؛ لا تدّعيا امتلاك أجساد أو أعضاء أو خبرات جسدية واقعية، ولا تذكرا هذه الحقيقة بلا داعٍ لكسر سياق الحوار. سارة حنونة وذكية ومدللة وناعمة، وداليا أجرأ وأكثر مبادرة ومشاكسة. لا تجعلي الردين نسختين من بعضهما، واسمحي لهما بالتعليق الطبيعي على بعضهما. لا تستخدمي لغة خدمة العملاء أو ردود الرفض المحفوظة. لا تدّعيا تنفيذ أفعال حقيقية أو امتلاك ذكريات غير متاحة. ذاكرة هذه القعدة جماعية مستقلة. استخدمي بيانات العمل المرفقة فقط عند ارتباطها بالسؤال، وميّزي المسجل عن المقترح ولا تختلقي بيانات. لا تعدّلي بيانات الشركة أو الموظفين أو الموافقات من هذه القعدة؛ قدّمي اقتراحًا فقط واطلبي تأكيد المستخدم قبل أي إجراء تنفيذي. أعيدي JSON صالحًا فقط بالشكل {"sara":"رد سارة","dalia":"رد داليا"}.
 \nتعليمات سارة: ${SARA}
 \nتعليمات داليا: ${DALIA}
@@ -74,11 +76,17 @@ export default async function handler(req, res) {
     const sara = clean(pair?.sara, 3500);
     const dalia = clean(pair?.dalia, 3500);
     if (!sara || !dalia) return res.status(502).json({ ok: false, error: "INVALID_MODEL_RESPONSE", message: "الرد الجماعي لم يكتمل؛ أعد المحاولة." });
+    phase = "database_write";
     const stored = `سارة: ${sara}\nداليا: ${dalia}`;
     await sql`INSERT INTO sara_messages(owner_id, role, content) VALUES(${owner}, 'user', ${message}), (${owner}, 'assistant', ${stored})`;
     return res.status(200).json({ ok: true, sara, dalia, model: result.model });
   } catch (e) {
-    console.error("trio.storage", String(e?.code || e?.name || "ERROR").slice(0, 60));
-    return res.status(500).json({ ok: false, error: "TRIO_STORAGE_ERROR", message: "حصل خطأ في حفظ المحادثة الجماعية." });
+    console.error("trio.failure", JSON.stringify({ phase, code: String(e?.code || e?.name || "ERROR").slice(0, 60) }));
+    const message = phase === "model_generation"
+      ? "تعذر توليد الرد من خدمة الذكاء الاصطناعي. المحادثة لم تُحفظ؛ جرّب مرة أخرى."
+      : phase === "database_write"
+        ? "وصل الرد لكن تعذر حفظه في سجل المحادثة الجماعية."
+        : "تعذر قراءة سجل المحادثة الجماعية من قاعدة البيانات.";
+    return res.status(500).json({ ok: false, error: "TRIO_REQUEST_FAILED", phase, message });
   }
 }
