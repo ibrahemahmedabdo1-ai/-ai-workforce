@@ -1,6 +1,7 @@
 // Group-chat (Sara + Dalia) handler tests. In-memory SQL fake + fake Gemini via global fetch.
-// A real-Postgres block (WF_PG_URL, a database whose name ends with "test") verifies the exact SQL used.
-// Run: node --experimental-test-module-mocks --test tests/trio.test.js
+// The exact SQL is verified against real PostgreSQL in tests/trio.pg.test.js.
+// Run: npm test   (or: node --test tests/trio.test.js - the helper re-launches Node with --experimental-test-module-mocks)
+import "./helpers/ensure-module-mocks.js";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

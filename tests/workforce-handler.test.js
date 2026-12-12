@@ -1,4 +1,5 @@
 // Handler-level tests with a faked database driver (run with --experimental-test-module-mocks).
+import "./helpers/ensure-module-mocks.js";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 

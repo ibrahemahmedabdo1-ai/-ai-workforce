@@ -1,5 +1,8 @@
 // Group chat against a REAL PostgreSQL with the production sara_messages schema (disposable DB whose name ends with "test").
-// WF_PG=1 PGHOST=/tmp/... PGPORT=... PGUSER=... PGDATABASE=triotest node --experimental-test-module-mocks --test tests/trio.pg.test.js
+// Needs: psql on PATH, a disposable database whose name ends with "test" containing sara_messages (tests/fixtures/wf-schema.sql creates it),
+// and WF_PG=1 PGHOST PGPORT PGUSER PGDATABASE (PGPASSWORD if required). Without WF_PG=1 every test here is reported as skipped.
+// Example: WF_PG=1 PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=... PGDATABASE=wftest npm run test:pg
+import "./helpers/ensure-module-mocks.js";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
