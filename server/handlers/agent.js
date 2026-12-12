@@ -1,4 +1,5 @@
 import { generate } from "../../api/_lib/gemini.js";
+import { createHash, timingSafeEqual } from "node:crypto";
 const employees = {
   e0: ["عمر", "مدير التشغيل", "نسّق العمل، وزّع المهام، حدّد الأولويات والتبعيات، ولا تدّع تنفيذ إجراء لم يحدث."],
   e1: ["ليلى", "دعم العملاء العربي", "قدّمي مسودة دعم عربية واضحة ومهنية؛ لا تخترعي أسعاراً أو إثباتات تسليم أو أرصدة، وارفعي أي إجراء مالي أو خارجي للمراجعة البشرية."],
@@ -34,7 +35,7 @@ export default async function handler(req, res) {
   const accessCode = process.env.WORKFORCE_ACCESS_CODE;
   if (!accessCode) return res.status(503).json({ ok: false, error: "ACCESS_CODE_NOT_CONFIGURED" });
   const suppliedCode = String(req.headers["x-workforce-access-code"] || "");
-  if (suppliedCode !== accessCode) return res.status(401).json({ ok: false, error: "UNAUTHORIZED", message: "رمز الوصول غير صحيح." });
+  if (suppliedCode.length !== accessCode.length || !timingSafeEqual(createHash("sha256").update(suppliedCode).digest(), createHash("sha256").update(accessCode).digest())) return res.status(401).json({ ok: false, error: "UNAUTHORIZED", message: "رمز الوصول غير صحيح." });
   const body = req.body || {};
   const employee = employees[String(body.employeeId || "")];
   const task = String(body.task || "").trim();

@@ -5,5 +5,9 @@
   "type": "module",
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2"
+  },
+  "scripts": {
+    "test": "node --experimental-test-module-mocks --test tests/*.test.js",
+    "test:pg": "WF_PG=1 node --experimental-test-module-mocks --test tests/task-create.test.js tests/trio.pg.test.js"
   }
 }
