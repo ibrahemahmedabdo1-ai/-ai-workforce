@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { generate } from "../../api/_lib/gemini.js";
 
 const headers = (res) => {
@@ -14,7 +14,8 @@ export default async function handler(req,res){
   if(req.method==="OPTIONS") return res.status(204).end();
   if(req.method!=="POST") return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
   const code=String(req.headers["x-workforce-access-code"]||"");
-  if(!process.env.WORKFORCE_ACCESS_CODE || code!==process.env.WORKFORCE_ACCESS_CODE) return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
+  const expected=String(process.env.WORKFORCE_ACCESS_CODE||"");
+  if(!expected || code.length!==expected.length || !timingSafeEqual(createHash("sha256").update(code).digest(),createHash("sha256").update(expected).digest())) return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
   if(!process.env.DATABASE_URL) return res.status(503).json({ok:false,error:"NOT_CONFIGURED",message:"قاعدة بيانات سارة غير مُعدّة على الخادم."});
   const owner=createHash("sha256").update(code).digest("hex");
   const sql=neon(process.env.DATABASE_URL);
