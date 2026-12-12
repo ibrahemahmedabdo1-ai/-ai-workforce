@@ -27,7 +27,7 @@ async function resolveRiggedGlb(slug) {
   if (url.protocol !== "https:" || url.hostname !== allowedDownloadHost) {
     throw new Error("UNTRUSTED_ASSET_URL");
   }
-  return url.toString();
+  return { url: url.toString(), bytes: Number(file.bytes) || null, file: String(file.file || "") };
 }
 
 export default async function handler(req, res) {
@@ -49,7 +49,7 @@ export default async function handler(req, res) {
       console.error("world_asset_upstream", character, upstream.status);
       return res.status(502).json({ ok: false, error: "ASSET_SOURCE_UNAVAILABLE", status: upstream.status });
     }
-    const bytes = Buffer.from(await upstream.arrayBuffer());
+    if (req.method === "HEAD") {\n      const length = upstream.headers.get("content-length");\n      if (length) res.setHeader("Content-Length", length);\n      res.setHeader("Content-Type", "model/gltf-binary");\n      res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");\n      return res.status(200).end();\n    }\n    const bytes = Buffer.from(await upstream.arrayBuffer());
     if (bytes.length < 12 || bytes.subarray(0, 4).toString("ascii") !== "glTF") {
       console.error("world_asset_invalid_glb", character, bytes.length);
       return res.status(502).json({ ok: false, error: "INVALID_GLTF_ASSET" });
