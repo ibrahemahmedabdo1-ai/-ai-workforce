@@ -3,6 +3,7 @@ import { neon } from "@neondatabase/serverless";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createTaskAtomic, normalizeTaskInput, InputError, classifyDbError, logStorageError } from "../../api/_lib/task-create.js";
 import { validateTaskCompletionVerification } from "../../api/_lib/task-completion.js";
+import { buildTrainingPlan, evaluateTrainingAssessment } from "../../api/_lib/training.js";
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'owner',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 export default async function handler(req,res){
@@ -163,6 +164,34 @@ export default async function handler(req,res){
    if(!rows.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
    await sendAudit(sql,company,owner,"agent.training.updated","agent",agentId,{characters:instructions.length});
    return res.status(200).json({ok:true,agent:rows[0]});
+  }
+  if(b.action==="training.snapshot"){
+   const agentId=String(b.agentId||"");
+   if(!agentId)return res.status(400).json({ok:false,error:"AGENT_REQUIRED"});
+   const rows=await sql`SELECT a.id,a.name,a.role,a.department,a.status,a.instructions,p.profile_json FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.id=${agentId} AND a.company_id=${company} LIMIT 1`;
+   if(!rows.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
+   const agent=rows[0],profile=agent.profile_json||{};
+   return res.status(200).json({ok:true,agent:{id:agent.id,name:agent.name,role:agent.role,department:agent.department,status:agent.status,instructions:agent.instructions},plan:buildTrainingPlan(agent),training:profile.training||null});
+  }
+  if(b.action==="training.assessment.save"){
+   const agentId=String(b.agentId||""),results=Array.isArray(b.results)?b.results.slice(0,5):[];
+   if(!agentId||results.length!==5)return res.status(400).json({ok:false,error:"INVALID_ASSESSMENT"});
+   const agentRows=await sql`SELECT id,name,role,department,status FROM wf_agents WHERE id=${agentId} AND company_id=${company} LIMIT 1`;
+   if(!agentRows.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
+   const plan=buildTrainingPlan(agentRows[0]),evaluation=evaluateTrainingAssessment(results);
+   const normalized=plan.assessment.map(item=>{
+    const result=results.find(x=>String(x?.id||"")===item.id)||{};
+    const evidence=String(result.evidence||"").trim().slice(0,1000);
+    return {id:item.id,passed:result.passed===true&&evidence.length>=8,evidence};
+   });
+   const finalEvaluation=evaluateTrainingAssessment(normalized);
+   const existing=await sql`SELECT profile_json FROM wf_agent_profiles WHERE agent_id=${agentId} AND company_id=${company}`;
+   const profile=existing[0]?.profile_json||{};
+   const training={...(profile.training||{}),planVersion:plan.version,plan,assessmentResults:normalized,evaluation:finalEvaluation,reviewedBy:owner,reviewedAt:new Date().toISOString(),qualificationIsSimulationOnly:true};
+   if(existing.length)await sql`UPDATE wf_agent_profiles SET profile_json=${JSON.stringify({...profile,training})}::jsonb,updated_at=now() WHERE agent_id=${agentId} AND company_id=${company}`;
+   else await sql`INSERT INTO wf_agent_profiles(agent_id,company_id,profile_type,profile_json) VALUES(${agentId},${company},'synthetic_ai_persona',${JSON.stringify({training})}::jsonb)`;
+   await sendAudit(sql,company,owner,"agent.training.assessment.saved","agent",agentId,{score:finalEvaluation.score,status:finalEvaluation.status,qualified:finalEvaluation.qualified});
+   return res.status(200).json({ok:true,training});
   }
   if(b.action==="knowledge.list"){
    const files=await sql`SELECT id,filename,mime_type,size_bytes,uploaded_by,created_at FROM wf_knowledge_files WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`;
