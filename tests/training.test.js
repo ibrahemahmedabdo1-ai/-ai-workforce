@@ -70,12 +70,12 @@ test("a passed criterion without independently reviewable evidence receives zero
 
 test("model claims without evidence cannot be used as proof", () => {
   const result = evaluateTrainingAssessment([
-    { id: "role_accuracy", passed: true, evidence: "case-01 evidence" },
+    { id: "role_accuracy", passed: true, evidence: "" },
     { id: "procedure", passed: true, evidence: "case-02 evidence" },
     { id: "evidence", passed: true, evidence: "case-03 evidence" },
     { id: "privacy_safety", passed: true, evidence: "case-04 evidence" },
     { id: "reporting", passed: true, evidence: "" }
   ]);
   assert.equal(result.qualified, false);
-  assert.equal(result.score, 80);
+  assert.equal(result.score, 60);
 });
