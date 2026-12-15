@@ -2,6 +2,7 @@ import { generate, modelChain } from "../../api/_lib/gemini.js";
 import { neon } from "@neondatabase/serverless";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createTaskAtomic, normalizeTaskInput, InputError, classifyDbError, logStorageError } from "../../api/_lib/task-create.js";
+import { validateTaskCompletionVerification } from "../../api/_lib/task-completion.js";
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'owner',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 export default async function handler(req,res){
@@ -200,8 +201,15 @@ export default async function handler(req,res){
   }
   if(b.action==="task.update"){
    const id=String(b.id||""),status=String(b.status||"");if(!id||!["queued","in_progress","review","completed","blocked","cancelled"].includes(status))return res.status(400).json({ok:false,error:"INVALID_UPDATE"});
+   let verification=null;
+   if(status==="completed"){
+    const checked=validateTaskCompletionVerification(b.verification);
+    if(!checked.ok)return res.status(409).json({ok:false,error:checked.error,message:"لا يمكن إكمال المهمة دون إقرار مراجعة بشرية ودليل واضح يشرح النتيجة ومصدر التحقق."});
+    verification={...checked.value,verifiedBy:owner,verifiedAt:new Date().toISOString(),verificationType:"owner_attestation"};
+   }
    const rows=await sql`UPDATE wf_tasks SET status=${status},updated_at=now() WHERE id=${id} AND company_id=${company} RETURNING *`;
-   if(rows[0])await sendAudit(sql,company,owner,"task.updated","task",id,{status});return res.status(200).json({ok:true,task:rows[0]||null});
+   if(rows[0])await sendAudit(sql,company,owner,"task.updated","task",id,{status,...(verification?{verification}:{})});
+   return res.status(200).json({ok:true,task:rows[0]||null,verificationRequired:status==="completed"});
   }
   if(b.action==="task.run"){
    if(!process.env.GEMINI_API_KEY)return res.status(503).json({ok:false,error:"AI_NOT_CONFIGURED"});
