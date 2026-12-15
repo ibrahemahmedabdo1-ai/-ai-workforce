@@ -42,9 +42,57 @@ function addTask(){const requestId=crypto.randomUUID();openModal("إنشاء م�
 function addCompany(){openModal("إضافة شركة",'<div class="field"><label>اسم الشركة</label><input name="name" maxlength="120" required></div><div class="field"><label>الشركة الأم</label><select name="parentCompanyId">'+state.companies.map(c=>'<option value="'+esc(c.id)+'" '+(c.id==="code-empire"?"selected":"")+'>'+esc(c.name)+'</option>').join("")+'</select></div>',async()=>{const f=new FormData($("#modalForm"));const d=await api("company.create",{name:f.get("name"),parentCompanyId:f.get("parentCompanyId")});localStorage.setItem("aw_company_id",d.company.id);await window.workforceRefresh();toast("تم إنشاء الشركة وربط عضويتك بها");return d})}
 function addProject(){if(!state.companies.length){toast("حمّل الشركات أولاً.");return}openModal("إضافة مشروع",'<div class="field"><label>اسم المشروع</label><input name="name" maxlength="120" required></div><div class="field"><label>الشركة المالكة</label><select name="targetCompanyId">'+state.companies.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("")+'</select></div><div class="field"><label>الوصف</label><textarea name="description" maxlength="2000"></textarea></div>',async()=>{const f=new FormData($("#modalForm"));const d=await api("project.create",{name:f.get("name"),targetCompanyId:f.get("targetCompanyId"),description:f.get("description")});await window.workforceRefresh();toast("تم إنشاء المشروع");return d})}
 function addEmployee(){if(!state.projects.length){toast("أنشئ مشروعاً أولاً ثم أضف الموظف.");return}openModal("إضافة موظف ذكاء اصطناعي",'<div class="field"><label>الاسم</label><input name="name" maxlength="100" required></div><div class="field"><label>الدور الوظيفي</label><input name="role" maxlength="120" required></div><div class="field"><label>القسم</label><input name="department" maxlength="100" required></div><div class="field"><label>المشروع</label><select name="projectId">'+state.projects.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' — '+esc(p.company_name||"")+'</option>').join("")+'</select></div><div class="field"><label>تعليمات الموظف</label><textarea name="instructions" maxlength="12000" required></textarea></div><div class="field"><label>الجنسية (اختياري)</label><input name="nationality"></div><div class="field"><label>النموذج حسب الدور والتكلفة</label><select name="modelId"><option value="gemini-3.5-flash-lite">Flash-Lite — سريع واقتصادي</option><option value="gemini-3.5-flash">Flash — متوازن</option><option value="gemini-3.8-flash">Flash 3.8 — تحليل أعمق</option></select></div><div class="notice">سيُنشأ الموظف بحالة «مهيأ»، ولا يبدأ التشغيل حتى تفعيله ومراجعة تعليماته.</div>',async()=>{const f=new FormData($("#modalForm"));const d=await api("agent.create",{name:f.get("name"),role:f.get("role"),department:f.get("department"),projectId:f.get("projectId"),instructions:f.get("instructions"),nationality:f.get("nationality"),modelId:f.get("modelId")});await window.workforceRefresh();toast("تم إنشاء الموظف بحالة مهيأ");return d})}
-function renderTraining(){const select=$("#trainingAgent");if(!select)return;const people=state.employees.filter(e=>!e.personal);const old=select.value;select.innerHTML=people.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+' — '+esc(e.role)+'</option>').join("");if(people.some(e=>e.id===old))select.value=old;const chosen=people.find(e=>e.id===select.value);$("#trainingInstructions").value=chosen?.instructions||"";$("#trainingStatus").textContent=state.remote?"التدريب متصل بقاعدة بيانات الشركة":"أدخل رمز الوصول لتحميل الموظفين وتدريبهم."}
-$("#trainingAgent").onchange=()=>{const e=state.employees.find(x=>x.id===$("#trainingAgent").value);$("#trainingInstructions").value=e?.instructions||""};
-$("#saveTraining").onclick=async()=>{const agentId=$("#trainingAgent").value,instructions=$("#trainingInstructions").value.trim(),btn=$("#saveTraining");if(!agentId||!instructions){toast("اختر موظفاً واكتب تعليماته أولاً.");return}btn.disabled=true;try{const d=await api("agent.training.update",{agentId,instructions});const e=state.employees.find(x=>x.id===agentId);if(e)e.instructions=d.agent.instructions;$("#trainingStatus").textContent="تم حفظ تدريب "+d.agent.name;toast("تم حفظ تعليمات التدريب");}catch(err){toast(err.message);$("#trainingStatus").textContent=err.message}finally{btn.disabled=false}};
+let trainingLoadToken=0;
+async function loadTrainingDetails(){
+ const agentId=$("#trainingAgent")?.value;if(!agentId)return;
+ const token=++trainingLoadToken;
+ $("#trainingPlan").innerHTML='<div class="empty">جارٍ تحميل خطة التدريب...</div>';
+ $("#trainingAssessment").innerHTML="";
+ try{
+  const d=await api("training.snapshot",{agentId});if(token!==trainingLoadToken)return;
+  const p=d.plan,t=d.training;
+  $("#trainingPlan").innerHTML='<h3>'+esc(p.track)+'</h3><p>'+esc(p.mission)+'</p><b>الأهداف</b><ul>'+p.learningObjectives.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul><b>التمارين العملية</b><ol>'+p.practicalExercises.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ol><b>حدود الصلاحيات</b><ul>'+p.boundaries.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul><p class="notice">قاعدة التأهيل: '+esc(p.qualificationRule)+'</p>';
+  const old=new Map((t?.assessmentResults||[]).map(x=>[x.id,x]));
+  $("#trainingAssessment").innerHTML='<h3>اختبار التأهيل — 100 نقطة</h3>'+p.assessment.map(c=>{const r=old.get(c.id)||{};return '<article class="panel"><b>'+esc(c.label)+' · '+c.weight+' نقطة</b><div class="field"><label>نتيجة المراجعة</label><select data-training-result="'+esc(c.id)+'"><option value="fail" '+(r.passed?'':'selected')+'>لم يجتز</option><option value="pass" '+(r.passed?'selected':'')+'>اجتاز</option></select></div><div class="field"><label>مرجع الدليل القابل للتحقق</label><textarea rows="2" maxlength="1000" data-training-evidence="'+esc(c.id)+'" placeholder="رقم الحالة التجريبية أو رابط/مرجع نتيجة الاختبار">'+esc(r.evidence||"")+'</textarea></div></article>'}).join("")+'<button class="primary" id="saveTrainingAssessment">حفظ نتيجة التقييم</button><span id="trainingAssessmentStatus" class="agent-status"></span>';
+  if(t?.evaluation){$("#trainingAssessmentStatus").textContent='آخر تقييم: '+t.evaluation.score+'/100 — '+(t.evaluation.qualified?'مؤهل للمحاكاة':t.evaluation.status==='incomplete'?'غير مكتمل':'يحتاج إعادة تدريب')+' · '+(t.reviewedAt||t.reviewedAt||"");}
+  $("#trainingStatus").textContent="تم تحميل خطة "+p.track+" للموظف "+d.agent.name+" — الحالة الحالية: "+d.agent.status;
+ }catch(err){if(token===trainingLoadToken){$("#trainingPlan").textContent=err.message;$("#trainingAssessment").textContent="تعذر تحميل التقييم."}}
+}
+function renderTraining(){
+ const select=$("#trainingAgent");if(!select)return;
+ const people=state.employees.filter(e=>!e.personal),old=select.value;
+ select.innerHTML=people.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+' — '+esc(e.role)+'</option>').join("");
+ if(people.some(e=>e.id===old))select.value=old;
+ const chosen=people.find(e=>e.id===select.value);
+ $("#trainingInstructions").value=chosen?.instructions||"";
+ $("#trainingStatus").textContent=state.remote?"التدريب متصل بقاعدة بيانات الشركة":"أدخل رمز الوصول من قسم تشغيل الموظفين أولاً.";
+ if(state.remote&&select.value)loadTrainingDetails().catch(err=>toast(err.message));
+}
+$("#trainingAgent").onchange=()=>{
+ const e=state.employees.find(x=>x.id===$("#trainingAgent").value);
+ $("#trainingInstructions").value=e?.instructions||"";
+ loadTrainingDetails().catch(err=>toast(err.message));
+};
+$("#saveTraining").onclick=async()=>{
+ const agentId=$("#trainingAgent").value,instructions=$("#trainingInstructions").value.trim(),btn=$("#saveTraining");
+ if(!agentId||!instructions){toast("اختر موظفاً واكتب تعليماته أولاً.");return}
+ btn.disabled=true;
+ try{
+  const d=await api("agent.training.update",{agentId,instructions});
+  const e=state.employees.find(x=>x.id===agentId);if(e)e.instructions=d.agent.instructions;
+  $("#trainingStatus").textContent="تم حفظ تعليمات "+d.agent.name;
+  toast("تم حفظ تعليمات التدريب");await loadTrainingDetails();
+ }catch(err){toast(err.message);$("#trainingStatus").textContent=err.message}
+ finally{btn.disabled=false}
+};
+document.addEventListener("click",async e=>{
+ const btn=e.target.closest("#saveTrainingAssessment");if(!btn)return;
+ const agentId=$("#trainingAgent").value,results=[...$("#trainingAssessment").querySelectorAll("[data-training-result]")].map(select=>({id:select.dataset.trainingResult,passed:select.value==="pass",evidence:$("#trainingAssessment").querySelector('[data-training-evidence="'+CSS.escape(select.dataset.trainingResult)+'"]')?.value||""}));
+ btn.disabled=true;
+ try{const d=await api("training.assessment.save",{agentId,results});const ev=d.training.evaluation;$("#trainingAssessmentStatus").textContent="تم حفظ التقييم: "+ev.score+"/100 — "+(ev.qualified?"مؤهل للمحاكاة":ev.status==="incomplete"?"غير مكتمل":"يحتاج إعادة تدريب")+". لم تتغير صلاحيات الموظف.";toast("تم حفظ أدلة ونتائج التأهيل");}
+ catch(err){$("#trainingAssessmentStatus").textContent=err.message;toast(err.message)}
+ finally{btn.disabled=false}
+});
 $("#shiftRefresh")?.addEventListener("click",()=>window.workforceRefresh().catch(err=>toast(err.message)));$("#addTask").onclick=addTask;$("#quickTask").onclick=addTask;$("#addEmployee").onclick=addEmployee;$("#addCompany")?.addEventListener("click",addCompany);$("#addProject")?.addEventListener("click",addProject);$("#orgCompany")?.addEventListener("change",()=>{localStorage.setItem("aw_company_id",$("#orgCompany").value);window.workforceRefresh().catch(e=>toast(e.message))});$("#employeeSearch").oninput=render;$("#employeeFilter").onchange=render;
 $("#taskList").addEventListener("change",async e=>{if(!e.target.matches(".task-status"))return;const old=state.tasks.find(t=>t.id===e.target.dataset.id)?.status;try{await api("task.update",{id:e.target.dataset.id,status:e.target.value});await window.workforceRefresh();toast("تم تحديث حالة المهمة")}catch(err){e.target.value=old;toast(err.message)}});
 $("#knowledgeFiles").onchange=async e=>{const files=[...e.target.files];if(!files.length)return;try{for(const file of files){if(file.size>2097152)throw new Error("الحد الأقصى لكل ملف 2 ميجابايت.");const contentBase64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=()=>reject(new Error("تعذر قراءة الملف"));reader.readAsDataURL(file)});await api("knowledge.upload",{filename:file.name,mimeType:file.type||"application/octet-stream",contentBase64});}await window.workforceRefresh();toast("تم رفع الملفات إلى قاعدة بيانات الشركة على Neon.")}catch(err){toast(err.message)}finally{e.target.value=""}};
