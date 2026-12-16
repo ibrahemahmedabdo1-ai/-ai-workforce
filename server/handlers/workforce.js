@@ -256,7 +256,7 @@ export default async function handler(req,res){
    if(agentId&&!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT",message:"الموظف المحدد غير موجود في الشركة الأم."});
    if(agentId){const gate=assignmentGate(agent[0].training,{practice:b.practice===true});if(!gate.allowed)return res.status(409).json({ok:false,error:gate.error,message:gate.message,qualification:gate.qualification});}
    const requestedProjectId=String(b.projectId||"");
-   const selectedProject=requestedProjectId?await sql`SELECT id FROM wf_projects WHERE id=${requestedProjectId} AND company_id=${company} AND status='active'`:[];
+   const selectedProject=requestedProjectId?await sql`SELECT p.id FROM wf_projects p WHERE p.id=${requestedProjectId} AND p.status='active' AND (p.company_id=${company} OR EXISTS(SELECT 1 FROM wf_companies child WHERE child.parent_company_id=${company} AND child.id=p.company_id))`:[];
    if(requestedProjectId&&!selectedProject.length)return res.status(400).json({ok:false,error:"INVALID_PROJECT",message:"المشروع المحدد غير موجود ضمن Code Empire."});
    const projectId=requestedProjectId||agent[0]?.project_id||null;
    const saved=await createTaskAtomic(sql,{company,owner,agentId,projectId,input});
