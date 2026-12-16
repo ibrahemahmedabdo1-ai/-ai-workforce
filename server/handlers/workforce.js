@@ -4,6 +4,7 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createTaskAtomic, normalizeTaskInput, InputError, classifyDbError, logStorageError } from "../../api/_lib/task-create.js";
 import { validateTaskCompletionVerification } from "../../api/_lib/task-completion.js";
 import { buildTrainingPlan, evaluateTrainingAssessment } from "../../api/_lib/training.js";
+import { deriveQualification, assignmentGate, suspend as suspendTraining, reinstate as reinstateTraining, recordAttempt } from "../../api/_lib/qualification.js";
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'owner',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 export default async function handler(req,res){
@@ -171,7 +172,7 @@ export default async function handler(req,res){
    const rows=await sql`SELECT a.id,a.name,a.role,a.department,a.status,a.instructions,p.profile_json FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.id=${agentId} AND a.company_id=${company} LIMIT 1`;
    if(!rows.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
    const agent=rows[0],profile=agent.profile_json||{};
-   return res.status(200).json({ok:true,agent:{id:agent.id,name:agent.name,role:agent.role,department:agent.department,status:agent.status,instructions:agent.instructions},plan:buildTrainingPlan(agent),training:profile.training||null});
+   return res.status(200).json({ok:true,agent:{id:agent.id,name:agent.name,role:agent.role,department:agent.department,status:agent.status,instructions:agent.instructions},plan:buildTrainingPlan(agent),training:profile.training||null,qualification:deriveQualification(profile.training)});
   }
   if(b.action==="training.assessment.save"){
    const agentId=String(b.agentId||""),results=Array.isArray(b.results)?b.results.slice(0,5):[];
@@ -187,11 +188,28 @@ export default async function handler(req,res){
    const finalEvaluation=evaluateTrainingAssessment(normalized);
    const existing=await sql`SELECT profile_json FROM wf_agent_profiles WHERE agent_id=${agentId} AND company_id=${company}`;
    const profile=existing[0]?.profile_json||{};
-   const training={...(profile.training||{}),planVersion:plan.version,plan,assessmentResults:normalized,evaluation:finalEvaluation,reviewedBy:owner,reviewedAt:new Date().toISOString(),qualificationIsSimulationOnly:true};
+   const training=recordAttempt({...(profile.training||{}),planVersion:plan.version,plan,assessmentResults:normalized,evaluation:finalEvaluation,reviewedBy:owner,reviewedAt:new Date().toISOString(),qualificationIsSimulationOnly:true},{at:new Date().toISOString(),by:owner,score:finalEvaluation.score,status:finalEvaluation.status,failed:finalEvaluation.criteria.filter(c=>!c.passed).map(c=>c.id)});
    if(existing.length)await sql`UPDATE wf_agent_profiles SET profile_json=${JSON.stringify({...profile,training})}::jsonb,updated_at=now() WHERE agent_id=${agentId} AND company_id=${company}`;
    else await sql`INSERT INTO wf_agent_profiles(agent_id,company_id,profile_type,profile_json) VALUES(${agentId},${company},'synthetic_ai_persona',${JSON.stringify({training})}::jsonb)`;
    await sendAudit(sql,company,owner,"agent.training.assessment.saved","agent",agentId,{score:finalEvaluation.score,status:finalEvaluation.status,qualified:finalEvaluation.qualified});
-   return res.status(200).json({ok:true,training});
+   return res.status(200).json({ok:true,training,qualification:deriveQualification(training)});
+  }
+  if(b.action==="training.overview"){
+   const rows=await sql`SELECT a.id,a.name,a.role,a.department,p.profile_json->'training' AS training FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.name LIMIT 200`;
+   const employees=rows.map(r=>({id:r.id,name:r.name,role:r.role,department:r.department,qualification:deriveQualification(r.training)}));
+   const counts={};for(const e of employees)counts[e.qualification.state]=(counts[e.qualification.state]||0)+1;
+   return res.status(200).json({ok:true,counts,employees});
+  }
+  if(b.action==="training.suspend"||b.action==="training.reinstate"){
+   const agentId=String(b.agentId||"");if(!agentId)return res.status(400).json({ok:false,error:"AGENT_REQUIRED"});
+   const existing=await sql`SELECT p.profile_json FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.id=${agentId} AND a.company_id=${company}`;
+   if(!existing.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
+   const profile=existing[0].profile_json||{};let training;
+   if(b.action==="training.suspend"){const r=suspendTraining(profile.training,{by:owner,reason:b.reason});if(!r.ok)return res.status(400).json({ok:false,error:r.error,message:"سبب الإيقاف مطلوب (4 أحرف على الأقل)."});training=r.training;}
+   else training=reinstateTraining(profile.training,{by:owner});
+   const saved=await sql`INSERT INTO wf_agent_profiles(agent_id,company_id,profile_type,profile_json) VALUES(${agentId},${company},'synthetic_ai_persona',${JSON.stringify({...profile,training})}::jsonb) ON CONFLICT (agent_id) DO UPDATE SET profile_json=${JSON.stringify({...profile,training})}::jsonb,updated_at=now() RETURNING agent_id`;
+   await sendAudit(sql,company,owner,b.action==="training.suspend"?"agent.qualification.suspended":"agent.qualification.reinstated","agent",agentId,{reason:b.action==="training.suspend"?String(b.reason).slice(0,200):undefined});
+   return res.status(200).json({ok:true,saved:saved.length===1,qualification:deriveQualification(training)});
   }
   if(b.action==="knowledge.list"){
    const files=await sql`SELECT id,filename,mime_type,size_bytes,uploaded_by,created_at FROM wf_knowledge_files WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`;
@@ -219,8 +237,9 @@ export default async function handler(req,res){
    let input;try{input=normalizeTaskInput(b);}catch(e){if(e instanceof InputError)return res.status(400).json({ok:false,error:e.error,message:e.userMessage});throw e;}
    if(sensitiveInput.test(input.title+" "+input.description)||/(?:otp|verification|access)\s*(?:code|pin)[^\n]{0,30}\b\d{4,8}\b/i.test(input.title+" "+input.description))return res.status(400).json({ok:false,error:"SENSITIVE_INPUT_BLOCKED",message:"لا ترسل كلمات مرور أو مفاتيح أو رموز OTP أو بيانات عملاء حقيقية. استخدم بيانات اختبار منقحة."});
    const agentId=String(b.agentId||"");
-   const agent=agentId?await sql`SELECT id,project_id FROM wf_agents WHERE id=${agentId} AND company_id=${company}`:[];
+   const agent=agentId?await sql`SELECT a.id,a.project_id,p.profile_json->'training' AS training FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.id=${agentId} AND a.company_id=${company}`:[];
    if(agentId&&!agent.length)return res.status(400).json({ok:false,error:"INVALID_AGENT",message:"الموظف المحدد غير موجود في الشركة الأم."});
+   if(agentId){const gate=assignmentGate(agent[0].training,{practice:b.practice===true});if(!gate.allowed)return res.status(409).json({ok:false,error:gate.error,message:gate.message,qualification:gate.qualification});}
    const requestedProjectId=String(b.projectId||"");
    const selectedProject=requestedProjectId?await sql`SELECT id FROM wf_projects WHERE id=${requestedProjectId} AND company_id=${company} AND status='active'`:[];
    if(requestedProjectId&&!selectedProject.length)return res.status(400).json({ok:false,error:"INVALID_PROJECT",message:"المشروع المحدد غير موجود ضمن Code Empire."});

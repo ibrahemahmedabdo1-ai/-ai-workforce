@@ -25,7 +25,12 @@ function call(body, { code = "test-access-code", method = "POST" } = {}) {
 }
 const owner = { match: /FROM wf_users WHERE role='owner'/, rows: [{ id: OWNER }] };
 const member = { match: /JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=\?[^;]*LIMIT 1/, rows: [{ id: "otpprovider" }] };
-const agentRow = { match: /SELECT id,project_id FROM wf_agents/, rows: [{ id: "e1", project_id: "p1" }] };
+import { buildTrainingPlan, evaluateTrainingAssessment } from "../api/_lib/training.js";
+const _plan = buildTrainingPlan({ role: "دعم" });
+const qualifiedTraining = { plan: _plan, evaluation: evaluateTrainingAssessment(_plan.assessment.map(c => ({ id: c.id, passed: true, evidence: "دليل كافٍ للتحقق" }))), reviewedBy: "owner", reviewedAt: "2026-12-16T00:00:00Z" };
+const AGENT_Q = /SELECT a\.id,a\.project_id,p\.profile_json->'training' AS training FROM wf_agents a/;
+const agentRow = { match: AGENT_Q, rows: [{ id: "e1", project_id: "p1", training: qualifiedTraining }] };
+const unqualifiedRow = { match: AGENT_Q, rows: [{ id: "e1", project_id: "p1", training: null }] };
 const insert = { match: /WITH ins AS/, rows: (v) => [{ id: v[0], title: v[3], status: "queued", audit_rows: 1 }] };
 const task = (o = {}) => ({ action: "task.create", companyId: "otpprovider", agentId: "e1", title: "مهمة جديدة", description: "d", priority: "normal", requestId: "req-handler-0001", ...o });
 const reset = (...s) => { script = s; calls = []; };
@@ -65,7 +70,7 @@ test("wrong or missing access code: 401", async () => {
   reset(); assert.equal((await call(task(), { code: "nope" })).statusCode, 401);
 });
 test("agent from another company: 400 INVALID_AGENT, nothing written", async () => {
-  reset(owner, member, { match: /SELECT id,project_id FROM wf_agents/, rows: [] });
+  reset(owner, member, { match: AGENT_Q, rows: [] });
   const r = await call(task({ agentId: "foreign" })); assert.equal(r.statusCode, 400); assert.equal(r.body.error, "INVALID_AGENT");
   assert.equal(calls.filter((c) => /INSERT/.test(c.text)).length, 0);
 });
@@ -98,4 +103,26 @@ test("connection failure => 503 retryable with a different Arabic message", asyn
   const orig = console.error; console.error = () => {};
   try { reset(owner, member, agentRow, { match: /WITH ins AS/, rows: new Error("fetch failed") }); const r = await call(task());
     assert.equal(r.statusCode, 503); assert.equal(r.body.kind, "db_unavailable"); assert.equal(r.body.retryable, true); } finally { console.error = orig; }
+});
+
+test("unqualified employee cannot receive an operational task (409 EMPLOYEE_NOT_QUALIFIED), nothing written", async () => {
+  reset(owner, member, unqualifiedRow, insert);
+  const r = await call(task());
+  assert.equal(r.statusCode, 409); assert.equal(r.body.error, "EMPLOYEE_NOT_QUALIFIED"); assert.equal(r.body.qualification.state, "NOT_TRAINED");
+  assert.equal(calls.filter((c) => /INSERT/.test(c.text)).length, 0);
+});
+test("practice task may go to an unqualified employee", async () => {
+  reset(owner, member, unqualifiedRow, insert);
+  const r = await call(task({ practice: true })); assert.equal(r.statusCode, 201);
+});
+test("training.overview reports each employee's derived state", async () => {
+  reset(owner, member, { match: /FROM wf_agents a LEFT JOIN wf_agent_profiles p[^;]*ORDER BY a\.name/, rows: [{ id: "e1", name: "أ", role: "دعم", department: "x", training: qualifiedTraining }, { id: "e2", name: "ب", role: "دعم", department: "x", training: null }] });
+  const r = await call({ action: "training.overview", companyId: "otpprovider" });
+  assert.equal(r.statusCode, 200); assert.deepEqual(r.body.counts, { QUALIFIED: 1, NOT_TRAINED: 1 });
+});
+test("suspend requires a reason and writes an audit event", async () => {
+  reset(owner, member, { match: /SELECT p\.profile_json FROM wf_agents a/, rows: [{ profile_json: { training: qualifiedTraining } }] }, { match: /INSERT INTO wf_agent_profiles/, rows: [{ agent_id: "e1" }] }, { match: /INSERT INTO wf_audit_events/, rows: [{}] });
+  assert.equal((await call({ action: "training.suspend", companyId: "otpprovider", agentId: "e1", reason: "" })).statusCode, 400);
+  const r = await call({ action: "training.suspend", companyId: "otpprovider", agentId: "e1", reason: "رد غير مطابق للسياسة" });
+  assert.equal(r.statusCode, 200); assert.equal(r.body.qualification.state, "SUSPENDED");
 });
