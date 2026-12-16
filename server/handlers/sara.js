@@ -100,11 +100,16 @@ export default async function handler(req,res){
       لا تدّعي تنفيذ إجراء أو إرسال رسالة أو تغيير موعد أو تعديل موظف أو مهمة أو صرف مال أو تشغيل تكامل أو نشر مشروع. قبل أي إجراء خارجي أو مالي أو أمني أو حساس، اعرضي المطلوب وتأثيره واطلبي موافقة صريحة؛ الموافقة وحدها لا تعني أن التنفيذ تم. لا تطلبي كلمات مرور أو مفاتيح API أو رموز تحقق أو OTP حقيقية. إذا لم تتوفر بيانات الشركة في السياق، قولي ذلك بوضوح ولا تتظاهري بأنك راجعتيها.`;
       const context=JSON.stringify({personal:{tasks,events,memory,history:history.reverse()},work:companyContext,codeKnowledge:companyCode});
       const actionInstructions="أعيدي JSON صالحًا فقط بالمفتاحين reply وproposal. reply رد طبيعي باللهجة المصرية. proposal يكون null أو كائن. أنشئي proposal فقط عندما يطلب المستخدم بوضوح إنشاء أو تعديل أو حفظ شيء قابل للتنفيذ وبعد توافر كل البيانات. الأنواع المسموحة: personal_task (title,details,priority,dueAt)؛ personal_event (title,details,startsAt,endsAt,kind)؛ memory_add (content,category)؛ company_task (companyId,agentId,title,description,priority,dueAt)؛ task_status (companyId,taskId,status)؛ employee_status (companyId,agentId,status)؛ company_create (name,parentCompanyId)؛ project_create (companyId,name,description)؛ agent_create (companyId,projectId,name,role,department,instructions,nationality). استخدمي المعرفات الموجودة حرفيًا في سياق العمل فقط. لا تخترعي IDs أو مواعيد. إذا نقصت معلومة لازمة فاسألي عنها في reply واجعلي proposal=null. لا تقترحي تنفيذ إرسال خارجي أو دفع أو خصم أو OTP أو تغيير أسعار أو أسرار أو نشر. كل proposal مجرد طلب ينتظر ضغط المستخدم على زر الموافقة ولا يعني أن الإجراء تم.";
+      // Persist the user turn before model generation so a provider outage does not erase it.
+      const [lastTurn]=await sql\`SELECT role,content FROM sara_messages WHERE owner_id=${owner} ORDER BY id DESC LIMIT 1\`;
+      if(!(lastTurn?.role==="user" && lastTurn?.content===message)){
+        await sql\`INSERT INTO sara_messages(owner_id,role,content) VALUES(${owner},'user',${message})\`;
+      }
       const result=await generate({
         system:system+"\n\n"+actionInstructions+"\n\nالسياق الشخصي وسياق الشركات المصرح بها للمستخدم: "+context,
         contents:[{role:"user",parts:[{text:message}]}],
         generationConfig:{temperature:0.35,maxOutputTokens:1800,responseMimeType:"application/json"}
-      },{models:["gemini-3.5-flash-lite","gemini-3.6-flash","gemini-3.8-flash"],attemptsPerModel:1,requestTimeoutMs:10000,totalBudgetMs:28000,onAttempt:(a)=>console.log("sara.model",JSON.stringify(a))});
+      },{models:["gemini-3.8-flash","gemini-3.6-flash","gemini-3.5-flash-lite"],attemptsPerModel:1,requestTimeoutMs:15000,totalBudgetMs:48000,onAttempt:(a)=>console.log("sara.model",JSON.stringify(a))});
       if(!result.ok){
         // Nothing is saved on failure, so a retry from the client cannot duplicate the message; no technical provider text is exposed.
         return res.status(result.kind==="config"?503:result.kind==="quota"?429:502).json({ok:false,error:"MODEL_UNAVAILABLE",kind:result.kind,retryable:result.retryable,message:result.userMessage});
@@ -137,12 +142,13 @@ export default async function handler(req,res){
           proposal={type:raw.type,companyId:String(raw.companyId),projectId:String(raw.projectId),name:String(raw.name).trim().slice(0,100),role:String(raw.role).trim().slice(0,120),department:String(raw.department).trim().slice(0,100),instructions:String(raw.instructions).trim().slice(0,12000),nationality:String(raw.nationality||"").slice(0,80)};
         }
       }
-      await sql`INSERT INTO sara_messages(owner_id,role,content) VALUES(${owner},'user',${message}),(${owner},'assistant',${answer})`;
+      await sql`INSERT INTO sara_messages(owner_id,role,content) VALUES(${owner},'assistant',${answer})`;
       return res.status(200).json({ok:true,answer,proposal,model});
 
     }
     return res.status(400).json({ok:false,error:"UNKNOWN_ACTION"});
   }catch(err){
-    return res.status(500).json({ok:false,error:"SARA_STORAGE_ERROR",message:"حدث خطأ أثناء حفظ بيانات سارة. لم يتم تأكيد العملية."});
+    console.error("sara.request_failed",JSON.stringify({name:String(err?.name||"Error").slice(0,40),code:String(err?.code||"").slice(0,20)||null}));
+    return res.status(500).json({ok:false,error:"SARA_REQUEST_FAILED",message:"تعذر إكمال طلب سارة هذه المرة. راجع المحادثة وأعد المحاولة؛ لم يتم تأكيد أي إجراء."});
   }
 }
