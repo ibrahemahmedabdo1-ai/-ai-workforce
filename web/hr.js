@@ -20,6 +20,7 @@
       <div class="toolbar"><div><h2>الموارد البشرية — Code Empire</h2><p>ملفات تعريف وسير افتراضية لوكلاء الذكاء الاصطناعي، مع درجات وميزانيات وسجل ترقيات.</p></div><button class="secondary" id="hrRefresh">تحديث القائمة</button></div>
       <div class="notice">تنبيه: هذه شخصيات اصطناعية وليست موظفين بشريين. الصور المرفوعة تمثيلية لملفات وكلاء الذكاء الاصطناعي ولا تثبت هوية موظفين بشريين. العمر والجنسية والتعليم والخبرة بيانات تمثيلية وليست هويات أو شهادات حقيقية. المبالغ ميزانيات تشغيل افتراضية وليست رواتب مدفوعة.</div>
       <section class="hr-qualification panel"><div class="toolbar"><div><h3>حالة التأهيل التشغيلي</h3><p>التأهيل يفتح إسناد المهام التشغيلية فقط بعد تقييم موثق؛ ولا يمنح صلاحيات مالية أو خارجية.</p></div><button class="secondary" id="hrQualificationRefresh">تحديث التأهيل</button></div><div id="hrQualificationStats" class="hr-stats"></div><div id="hrQualificationGrid" class="hr-qualification-grid"><div class="panel empty">جارٍ تحميل حالات التأهيل...</div></div></section>
+      <section class="hr-alerts panel"><div class="toolbar"><div><h3>التنبيهات التشغيلية</h3><p>تُحسب من سجلات قاعدة البيانات الفعلية فقط؛ لا تنبيهات تقديرية.</p></div><button class="secondary" id="hrAlertsRefresh">تحديث التنبيهات</button></div><div id="hrAlertsStats" class="hr-stats"></div><div id="hrAlertsList" class="hr-alerts-list"><div class="panel empty">جارٍ تحميل التنبيهات...</div></div></section>
       <div class="hr-stats" id="hrStats"></div>
       <div class="hr-company-tree" id="hrCompanyTree"><div class="panel empty">جارٍ تحميل الشركات والمشروعات الفعلية...</div></div>
       <div class="hr-filters"><input id="hrSearch" placeholder="ابحث بالاسم أو الدور أو المهارات"><select id="hrDepartment"><option value="all">كل الأقسام</option></select></div>
@@ -46,6 +47,17 @@
     hydratePhotos();
   }
   const qualificationLabels={NOT_TRAINED:"لم يبدأ التدريب",TRAINING:"قيد التدريب",ASSESSMENT_REQUIRED:"التقييم مطلوب",QUALIFIED:"مؤهل للمهام التشغيلية",SUSPENDED:"موقوف"};
+  const alertLabels={task_overdue:"مهمة متأخرة",task_stalled:"مهمة متوقفة",task_blocked:"مهمة معلّقة",runs_failed:"تشغيلات فاشلة",approval_waiting:"موافقة بشرية معلّقة",unqualified_with_tasks:"موظف غير مؤهل لديه مهام",agent_suspended:"تأهيل موقوف",worker_stalled:"المشغّل الدوري متوقف"};
+  const sevLabels={high:"عالية",medium:"متوسطة",info:"معلومة"};
+  async function refreshAlerts(){
+    const list=$("#hrAlertsList"),stats=$("#hrAlertsStats");if(!list)return;
+    list.innerHTML='<div class="panel empty">جارٍ تحميل التنبيهات...</div>';
+    try{
+      const d=await api("alerts.list"),c=d.counts||{};
+      stats.innerHTML=["high","medium","info"].map(k=>'<div><b>'+Number(c[k]||0)+'</b><small>'+sevLabels[k]+'</small></div>').join("");
+      list.innerHTML=(d.alerts||[]).map(a=>'<article class="hr-alert sev-'+esc(a.severity)+'"><b>'+esc(alertLabels[a.type]||a.type)+'</b> · '+esc(a.subject||"")+(a.count?' ('+Number(a.count)+')':'')+'<small>'+esc(a.detail||"")+(a.since?' — منذ '+esc(String(a.since).slice(0,16).replace("T"," ")):'')+'</small></article>').join("")||'<div class="panel empty">لا توجد تنبيهات حاليًا.</div>';
+    }catch(err){list.innerHTML='<div class="panel empty">تعذر تحميل التنبيهات: '+esc(err.message)+'</div>';stats.innerHTML="";}
+  }
   async function refreshQualification(){
     const grid=$("#hrQualificationGrid"),stats=$("#hrQualificationStats");
     if(!grid)return;
@@ -63,7 +75,7 @@
       }).join("")||'<div class="panel empty">لا يوجد موظفون في الشركة الحالية.</div>';
     }catch(err){grid.innerHTML='<div class="panel empty">تعذر تحميل التأهيل: '+esc(err.message)+'</div>';stats.innerHTML="";}
   }
-  async function refresh(){employees=[];$("#hrGrid").innerHTML='<div class="panel empty">جارٍ تحميل ملفات الموظفين...</div>';try{const d=await api("hr.snapshot");employees=d.employees||[];render()}catch(e){$("#hrGrid").innerHTML='<div class="panel empty">'+esc(e.message)+'</div>';$("#hrStats").innerHTML="";}await refreshQualification();try{const [c,p]=await Promise.all([api("companies.list"),api("projects.list")]);const companies=c.companies||[],projects=p.projects||[];const active=companies.find(x=>x.id===company());$("#hrCompanyTree").innerHTML='<div class="hr-parent"><b>الشركات المتاحة</b><small>'+companies.length+' شركة بصلاحية وصول</small></div><div class="hr-projects">'+(companies.map(x=>'<span>'+esc(x.name)+' · '+Number(x.agent_count||0)+' موظف · '+Number(x.task_count||0)+' مهمة</span>').join("")||'<span>لا توجد شركات متاحة</span>')+'</div><div class="hr-child"><b>مشروعات الشركة النشطة: '+esc(active?.name||company())+'</b><small>'+projects.length+' مشروعًا مسجلاً</small></div><div class="hr-projects">'+(projects.map(x=>'<span>'+esc(x.name)+' · '+esc(x.company_name||"")+'</span>').join("")||'<span>لا توجد مشروعات مسجلة لهذه الشركة</span>')+'</div>'}catch(e){$("#hrCompanyTree").innerHTML='<div class="panel empty">تم تحميل ملفات الموظفين، لكن تعذر تحميل الشركات أو المشروعات: '+esc(e.message)+'</div>'}}
+  async function refresh(){employees=[];$("#hrGrid").innerHTML='<div class="panel empty">جارٍ تحميل ملفات الموظفين...</div>';try{const d=await api("hr.snapshot");employees=d.employees||[];render()}catch(e){$("#hrGrid").innerHTML='<div class="panel empty">'+esc(e.message)+'</div>';$("#hrStats").innerHTML="";}await refreshQualification();refreshAlerts();try{const [c,p]=await Promise.all([api("companies.list"),api("projects.list")]);const companies=c.companies||[],projects=p.projects||[];const active=companies.find(x=>x.id===company());$("#hrCompanyTree").innerHTML='<div class="hr-parent"><b>الشركات المتاحة</b><small>'+companies.length+' شركة بصلاحية وصول</small></div><div class="hr-projects">'+(companies.map(x=>'<span>'+esc(x.name)+' · '+Number(x.agent_count||0)+' موظف · '+Number(x.task_count||0)+' مهمة</span>').join("")||'<span>لا توجد شركات متاحة</span>')+'</div><div class="hr-child"><b>مشروعات الشركة النشطة: '+esc(active?.name||company())+'</b><small>'+projects.length+' مشروعًا مسجلاً</small></div><div class="hr-projects">'+(projects.map(x=>'<span>'+esc(x.name)+' · '+esc(x.company_name||"")+'</span>').join("")||'<span>لا توجد مشروعات مسجلة لهذه الشركة</span>')+'</div>'}catch(e){$("#hrCompanyTree").innerHTML='<div class="panel empty">تم تحميل ملفات الموظفين، لكن تعذر تحميل الشركات أو المشروعات: '+esc(e.message)+'</div>'}}
   function openProfile(id){
     const e=employees.find(x=>x.id===id);if(!e)return;
     activeAgentId=id;
@@ -103,6 +115,7 @@
     catch(err){alert(err.message);btn.disabled=false}
   });
   $("#hrQualificationRefresh").onclick=refreshQualification;
+  $("#hrAlertsRefresh").onclick=refreshAlerts;
   $("#hrRefresh").onclick=refresh;$("#hrClose").onclick=()=>$("#hrDialog").close();$("#hrCancel").onclick=()=>$("#hrDialog").close();
   $("#hrForm").onsubmit=async e=>{
     e.preventDefault();const f=new FormData(e.currentTarget),get=k=>String(f.get(k)||"");

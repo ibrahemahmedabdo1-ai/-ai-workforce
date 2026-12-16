@@ -100,3 +100,11 @@ test("ops: shift report is built from stored rows and flags missing attendance",
   const r = await call({ action: "report.shift", agentId: "a1" });
   assert.equal(r.statusCode, 200); assert.equal(r.body.report.counts.completed, 1); assert.equal(r.body.report.attendance, null); assert.ok(r.body.report.dataGaps.length >= 2);
 });
+test("ops: alerts reflect real rows — an overdue task and an unqualified employee with open work", { skip: !PG }, async () => {
+  run(`INSERT INTO wf_tasks(id,company_id,agent_id,title,status,priority,due_at,created_by,project_id) VALUES ('t2','co-a','a2','مهمة متأخرة اصطناعية','queued','high',now()-interval '3 hours','11111111-1111-4111-8111-111111111111','pa') RETURNING id`);
+  const r = await call({ action: "alerts.list" });
+  assert.equal(r.statusCode, 200);
+  assert.ok(r.body.alerts.some(a => a.type === "task_overdue" && a.ref === "t2" && a.severity === "high"));
+  assert.ok(r.body.alerts.some(a => a.type === "unqualified_with_tasks" && a.ref === "a2"));
+  assert.ok(!r.body.alerts.some(a => a.ref === "b1"), "no data from company B");
+});

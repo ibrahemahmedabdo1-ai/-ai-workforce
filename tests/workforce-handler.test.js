@@ -174,3 +174,11 @@ test("report.shift for an agent of another company is 404 and reads nothing else
   const r = await call({ action: "report.shift", companyId: "otpprovider", agentId: "ghost" });
   assert.equal(r.statusCode, 404); assert.equal(calls.filter((c) => /wf_tasks|wf_runs/.test(c.text)).length, 0);
 });
+
+test("alerts.list is computed from the company's own rows (all four queries scoped by company)", async () => {
+  reset(owner, member, { match: /FROM wf_tasks WHERE company_id=/, rows: [] }, { match: /FROM wf_runs WHERE company_id=/, rows: [] }, { match: /FROM wf_approvals WHERE company_id=/, rows: [] }, { match: /FROM wf_agents a LEFT JOIN wf_agent_profiles p[^;]*WHERE a\.company_id=/, rows: [{ id: "e1", name: "أ", training: null }] });
+  const r = await call({ action: "alerts.list", companyId: "otpprovider" });
+  assert.equal(r.statusCode, 200); assert.deepEqual(r.body.counts, { high: 0, medium: 0, info: 0 });
+  const reads = calls.filter((c) => /wf_tasks|wf_runs|wf_approvals|wf_agents a/.test(c.text) && !/memberships/.test(c.text));
+  assert.equal(reads.length, 4); assert.ok(reads.every((c) => c.values.includes("otpprovider")));
+});

@@ -2,3 +2,9 @@
 .hr-dialog-avatar{width:42px;height:42px;object-fit:cover;border-radius:12px;vertical-align:middle;margin-left:10px}
 
 .hr-qualification{margin:18px 0;padding:18px}.hr-qualification .toolbar{margin:0 0 12px}.hr-qualification .toolbar h3{margin:0 0 4px}.hr-qualification-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.hr-qualification-card{padding:13px;border:1px solid var(--line);border-radius:12px;background:#0d1726}.hr-qualification-head,.hr-qualification-meta{display:flex;align-items:center;justify-content:space-between;gap:8px}.hr-qualification-head b{font-size:13px}.hr-qualification-head small,.hr-qualification-card p,.hr-qualification-card>small{display:block;color:var(--muted);font-size:11px;margin-top:4px}.hr-qualification-state{font-size:10px;padding:5px 8px;border-radius:20px;background:#29364b}.state-QUALIFIED{background:#174336;color:#9af0c6}.state-SUSPENDED{background:#4b252c;color:#ffb6bd}.state-ASSESSMENT_REQUIRED{background:#4a3a20;color:#ffdb9c}.hr-qualification-meta{font-size:11px;color:#b7c7d9;margin:10px 0}.hr-qualification-action{margin-top:10px;padding:7px 12px;font-size:11px}@media(max-width:700px){.hr-qualification-grid{grid-template-columns:1fr}}
+.hr-alerts-list{display:grid;gap:8px;margin-top:10px}
+.hr-alert{border:1px solid var(--line,#2c2a33);border-inline-start:4px solid #8a8794;border-radius:10px;padding:10px 12px;display:grid;gap:4px}
+.hr-alert small{opacity:.75}
+.hr-alert.sev-high{border-inline-start-color:#e5484d}
+.hr-alert.sev-medium{border-inline-start-color:#f5a524}
+.hr-alert.sev-info{border-inline-start-color:#4f8cff}

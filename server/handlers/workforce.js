@@ -4,6 +4,7 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createTaskAtomic, normalizeTaskInput, InputError, classifyDbError, logStorageError } from "../../api/_lib/task-create.js";
 import { validateTaskCompletionVerification } from "../../api/_lib/task-completion.js";
 import { buildTrainingPlan, evaluateTrainingAssessment } from "../../api/_lib/training.js";
+import { buildAlerts } from "../../api/_lib/alerts.js";
 import { buildShiftReport } from "../../api/_lib/shift-report.js";
 import { canTransition, DB_STATUSES, missionStatus } from "../../api/_lib/task-states.js";
 import { deriveQualification, assignmentGate, suspend as suspendTraining, reinstate as reinstateTraining, recordAttempt } from "../../api/_lib/qualification.js";
@@ -208,6 +209,15 @@ export default async function handler(req,res){
     sql`SELECT agent_id,report_type,submitted_at FROM wf_daily_reports WHERE company_id=${company} AND agent_id=${agentId} AND submitted_at>=${from} AND submitted_at<${to} LIMIT 50`
    ]);
    return res.status(200).json({ok:true,report:buildShiftReport({agent:ag[0],from,to,tasks,runs,attendance,reports})});
+  }
+  if(b.action==="alerts.list"){
+   const [tasks,runs,approvals,agents]=await Promise.all([
+    sql`SELECT id,agent_id,title,status,priority,due_at,updated_at FROM wf_tasks WHERE company_id=${company} AND status NOT IN ('completed','cancelled','failed') ORDER BY updated_at DESC LIMIT 500`,
+    sql`SELECT id,agent_id,status,error,created_at FROM wf_runs WHERE company_id=${company} AND created_at>now()-interval '48 hours' ORDER BY created_at DESC LIMIT 500`,
+    sql`SELECT id,action_type,status,created_at FROM wf_approvals WHERE company_id=${company} AND status='pending' AND action_type<>'sara.proposal' LIMIT 200`,
+    sql`SELECT a.id,a.name,p.profile_json->'training' AS training FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.company_id=${company} AND a.status='active' LIMIT 200`
+   ]);
+   return res.status(200).json({ok:true,...buildAlerts({tasks,runs,approvals,agents})});
   }
   if(b.action==="training.overview"){
    const rows=await sql`SELECT a.id,a.name,a.role,a.department,p.profile_json->'training' AS training FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.name LIMIT 200`;
