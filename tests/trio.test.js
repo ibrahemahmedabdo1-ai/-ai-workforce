@@ -11,6 +11,7 @@ const fakeSql = async (strings, ...v) => {
   const text = strings.join("?"); calls.push(text);
   if (/WITH ins AS/.test(text)) {
     if (fail.write) throw Object.assign(new Error("insert failed"), { code: "23514" });
+    if (fail.duplicateAtWrite) return [];
     const owner = v[0], message = v[1], assistant = v[6]; // params: owner, message, owner, message, window, owner, stored
     const dup = store.messages.some((m) => m.owner === owner && m.role === "user" && m.content === message && clock - m.t < 20);
     if (dup) return [];
@@ -70,6 +71,15 @@ test("duplicate submit within the window is answered from storage: no second mod
   const again = await call({ action: "chat", message: "ردوا عليّ" });
   assert.equal(again.body.duplicate, true); assert.equal(sent.length, 1); assert.equal(store.messages.length, 2);
   assert.equal(again.body.sara, "صباح الخير يا قمر");
+});
+
+test("concurrent duplicate detected at atomic insert is never reported as saved", async () => {
+  reset(); fail.duplicateAtWrite = true;
+  const r = await call({ action: "chat", message: "سباق إرسال" });
+  assert.equal(r.statusCode, 409);
+  assert.equal(r.body.error, "DUPLICATE_IGNORED");
+  assert.equal(r.body.persisted, false);
+  assert.equal(store.messages.length, 0);
 });
 
 test("incomplete duplicate turn is not regenerated or falsely reported as persisted", async () => {
