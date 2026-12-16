@@ -3,7 +3,7 @@
   const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const code=()=>localStorage.getItem("aw_access_code")||"";
   const company=()=>localStorage.getItem("aw_company_id")||"code-empire";
-  let employees=[];
+  let employees=[], qualifications=[];
   let activeAgentId=null;
   function avatarUrl(person){return window.AWAvatar.url(person)}
   const photoTargets=new Set(["ce-secretary","agent_otp_multilingual_support","ce-product","ce-backend","ce-uxr","ce-mobile","ce-eng-lead","ce-uiux"]),photoCache=new Map();
@@ -19,6 +19,7 @@
     <section id="view-hr" class="view">
       <div class="toolbar"><div><h2>الموارد البشرية — Code Empire</h2><p>ملفات تعريف وسير افتراضية لوكلاء الذكاء الاصطناعي، مع درجات وميزانيات وسجل ترقيات.</p></div><button class="secondary" id="hrRefresh">تحديث القائمة</button></div>
       <div class="notice">تنبيه: هذه شخصيات اصطناعية وليست موظفين بشريين. الصور المرفوعة تمثيلية لملفات وكلاء الذكاء الاصطناعي ولا تثبت هوية موظفين بشريين. العمر والجنسية والتعليم والخبرة بيانات تمثيلية وليست هويات أو شهادات حقيقية. المبالغ ميزانيات تشغيل افتراضية وليست رواتب مدفوعة.</div>
+      <section class="hr-qualification panel"><div class="toolbar"><div><h3>حالة التأهيل التشغيلي</h3><p>التأهيل يفتح إسناد المهام التشغيلية فقط بعد تقييم موثق؛ ولا يمنح صلاحيات مالية أو خارجية.</p></div><button class="secondary" id="hrQualificationRefresh">تحديث التأهيل</button></div><div id="hrQualificationStats" class="hr-stats"></div><div id="hrQualificationGrid" class="hr-qualification-grid"><div class="panel empty">جارٍ تحميل حالات التأهيل...</div></div></section>
       <div class="hr-stats" id="hrStats"></div>
       <div class="hr-company-tree" id="hrCompanyTree"><div class="panel empty">جارٍ تحميل الشركات والمشروعات الفعلية...</div></div>
       <div class="hr-filters"><input id="hrSearch" placeholder="ابحث بالاسم أو الدور أو المهارات"><select id="hrDepartment"><option value="all">كل الأقسام</option></select></div>
@@ -44,7 +45,25 @@
     }).join("")||'<div class="panel empty">لا توجد نتائج مطابقة.</div>';
     hydratePhotos();
   }
-  async function refresh(){employees=[];$("#hrGrid").innerHTML='<div class="panel empty">جارٍ تحميل ملفات الموظفين...</div>';try{const d=await api("hr.snapshot");employees=d.employees||[];render()}catch(e){$("#hrGrid").innerHTML='<div class="panel empty">'+esc(e.message)+'</div>';$("#hrStats").innerHTML="";}try{const [c,p]=await Promise.all([api("companies.list"),api("projects.list")]);const companies=c.companies||[],projects=p.projects||[];const active=companies.find(x=>x.id===company());$("#hrCompanyTree").innerHTML='<div class="hr-parent"><b>الشركات المتاحة</b><small>'+companies.length+' شركة بصلاحية وصول</small></div><div class="hr-projects">'+(companies.map(x=>'<span>'+esc(x.name)+' · '+Number(x.agent_count||0)+' موظف · '+Number(x.task_count||0)+' مهمة</span>').join("")||'<span>لا توجد شركات متاحة</span>')+'</div><div class="hr-child"><b>مشروعات الشركة النشطة: '+esc(active?.name||company())+'</b><small>'+projects.length+' مشروعًا مسجلاً</small></div><div class="hr-projects">'+(projects.map(x=>'<span>'+esc(x.name)+' · '+esc(x.company_name||"")+'</span>').join("")||'<span>لا توجد مشروعات مسجلة لهذه الشركة</span>')+'</div>'}catch(e){$("#hrCompanyTree").innerHTML='<div class="panel empty">تم تحميل ملفات الموظفين، لكن تعذر تحميل الشركات أو المشروعات: '+esc(e.message)+'</div>'}}
+  const qualificationLabels={NOT_TRAINED:"لم يبدأ التدريب",TRAINING:"قيد التدريب",ASSESSMENT_REQUIRED:"التقييم مطلوب",QUALIFIED:"مؤهل للمهام التشغيلية",SUSPENDED:"موقوف"};
+  async function refreshQualification(){
+    const grid=$("#hrQualificationGrid"),stats=$("#hrQualificationStats");
+    if(!grid)return;
+    grid.innerHTML='<div class="panel empty">جارٍ تحميل حالات التأهيل...</div>';
+    try{
+      const d=await api("training.overview");
+      qualifications=d.employees||[];
+      const counts=d.counts||{};
+      stats.innerHTML=["NOT_TRAINED","TRAINING","ASSESSMENT_REQUIRED","QUALIFIED","SUSPENDED"].map(k=>'<div><b>'+Number(counts[k]||0)+'</b><small>'+qualificationLabels[k]+'</small></div>').join("");
+      grid.innerHTML=qualifications.map(e=>{
+        const q=e.qualification||{},failed=Array.isArray(q.failedSkills)?q.failedSkills:[];
+        const action=q.state==="SUSPENDED"?"reinstate":"suspend";
+        const actionLabel=action==="reinstate"?"إعادة التأهيل":"إيقاف التأهيل";
+        return '<article class="hr-qualification-card"><div class="hr-qualification-head"><div><b>'+esc(e.name)+'</b><small>'+esc(e.role||"")+' · '+esc(e.department||"")+'</small></div><span class="hr-qualification-state state-'+esc(q.state||"NOT_TRAINED")+'">'+esc(qualificationLabels[q.state]||q.state||"غير محدد")+'</span></div><p>'+esc(q.reason||"لا يوجد سبب مسجل")+'</p><div class="hr-qualification-meta"><span>الدرجة: '+(q.score===null||q.score===undefined?"—":Number(q.score)+"/100")+'</span><span>المحاولات: '+Number(q.attempts||0)+'</span></div>'+(failed.length?'<small>المهارات المطلوب تحسينها: '+failed.map(x=>esc(x.label||x.id)).join("، ")+'</small>':"")+'<button class="secondary hr-qualification-action" data-qual-agent="'+esc(e.id)+'" data-qual-action="'+action+'">'+actionLabel+'</button></article>';
+      }).join("")||'<div class="panel empty">لا يوجد موظفون في الشركة الحالية.</div>';
+    }catch(err){grid.innerHTML='<div class="panel empty">تعذر تحميل التأهيل: '+esc(err.message)+'</div>';stats.innerHTML="";}
+  }
+  async function refresh(){employees=[];$("#hrGrid").innerHTML='<div class="panel empty">جارٍ تحميل ملفات الموظفين...</div>';try{const d=await api("hr.snapshot");employees=d.employees||[];render()}catch(e){$("#hrGrid").innerHTML='<div class="panel empty">'+esc(e.message)+'</div>';$("#hrStats").innerHTML="";}await refreshQualification();try{const [c,p]=await Promise.all([api("companies.list"),api("projects.list")]);const companies=c.companies||[],projects=p.projects||[];const active=companies.find(x=>x.id===company());$("#hrCompanyTree").innerHTML='<div class="hr-parent"><b>الشركات المتاحة</b><small>'+companies.length+' شركة بصلاحية وصول</small></div><div class="hr-projects">'+(companies.map(x=>'<span>'+esc(x.name)+' · '+Number(x.agent_count||0)+' موظف · '+Number(x.task_count||0)+' مهمة</span>').join("")||'<span>لا توجد شركات متاحة</span>')+'</div><div class="hr-child"><b>مشروعات الشركة النشطة: '+esc(active?.name||company())+'</b><small>'+projects.length+' مشروعًا مسجلاً</small></div><div class="hr-projects">'+(projects.map(x=>'<span>'+esc(x.name)+' · '+esc(x.company_name||"")+'</span>').join("")||'<span>لا توجد مشروعات مسجلة لهذه الشركة</span>')+'</div>'}catch(e){$("#hrCompanyTree").innerHTML='<div class="panel empty">تم تحميل ملفات الموظفين، لكن تعذر تحميل الشركات أو المشروعات: '+esc(e.message)+'</div>'}}
   function openProfile(id){
     const e=employees.find(x=>x.id===id);if(!e)return;
     activeAgentId=id;
@@ -74,6 +93,16 @@
   $("#hrFormBody").addEventListener("click",async e=>{const checkIn=e.target.closest("#hrCheckIn"),checkOut=e.target.closest("#hrCheckOut");if(!checkIn&&!checkOut)return;const btn=checkIn||checkOut;btn.disabled=true;try{await api(checkIn?"attendance.checkin":"attendance.checkout",{agentId:activeAgentId});await loadAttendance(activeAgentId,true)}catch(err){alert(err.message);await loadAttendance(activeAgentId,true)}});
   $("#hrGrid").addEventListener("click",e=>{const b=e.target.closest("[data-hr-id]");if(b)openProfile(b.dataset.hrId)});
   $("#hrSearch").addEventListener("input",render);$("#hrDepartment").addEventListener("change",render);
+  $("#hrQualificationGrid").addEventListener("click",async e=>{
+    const btn=e.target.closest("[data-qual-action]");if(!btn)return;
+    const agentId=btn.dataset.qualAgent,action=btn.dataset.qualAction;
+    let reason="";
+    if(action==="suspend"){reason=window.prompt("اكتب سبب إيقاف التأهيل (4 أحرف على الأقل):","مراجعة المشرف");if(reason===null)return;if(reason.trim().length<4){alert("سبب الإيقاف مطلوب.");return}}
+    btn.disabled=true;
+    try{await api(action==="suspend"?"training.suspend":"training.reinstate",{agentId,...(action==="suspend"?{reason}:{})});await refreshQualification();}
+    catch(err){alert(err.message);btn.disabled=false}
+  });
+  $("#hrQualificationRefresh").onclick=refreshQualification;
   $("#hrRefresh").onclick=refresh;$("#hrClose").onclick=()=>$("#hrDialog").close();$("#hrCancel").onclick=()=>$("#hrDialog").close();
   $("#hrForm").onsubmit=async e=>{
     e.preventDefault();const f=new FormData(e.currentTarget),get=k=>String(f.get(k)||"");
