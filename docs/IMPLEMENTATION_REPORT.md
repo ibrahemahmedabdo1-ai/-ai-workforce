@@ -49,3 +49,14 @@ Not done: qualification states, assignment gating, support knowledge base, integ
 - Added tests for the durable practice marker and the run-time qualification gate. The API test run on `1475bd1` completed successfully. The final UI commit and its Preview are still under verification.
 
 No production deployment, database migration, OTP, customer message, or financial operation was performed.
+
+
+## Final validation update — 2026-12-16
+
+- The GLB probe now reads only the first four response bytes through a stream reader and cancels the remaining response, avoiding a full 12–14 MB probe download before Three.js loads the model. A dedicated streaming test was added.
+- API test workflow on code commit `dc5e934`: **success** (run [49802706178](https://github.com/ibrahemahmedabdo1-ai/-ai-workforce/actions/runs/49802706178)).
+- Android APK build workflow on `09ce7e6`: **success** (run [49802694579](https://github.com/ibrahemahmedabdo1-ai/-ai-workforce/actions/runs/49802694579)); the later `dc5e934` change only added the streaming-probe test.
+- Preview static HTTP checks returned 200 for `/`, `/world.html`, `/app.js`, `/hr.js`, `/hr.css`, and `/world.js`. Both character files returned 200 with `Content-Type: model/gltf-binary` and the `glTF` magic header.
+- `GET /api/health` returned `mode: setup-required`. The branch-scoped Preview environment contains `WORKFORCE_ACCESS_CODE`, `WORKFORCE_DATABASE_URL`, and `DATABASE_URL`, but no `GEMINI_API_KEY`. I did not copy a key from another branch or read any secret value. AI task execution and Sara/Dalia model replies therefore remain blocked until the owner adds the key to this branch's Preview environment.
+- Authenticated workforce actions and a live group-chat message were not exercised: no PIN was used or requested. The group-chat database-write root cause remains unproven until a real test message is sent and logs are checked immediately.
+- No production deployment, database migration, merge, OTP, customer message, or financial operation was performed.
