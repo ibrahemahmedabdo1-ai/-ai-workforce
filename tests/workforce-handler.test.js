@@ -139,6 +139,17 @@ test("task.update: review -> completed still requires verified evidence", async 
   const ok = await call({ action: "task.update", companyId: "otpprovider", id: "t1", status: "completed", verification: { verified: true, evidence: "راجعت المخرجات وطابقتها مع المصدر", source: "owner" } });
   assert.equal(ok.statusCode, 200);
 });
+test("task.run rechecks qualification and blocks an unqualified active employee before creating a run", async () => {
+  const saved = process.env.GEMINI_API_KEY; process.env.GEMINI_API_KEY = "test-key";
+  const orig = console.error; console.error = () => {};
+  try {
+    reset(owner, member, { match: /SELECT t\\.\\*,a\\.name AS agent_name/, rows: [{ id: "t1", status: "queued", agent_id: "e1", agent_status: "active", agent_profile: { training: null }, task_practice: "false", title: "test" }] });
+    const r = await call({ action: "task.run", companyId: "otpprovider", id: "t1" });
+    assert.equal(r.statusCode, 409); assert.equal(r.body.error, "EMPLOYEE_NOT_QUALIFIED");
+    assert.equal(calls.filter(x => /INSERT INTO wf_runs/.test(x.text)).length, 0);
+  } finally { console.error = orig; if (saved === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = saved; }
+});
+
 test("report.shift for an agent of another company is 404 and reads nothing else", async () => {
   reset(owner, member, { match: /SELECT id,name FROM wf_agents/, rows: [] });
   const r = await call({ action: "report.shift", companyId: "otpprovider", agentId: "ghost" });
