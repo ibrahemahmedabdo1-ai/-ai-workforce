@@ -67,7 +67,7 @@ export default async function handler(req, res) {
     const recent = await sql`SELECT id, content FROM sara_messages WHERE owner_id=${owner} AND role='user' AND content=${message} AND created_at > now() - make_interval(secs => ${DEDUPE_SECONDS}) ORDER BY id DESC LIMIT 1`;
     if (recent.length) {
       const reply = await sql`SELECT content FROM sara_messages WHERE owner_id=${owner} AND role='assistant' AND id > ${recent[0].id} ORDER BY id ASC LIMIT 1`;
-      const m = String(reply[0]?.content ?? "").match(/^سارة: ([\\s\\S]*?)\\nداليا: ([\\s\\S]*)$/);
+      const m = String(reply[0]?.content ?? "").match(/^سارة: ([\s\S]*?)\nداليا: ([\s\S]*)$/);
       if (m) return res.status(200).json({ ok: true, sara: m[1], dalia: m[2], duplicate: true, persisted: true });
       // The user turn already exists but its paired assistant reply does not. Do not call Gemini
       // again or pretend a new reply was saved; surface the incomplete turn for an honest retry.
