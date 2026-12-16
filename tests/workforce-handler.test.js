@@ -150,6 +150,17 @@ test("task.run rechecks qualification and blocks an unqualified active employee 
   } finally { console.error = orig; if (saved === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = saved; }
 });
 
+test("practice-task marker is honored for unqualified employees but still requires queued state", async () => {
+  const saved = process.env.GEMINI_API_KEY; process.env.GEMINI_API_KEY = "test-key";
+  const orig = console.error; console.error = () => {};
+  try {
+    reset(owner, member, { match: /SELECT t/, rows: [{ id: "t1", status: "in_progress", agent_id: "e1", agent_status: "active", agent_profile: { training: null }, task_practice: "true", title: "practice" }] });
+    const r = await call({ action: "task.run", companyId: "otpprovider", id: "t1" });
+    assert.equal(r.statusCode, 409); assert.equal(r.body.error, "TASK_NOT_QUEUED");
+    assert.equal(calls.filter(x => /INSERT INTO wf_runs/.test(x.text)).length, 0);
+  } finally { console.error = orig; if (saved === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = saved; }
+});
+
 test("report.shift for an agent of another company is 404 and reads nothing else", async () => {
   reset(owner, member, { match: /SELECT id,name FROM wf_agents/, rows: [] });
   const r = await call({ action: "report.shift", companyId: "otpprovider", agentId: "ghost" });
