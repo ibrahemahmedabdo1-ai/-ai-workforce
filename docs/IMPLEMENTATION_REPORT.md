@@ -38,3 +38,14 @@ Not done: qualification states, assignment gating, support knowledge base, integ
 
 ## Try it
 `npm test` · with a disposable DB: `WF_PG=1 PGHOST=... PGDATABASE=<name ending in test> npm run test:pg`.
+
+
+## Follow-up implementation — 2026-12-16
+
+- Added qualification management to the existing HR view: overview counts, per-agent state/reason/score/attempts/failed skills, and audited suspend/reinstate actions.
+- Added a per-agent/date shift report panel using `report.shift`, including completion rate basis, late tasks, open issues, failed-run reasons, attendance, and explicit data gaps.
+- Improved task controls: only valid next states are offered; completion requires human attestation plus evidence and source; queued tasks can be run in analysis-only mode.
+- Closed a server-side execution gap: `task.run` now checks the assigned employee is active and qualified before creating a run. Practice tasks are marked in the same atomic creation audit record and are the only qualification-gate exception.
+- Added tests for the durable practice marker and the run-time qualification gate. The API test run on `1475bd1` completed successfully. The final UI commit and its Preview are still under verification.
+
+No production deployment, database migration, OTP, customer message, or financial operation was performed.
