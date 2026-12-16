@@ -143,7 +143,7 @@ test("task.run rechecks qualification and blocks an unqualified active employee 
   const saved = process.env.GEMINI_API_KEY; process.env.GEMINI_API_KEY = "test-key";
   const orig = console.error; console.error = () => {};
   try {
-    reset(owner, member, { match: /SELECT t\\.\\*,a\\.name AS agent_name/, rows: [{ id: "t1", status: "queued", agent_id: "e1", agent_status: "active", agent_profile: { training: null }, task_practice: "false", title: "test" }] });
+    reset(owner, member, { match: /SELECT t/, rows: [{ id: "t1", status: "queued", agent_id: "e1", agent_status: "active", agent_profile: { training: null }, task_practice: "false", title: "test" }] });
     const r = await call({ action: "task.run", companyId: "otpprovider", id: "t1" });
     assert.equal(r.statusCode, 409); assert.equal(r.body.error, "EMPLOYEE_NOT_QUALIFIED");
     assert.equal(calls.filter(x => /INSERT INTO wf_runs/.test(x.text)).length, 0);
