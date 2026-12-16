@@ -32,7 +32,20 @@ function getRouteName(req) {
 }
 
 export default async function handler(req, res) {
+  const startedAt = performance.now();
   const name = getRouteName(req);
+  // Record end-to-end API duration without logging request bodies, headers, or user data.
+  if (typeof res.once === "function") {
+    res.once("finish", () => {
+      console.info(JSON.stringify({
+        event: "api_request_timing",
+        route: name || "unknown",
+        method: String(req.method || "unknown"),
+        status: Number(res.statusCode || 0),
+        durationMs: Math.round(performance.now() - startedAt)
+      }));
+    });
+  }
   const load = handlers[name];
   if (!load) return res.status(404).json({ ok: false, error: "NOT_FOUND", route: name || null });
   try {
