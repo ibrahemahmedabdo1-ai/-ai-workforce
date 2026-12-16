@@ -313,7 +313,8 @@ export default async function handler(req,res){
   if(b.action==="approval.decide"){
    const id=String(b.id||""),status=String(b.status||"");if(!id||!["approved","rejected"].includes(status))return res.status(400).json({ok:false,error:"INVALID_DECISION"});
    const rows=await sql`UPDATE wf_approvals SET status=${status},decided_by=${owner},decided_at=now() WHERE id=${id} AND company_id=${company} AND action_type<>'sara.proposal' AND status='pending' RETURNING *`;
-   if(rows[0])await sendAudit(sql,company,owner,"approval.decided","approval",id,{status,execution:"not_executed"});
+   if(!rows[0])return res.status(409).json({ok:false,error:"APPROVAL_NOT_PENDING",message:"الطلب غير موجود أو سبق البتّ فيه ولا يمكن تغيير قراره."});
+   await sendAudit(sql,company,owner,"approval.decided","approval",id,{status,execution:"not_executed"});
    return res.status(200).json({ok:true,approval:rows[0]||null,execution:"approval_only_no_external_action"});
   }
   return res.status(400).json({ok:false,error:"UNKNOWN_ACTION"});

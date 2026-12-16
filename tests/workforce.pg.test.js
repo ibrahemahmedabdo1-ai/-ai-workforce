@@ -1,0 +1,102 @@
+// End-to-end operations flow through the REAL workforce handler against a REAL PostgreSQL (synthetic data, schema wf_ops, DB name must end with "test").
+// Covers: qualification states, assignment gate, suspend/reinstate, approvals + policy, company isolation, shift report, audit trail.
+import "./helpers/ensure-module-mocks.js";
+import test, { mock } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+const PG = process.env.WF_PG === "1";
+const ENV = { ...process.env, PGOPTIONS: "-c search_path=wf_ops" };
+const lit = (v) => v === null || v === undefined ? "NULL" : "'" + String(v).replaceAll("'", "''") + "'";
+function psql(text, { raw = false } = {}) {
+  const out = execFileSync("psql", ["-X", "-A", "-t", "-v", "ON_ERROR_STOP=1", ...(raw ? ["-f", text] : ["-c", text])], { encoding: "utf8", env: ENV, stdio: ["ignore", "pipe", "pipe"] });
+  return out;
+}
+function run(text) {
+  const t = text.trim().replace(/;\s*$/, "");
+  const wrapped = /^SELECT/i.test(t) ? `SELECT coalesce(json_agg(q),'[]'::json)::text FROM (${t}) q`
+    : /^(INSERT|UPDATE|DELETE)/i.test(t) && /\bRETURNING\b/i.test(t) ? `WITH q AS (${t}) SELECT coalesce(json_agg(q),'[]'::json)::text FROM q`
+    : t;
+  try { const out = psql(wrapped); return /^(SELECT|INSERT|UPDATE|DELETE)/i.test(t) && (/^SELECT/i.test(t) || /RETURNING/i.test(t)) ? JSON.parse(out.trim() || "[]") : []; }
+  catch (e) { const m = /ERROR:\s+([0-9A-Z]{5})?/.exec(String(e.stderr)); throw Object.assign(new Error("db: " + String(e.stderr).slice(0, 200)), { name: "NeonDbError", code: m?.[1] }); }
+}
+const pgSql = async (strings, ...values) => run(strings.reduce((acc, s, i) => acc + s + (i < values.length ? lit(values[i]) : ""), ""));
+mock.module("@neondatabase/serverless", { namedExports: { neon: () => pgSql } });
+process.env.WORKFORCE_ACCESS_CODE = "ops-code"; process.env.WORKFORCE_DATABASE_URL = "postgres://fake"; process.env.GEMINI_API_KEY = "fake";
+const { default: handler } = await import("../server/handlers/workforce.js");
+const { canExecute } = await import("../api/_lib/approval-policy.js");
+mock.method(console, "error", () => {}); mock.method(console, "log", () => {});
+const call = (body) => { const res = { statusCode: 200, body: null, setHeader() {}, status(c) { this.statusCode = c; return this; }, json(o) { this.body = o; return this; }, end() { return this; } };
+  return Promise.resolve(handler({ method: "POST", headers: { "x-workforce-access-code": "ops-code" }, body: { companyId: "co-a", ...body } }, res)).then(() => res); };
+
+test("ops: safety + schema", { skip: !PG }, () => {
+  assert.match(psql("SELECT current_database()").trim(), /test$/, "refusing to run against a non-test database");
+  psql(new URL("./fixtures/wf-ops-schema.sql", import.meta.url).pathname, { raw: true });
+});
+test("ops: every employee starts NOT_TRAINED; overview shows only the selected company", { skip: !PG }, async () => {
+  const r = await call({ action: "training.overview" });
+  assert.equal(r.statusCode, 200); assert.deepEqual(r.body.counts, { NOT_TRAINED: 2 });
+  assert.deepEqual(r.body.employees.map(e => e.id).sort(), ["a1", "a2"]);
+});
+test("ops: company B is unreachable (membership) and B's agent cannot be read through company A", { skip: !PG }, async () => {
+  assert.equal((await call({ companyId: "co-b", action: "training.overview" })).statusCode, 403);
+  assert.equal((await call({ action: "training.snapshot", agentId: "b1" })).statusCode, 404);
+  assert.equal((await call({ action: "training.suspend", agentId: "b1", reason: "اختبار العزل بين الشركات" })).statusCode, 404);
+  assert.equal((await call({ action: "report.shift", agentId: "b1" })).statusCode, 404);
+});
+test("ops: unqualified employee cannot receive a task; nothing is written", { skip: !PG }, async () => {
+  const r = await call({ action: "task.create", agentId: "a1", title: "مهمة اختبار", description: "وصف", priority: "normal", requestId: "req-00000001" });
+  assert.equal(r.statusCode, 409); assert.equal(r.body.error, "EMPLOYEE_NOT_QUALIFIED");
+  assert.equal(run("SELECT count(*)::int n FROM wf_tasks")[0].n, 0);
+});
+test("ops: a failing assessment keeps the employee out and lists failed skills", { skip: !PG }, async () => {
+  const snap = await call({ action: "training.snapshot", agentId: "a1" }); const ids = snap.body.plan.assessment.map(c => c.id);
+  const results = ids.map(id => ({ id, passed: id !== "privacy_safety", evidence: "دليل اختبار كافٍ" }));
+  const r = await call({ action: "training.assessment.save", agentId: "a1", results });
+  assert.equal(r.statusCode, 200); assert.equal(r.body.qualification.state, "TRAINING"); assert.ok(r.body.qualification.failedSkills.some(s => s.id === "privacy_safety"));
+  assert.equal((await call({ action: "task.create", agentId: "a1", title: "x مهمة", description: "d", requestId: "req-00000002" })).statusCode, 409);
+});
+test("ops: a passing, reviewed assessment qualifies; attempts are kept; the state persists across calls", { skip: !PG }, async () => {
+  const ids = (await call({ action: "training.snapshot", agentId: "a1" })).body.plan.assessment.map(c => c.id);
+  const r = await call({ action: "training.assessment.save", agentId: "a1", results: ids.map(id => ({ id, passed: true, evidence: "دليل اختبار كافٍ" })) });
+  assert.equal(r.body.qualification.state, "QUALIFIED"); assert.equal(r.body.training.attempts.length, 2);
+  const ov = await call({ action: "training.overview" }); assert.deepEqual(ov.body.counts, { QUALIFIED: 1, NOT_TRAINED: 1 });
+  assert.equal(run("SELECT profile_json->'training'->'attempts' a FROM wf_agent_profiles WHERE agent_id='a1'")[0].a.length, 2);
+});
+test("ops: suspension blocks, reinstatement restores only what the assessment supports; both are audited", { skip: !PG }, async () => {
+  assert.equal((await call({ action: "training.suspend", agentId: "a1", reason: "" })).statusCode, 400);
+  const s = await call({ action: "training.suspend", agentId: "a1", reason: "رد غير مطابق في اختبار" }); assert.equal(s.body.qualification.state, "SUSPENDED");
+  assert.equal((await call({ action: "task.create", agentId: "a1", title: "x مهمة", description: "d", requestId: "req-00000003" })).body.error, "EMPLOYEE_NOT_QUALIFIED");
+  assert.equal((await call({ action: "training.reinstate", agentId: "a1" })).body.qualification.state, "QUALIFIED");
+  const ev = run("SELECT event_type FROM wf_audit_events ORDER BY id").map(e => e.event_type);
+  for (const t of ["agent.qualification.suspended", "agent.qualification.reinstated", "agent.training.assessment.saved"]) assert.ok(ev.includes(t), t);
+});
+test("ops: approvals — pending cannot execute, only a human decision can; rejected stays blocked; decisions are audited", { skip: !PG }, async () => {
+  const req = await call({ action: "approval.request", actionType: "refund.issue", reason: "طلب استرداد اصطناعي للاختبار", payload: { amount: 1 } });
+  assert.equal(req.statusCode, 201); const id = req.body.approval.id;
+  const row = () => run(`SELECT * FROM wf_approvals WHERE id='${id}'`)[0];
+  assert.equal(canExecute({ actionType: "refund.issue", payload: { amount: 1 }, approval: row() }).error, "APPROVAL_NOT_APPROVED");
+  const d = await call({ action: "approval.decide", id, status: "approved" }); assert.equal(d.statusCode, 200);
+  assert.equal(canExecute({ actionType: "refund.issue", payload: { amount: 1 }, approval: row() }).allowed, true);
+  const flip = await call({ action: "approval.decide", id, status: "rejected" }); // already decided: cannot be flipped
+  assert.equal(flip.statusCode, 409); assert.equal(flip.body.error, "APPROVAL_NOT_PENDING"); assert.equal(row().status, "approved");
+  const req2 = await call({ action: "approval.request", actionType: "refund.issue", reason: "ثان اصطناعي", payload: { amount: 2 } });
+  await call({ action: "approval.decide", id: req2.body.approval.id, status: "rejected" });
+  assert.equal(canExecute({ actionType: "refund.issue", payload: { amount: 2 }, approval: run(`SELECT * FROM wf_approvals WHERE id='${req2.body.approval.id}'`)[0] }).error, "APPROVAL_NOT_APPROVED");
+  assert.ok(run("SELECT event_type FROM wf_audit_events").some(e => e.event_type === "approval.requested"));
+});
+test("ops: lifecycle transitions are enforced on real rows; completion needs verified evidence", { skip: !PG }, async () => {
+  run(`INSERT INTO wf_tasks(id,company_id,agent_id,title,status,created_by,project_id) VALUES ('t1','co-a','a1','مهمة اصطناعية','queued','11111111-1111-4111-8111-111111111111','pa') RETURNING id`);
+  assert.equal((await call({ action: "task.update", id: "t1", status: "completed", verification: { verified: true, evidence: "دليل اختبار كافٍ للتحقق", source: "owner" } })).statusCode, 409);
+  assert.equal((await call({ action: "task.update", id: "t1", status: "in_progress" })).statusCode, 200);
+  assert.equal((await call({ action: "task.update", id: "t1", status: "review" })).statusCode, 200);
+  assert.equal((await call({ action: "task.update", id: "t1", status: "completed" })).statusCode, 409); // no evidence
+  assert.equal((await call({ action: "task.update", id: "t1", status: "completed", verification: { verified: true, evidence: "راجعت المخرجات وطابقتها مع المصدر", source: "owner" } })).statusCode, 200);
+  assert.equal((await call({ action: "task.update", id: "t1", status: "in_progress" })).statusCode, 409); // terminal
+  assert.equal(run("SELECT status FROM wf_tasks WHERE id='t1'")[0].status, "completed");
+});
+test("ops: shift report is built from stored rows and flags missing attendance", { skip: !PG }, async () => {
+  const r = await call({ action: "report.shift", agentId: "a1" });
+  assert.equal(r.statusCode, 200); assert.equal(r.body.report.counts.completed, 1); assert.equal(r.body.report.attendance, null); assert.ok(r.body.report.dataGaps.length >= 2);
+});
