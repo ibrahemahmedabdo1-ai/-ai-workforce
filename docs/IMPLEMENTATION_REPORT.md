@@ -1,0 +1,40 @@
+# Implementation report — branch `feat/sara-dalia-3d-world`
+
+Date: 2026-12-16. Nothing was applied to production: no migration, no merge, no change to `main`, no real message, no OTP, no financial operation.
+
+## Before this pass
+Working: group-chat diagnostics, atomic task create, training plan + 5-criteria assessment (owner's commits up to a70a3f7), 3D world files in git.
+Not done: qualification states, assignment gating, support knowledge base, integration/approval policy, task transitions, shift reports.
+
+## Done (all with tests)
+| Area | Files | Tests |
+|---|---|---|
+| GLB probe: real HTTP status/type/size/glTF magic per URL; only valid URLs are passed to the loader | `web/asset-probe.js`, `web/world.js` | `asset-probe.test.js` (5) |
+| Qualification states + suspend/reinstate + attempt history + assignment gate | `api/_lib/qualification.js`, `server/handlers/workforce.js` | `qualification.test.js` (10), handler tests (+3) |
+| OTPProvider support KB: 13 sourced facts, 12 scenarios × 6 languages, classifier, language detection, claim linter, model-draft guard | `api/_lib/otp-support-kb.js`, `server/handlers/support-draft.js` | `otp-support-kb.test.js` (9) |
+| Human-approval policy (human-only decider, payload-bound, single-use, expiry) | `api/_lib/approval-policy.js` | `integration-policy.test.js` (4) |
+| OTPProvider integration layer (read-only allow-list, HMAC, permissions, company match, idempotency, audit, safe errors) | `api/_lib/otp-integration.js` | `integration-policy.test.js` (6) |
+| Task lifecycle transitions; record-based shift report | `api/_lib/task-states.js`, `api/_lib/shift-report.js`, handler `report.shift` | `task-shift.test.js` (3), handler tests (+3) |
+| Audit document | `docs/FULL_SYSTEM_AUDIT.md` | — |
+
+## Test results (actually run)
+- `npm test` without a database: 124 pass, 14 skipped, 0 fail.
+- `WF_PG=1` on a disposable local PostgreSQL 16 (`fixturetest`, never production): **138 / 138 pass, 0 skipped** (includes the 14 formerly skipped PG tests).
+- GitHub Actions on 12a863e: API tests success. (Run for 2fdc438 and the audit commit: see PR #38.)
+- Preview `dpl_GJt8Xkf3RHDMKH1ndLwpiQBdCMrU` (commit 2fdc438) READY: `/asset-probe.js` 200, `/world.html` 200, `/api/health` 200, `/api/workforce` GET → 405 as designed.
+
+## Not verified (honest list)
+- The original "character profile unavailable" cause was NOT reproduced; the 12–14 MB GLB could not be fetched with the available tool and there is no browser on the free plan. After opening the world page on the Preview, the log now prints per-URL status.
+- Authenticated API actions (`training.overview`, `report.shift`, task gate) were tested only against fakes and real local PostgreSQL, not on the Preview, because that needs the owner's access code, which must not be shared.
+- Group-chat production root cause is still unproven (see audit); needs one live message on a fresh Preview and a log read within 1 hour.
+- Voice, Android rebuild, UI for qualification states and shift reports: not done.
+
+## Needs the owner
+1. Set `WORKFORCE_BRIDGE_SECRET` in both secret managers (same random value, never in chat/repo).
+2. Decide on PR #118 / #37 / #114 and migrations 0023/0024 (untouched).
+3. OTPProvider must expose a service-identity HTTP read API (list in `MISSING`, `otp-integration.js`) before the integration can be enabled.
+4. Define refund and data-retention policy upstream; replies currently promise neither.
+5. Each of the 30 employees is NOT_TRAINED, so operational tasks to them are blocked until assessed (practice tasks allowed).
+
+## Try it
+`npm test` · with a disposable DB: `WF_PG=1 PGHOST=... PGDATABASE=<name ending in test> npm run test:pg`.
