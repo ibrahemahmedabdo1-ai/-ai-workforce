@@ -4,7 +4,7 @@ const seedEmployees=[
 const photoTargets=new Set(["ce-secretary","agent_otp_multilingual_support","ce-product","ce-backend","ce-uxr","ce-mobile","ce-eng-lead","ce-uiux"]);
 const state={employees:[],tasks:[],files:[],approvals:[],runs:[],audit:[],shifts:[],companies:[],projects:[],remote:false,photoCache:new Map()};
 const $=s=>document.querySelector(s);
-const labels={queued:"بانتظار التشغيل",in_progress:"قيد التنفيذ",review:"بانتظار المراجعة",completed:"مكتملة",blocked:"متوقفة",cancelled:"ملغاة"};
+const labels={queued:"بانتظار التشغيل",assigned:"تم الإسناد",in_progress:"قيد التنفيذ",review:"بانتظار المراجعة",waiting_approval:"بانتظار الموافقة",completed:"مكتملة",blocked:"متوقفة",failed:"فشلت",cancelled:"ملغاة"};
 const priorities={urgent:"عاجلة",high:"عالية",normal:"عادية"};
 const code=()=>localStorage.getItem("aw_access_code")||"";
 if(localStorage.getItem("aw_company_id")==="otpprovider")localStorage.setItem("aw_company_id","code-empire");
@@ -15,7 +15,7 @@ function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("show")
 function avatarUrl(person){return window.AWAvatar.url(person)}
 async function hydrateEmployeePhotos(){const imgs=[...document.querySelectorAll('[data-photo-agent]')],ids=[...new Set(imgs.map(x=>x.dataset.photoAgent).filter(Boolean))];await Promise.all(ids.map(async id=>{if(!state.photoCache.has(id)){const pending=fetch('/api/image',{method:'POST',headers:{'Content-Type':'application/json','X-Workforce-Access-Code':code()},body:JSON.stringify({action:'employee.photo',agentId:id,companyId:localStorage.getItem('aw_company_id')||'code-empire'})}).then(async r=>{const d=await r.json();return r.ok?d.photoUrl:null}).catch(()=>null);state.photoCache.set(id,pending)}const photo=await state.photoCache.get(id);if(photo)document.querySelectorAll('[data-photo-agent="'+CSS.escape(id)+'"]').forEach(img=>{img.src=photo})}))}
 function employeeCard(e){return '<article class="employee-card"><div class="employee-avatar"><img data-photo-agent="'+(photoTargets.has(e.id)?esc(e.id):'')+'" src="'+esc(avatarUrl(e))+'" alt="صورة رمزية لـ '+esc(e.name)+'" loading="lazy"></div><div class="meta"><b>'+esc(e.name)+'</b><small>'+esc(e.role)+' • '+esc(e.dept||"")+(e.project_name?' • '+esc(e.project_name):'')+'</small></div><span class="tag">'+(e.personal?"شخصي":esc(e.status||"نشط"))+'</span></article>'}
-function taskRow(t){const status=t.status||"queued";return '<div class="task-row"><div><b>'+esc(t.title)+'</b><small>'+esc(state.employees.find(e=>e.id===t.agent_id)?.name||"غير محدد")+' • '+esc(priorities[t.priority]||t.priority||"عادية")+' • '+esc(t.created_at?new Date(t.created_at).toLocaleString("ar-EG"):"")+'</small></div><select class="task-status" data-id="'+esc(t.id)+'">'+Object.entries(labels).map(([v,l])=>'<option value="'+v+'" '+(status===v?"selected":"")+'>'+l+'</option>').join("")+'</select></div>'}
+function taskRow(t){const status=t.status||"queued";return '<div class="task-row"><div><b>'+esc(t.title)+'</b><small>'+esc(state.employees.find(e=>e.id===t.agent_id)?.name||"غير محدد")+' • '+esc(priorities[t.priority]||t.priority||"عادية")+' • '+esc(t.created_at?new Date(t.created_at).toLocaleString("ar-EG"):"")+'</small></div><div style="display:flex;gap:8px;align-items:center"><select class="task-status" data-id="'+esc(t.id)+'">'+Object.entries(labels).map(([v,l])=>'<option value="'+v+'" '+(status===v?"selected":"")+'>'+l+'</option>').join("")+'</select>'+(status==="queued"?'<button class="secondary task-run" data-id="'+esc(t.id)+'">تشغيل تحليلي</button>':"")+'</div></div>'}
 function render(){
  const count=state.employees.filter(e=>!e.personal).length,open=state.tasks.filter(t=>!["completed","cancelled"].includes(t.status)).length;
  $("#employeeCount").textContent=count;$("#statEmployees").textContent=count;$("#statTasks").textContent=open;$("#statApprovals").textContent=state.approvals.filter(a=>a.status==="pending").length;$("#approvalCount").textContent=state.approvals.filter(a=>a.status==="pending").length;$("#statKnowledge").textContent=state.files.length;$("#reportEmployees").textContent=count;$("#reportTasks").textContent=state.tasks.length;$("#reportDone").textContent=state.tasks.filter(t=>t.status==="completed").length;$("#reportFiles").textContent=state.files.length;const reportAgent=$("#shiftReportAgent");if(reportAgent){const previous=reportAgent.value;reportAgent.innerHTML=state.employees.filter(e=>!e.personal).map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+' — '+esc(e.role)+'</option>').join("");if(state.employees.some(e=>e.id===previous))reportAgent.value=previous;}
@@ -94,7 +94,26 @@ document.addEventListener("click",async e=>{
  finally{btn.disabled=false}
 });
 $("#shiftRefresh")?.addEventListener("click",()=>window.workforceRefresh().catch(err=>toast(err.message)));$("#addTask").onclick=addTask;$("#quickTask").onclick=addTask;$("#addEmployee").onclick=addEmployee;$("#addCompany")?.addEventListener("click",addCompany);$("#addProject")?.addEventListener("click",addProject);$("#orgCompany")?.addEventListener("change",()=>{localStorage.setItem("aw_company_id",$("#orgCompany").value);window.workforceRefresh().catch(e=>toast(e.message))});$("#employeeSearch").oninput=render;$("#employeeFilter").onchange=render;
-$("#taskList").addEventListener("change",async e=>{if(!e.target.matches(".task-status"))return;const old=state.tasks.find(t=>t.id===e.target.dataset.id)?.status;try{await api("task.update",{id:e.target.dataset.id,status:e.target.value});await window.workforceRefresh();toast("تم تحديث حالة المهمة")}catch(err){e.target.value=old;toast(err.message)}});
+$("#taskList").addEventListener("change",async e=>{
+ if(!e.target.matches(".task-status"))return;
+ const id=e.target.dataset.id,old=state.tasks.find(t=>t.id===id)?.status,next=e.target.value;
+ if(next==="completed"){
+  e.target.value=old;
+  openModal("اعتماد إكمال المهمة",'<div class="notice">لا تُغلق المهمة إلا بعد مراجعة بشرية ودليل يمكن التحقق منه.</div><div class="field"><label>الدليل ونتيجة المراجعة</label><textarea name="evidence" minlength="12" maxlength="2000" required placeholder="اكتب ما تمت مراجعته والنتيجة..."></textarea></div><div class="field"><label>مصدر التحقق</label><input name="source" minlength="2" maxlength="120" required placeholder="مثال: مراجعة المخرجات / سجل اختبار"></div><div class="field"><label>مرجع اختياري</label><input name="reference" maxlength="500"></div><div class="field"><label><input type="checkbox" name="verified" required> أقر أنني راجعت النتيجة والدليل بنفسي.</label></div>',async()=>{
+   const f=new FormData($("#modalForm")),verified=f.get("verified")==="on";
+   await api("task.update",{id,status:"completed",verification:{verified,evidence:String(f.get("evidence")||""),source:String(f.get("source")||""),reference:String(f.get("reference")||"")}});
+   await window.workforceRefresh();toast("تم اعتماد الإكمال مع حفظ الدليل");return true;
+  });
+  return;
+ }
+ try{await api("task.update",{id,status:next});await window.workforceRefresh();toast("تم تحديث حالة المهمة")}
+ catch(err){e.target.value=old;toast(err.message)}
+});
+$("#taskList").addEventListener("click",async e=>{
+ const btn=e.target.closest(".task-run");if(!btn)return;
+ btn.disabled=true;try{const d=await api("task.run",{id:btn.dataset.id});toast(d.execution==="analysis_only"?"اكتمل التحليل وأصبحت المهمة بانتظار المراجعة":"تم تشغيل المهمة");await window.workforceRefresh()}
+ catch(err){toast(err.message);btn.disabled=false}
+});
 $("#knowledgeFiles").onchange=async e=>{const files=[...e.target.files];if(!files.length)return;try{for(const file of files){if(file.size>2097152)throw new Error("الحد الأقصى لكل ملف 2 ميجابايت.");const contentBase64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=()=>reject(new Error("تعذر قراءة الملف"));reader.readAsDataURL(file)});await api("knowledge.upload",{filename:file.name,mimeType:file.type||"application/octet-stream",contentBase64});}await window.workforceRefresh();toast("تم رفع الملفات إلى قاعدة بيانات الشركة على Neon.")}catch(err){toast(err.message)}finally{e.target.value=""}};
 $("#exportData").onclick=()=>{const blob=new Blob([JSON.stringify({employees:state.employees,tasks:state.tasks,approvals:state.approvals,runs:state.runs,files:state.files,audit:state.audit},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="ai-workforce-data.json";a.click();URL.revokeObjectURL(url)};
 const reports=$("#view-reports");reports.insertAdjacentHTML("beforeend",'<div class="section-head"><div><h3>آخر تشغيلات الموظفين</h3><p>نتائج مسجلة في قاعدة البيانات</p></div></div><div id="auditList" class="panel empty">بانتظار الاتصال بقاعدة البيانات.</div>');
