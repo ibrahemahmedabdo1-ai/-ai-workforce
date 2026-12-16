@@ -9,6 +9,21 @@ test("valid GLB: ok with size from content-range", async () => {
   const r = await probeAsset("/a.glb", mk(206, { "content-type": "model/gltf-binary", "content-range": "bytes 0-11/12902608" }, GLB));
   assert.equal(r.ok, true); assert.equal(r.bytes, 12902608); assert.equal(r.magic, true);
 });
+test("streaming probe reads only the GLB header and cancels the remaining download", async () => {
+  let reads = 0, cancelled = false;
+  const response = {
+    status: 200,
+    headers: { get: k => k === "content-type" ? "model/gltf-binary" : k === "content-length" ? "12902608" : null },
+    body: { getReader: () => ({
+      read: async () => { reads++; return { done: false, value: new TextEncoder().encode("glTF" + "x".repeat(1024)) }; },
+      cancel: async () => { cancelled = true; }
+    }) }
+  };
+  const r = await probeAsset("/large.glb", async () => response);
+  assert.equal(r.ok, true); assert.equal(r.bytes, 12902608);
+  assert.equal(reads, 1); assert.equal(cancelled, true);
+});
+
 test("404 is reported with its status, not as success", async () => {
   const r = await probeAsset("/a.glb", mk(404, { "content-type": "text/html" }, new ArrayBuffer(0)));
   assert.equal(r.ok, false); assert.equal(r.status, 404); assert.match(r.error, /404/);
