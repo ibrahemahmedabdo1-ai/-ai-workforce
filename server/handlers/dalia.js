@@ -3,6 +3,7 @@
 //   (owner_id = sha256(code)) can never read them and Dalia can never read Sara's. No schema change is needed.
 // - Chat only: no company data, no tasks/approvals, no external or financial actions of any kind.
 import { neon } from "../../api/_lib/neon-timed.js";
+import { looksLikeSecret } from "../../api/_lib/secret-guard.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { generate } from "../../api/_lib/gemini.js";
 
@@ -72,6 +73,7 @@ export default async function handler(req, res) {
       const content = cleanText(body.content, 2000);
       const category = MEMORY_CATEGORIES.has(String(body.category)) ? String(body.category) : "ملاحظة";
       if (!content) return res.status(400).json({ ok: false, error: "INVALID_MEMORY", message: "اكتب المعلومة أولاً." });
+      if (looksLikeSecret(content)) return res.status(400).json({ ok: false, error: "SENSITIVE_CONTENT", message: "لا يمكن حفظ كلمات مرور أو مفاتيح أو أرقام بطاقات في الذاكرة." });
       const rows = await sql`INSERT INTO sara_memory(owner_id,category,content) VALUES(${owner},${category},${content}) RETURNING id,category,content,created_at`;
       return res.status(201).json({ ok: true, memory: rows[0] });
     }
