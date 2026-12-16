@@ -67,8 +67,13 @@ export default async function handler(req, res) {
     const recent = await sql`SELECT id, content FROM sara_messages WHERE owner_id=${owner} AND role='user' AND content=${message} AND created_at > now() - make_interval(secs => ${DEDUPE_SECONDS}) ORDER BY id DESC LIMIT 1`;
     if (recent.length) {
       const reply = await sql`SELECT content FROM sara_messages WHERE owner_id=${owner} AND role='assistant' AND id > ${recent[0].id} ORDER BY id ASC LIMIT 1`;
-      const m = String(reply[0]?.content ?? "").match(/^سارة: ([\s\S]*?)\nداليا: ([\s\S]*)$/);
+      const m = String(reply[0]?.content ?? "").match(/^سارة: ([\\s\\S]*?)\\nداليا: ([\\s\\S]*)$/);
       if (m) return res.status(200).json({ ok: true, sara: m[1], dalia: m[2], duplicate: true, persisted: true });
+      // The user turn already exists but its paired assistant reply does not. Do not call Gemini
+      // again or pretend a new reply was saved; surface the incomplete turn for an honest retry.
+      return fail(res, 409, "DUPLICATE_IN_PROGRESS", "database_read",
+        "وجدت رسالة سابقة بنفس النص لم يكتمل حفظ ردها. انتظر قليلًا ثم أعد المحاولة؛ لم يتم إنشاء رد مكرر.",
+        { retryable: true, persisted: false });
     }
     let workContext = { available: false, message: "بيانات الشركات غير متصلة في هذه الجلسة." };
     if (process.env.WORKFORCE_DATABASE_URL) {
@@ -132,7 +137,13 @@ export default async function handler(req, res) {
           RETURNING id)
         INSERT INTO sara_messages(owner_id, role, content)
         SELECT ${owner}, 'assistant', ${stored} WHERE EXISTS (SELECT 1 FROM ins) RETURNING id`;
-      if (!rows.length) warning = "DUPLICATE_IGNORED";
+      if (!rows.length) {
+        // A concurrent request won the dedupe race after our initial probe. The generated
+        // answer was not inserted, so never return persisted:true for this turn.
+        return fail(res, 409, "DUPLICATE_IGNORED", "database_write",
+          "تم اكتشاف إرسال متزامن للرسالة؛ لم يُحفظ رد مكرر. حدّث المحادثة قبل إعادة المحاولة.",
+          { retryable: true, persisted: false });
+      }
     } catch (writeError) {
       // The replies exist: show them rather than discarding the turn, and say plainly that saving failed.
       persisted = false; warning = "SAVE_FAILED";
