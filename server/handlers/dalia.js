@@ -2,7 +2,7 @@
 // - Separate history/memory/instructions: rows live under their own owner_id ("dalia:" namespace), so Sara's queries
 //   (owner_id = sha256(code)) can never read them and Dalia can never read Sara's. No schema change is needed.
 // - Chat only: no company data, no tasks/approvals, no external or financial actions of any kind.
-import { neon } from "@neondatabase/serverless";
+import { neon } from "../../api/_lib/neon-timed.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { generate } from "../../api/_lib/gemini.js";
 

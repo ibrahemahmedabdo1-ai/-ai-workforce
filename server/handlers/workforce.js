@@ -1,5 +1,5 @@
 import { generate, modelChain } from "../../api/_lib/gemini.js";
-import { neon } from "@neondatabase/serverless";
+import { neon } from "../../api/_lib/neon-timed.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createTaskAtomic, normalizeTaskInput, InputError, classifyDbError, logStorageError } from "../../api/_lib/task-create.js";
 import { validateTaskCompletionVerification } from "../../api/_lib/task-completion.js";

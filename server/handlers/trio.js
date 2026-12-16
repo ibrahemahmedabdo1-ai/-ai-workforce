@@ -1,4 +1,4 @@
-import { neon } from "@neondatabase/serverless";
+import { neon } from "../../api/_lib/neon-timed.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { generate } from "../../api/_lib/gemini.js";
 

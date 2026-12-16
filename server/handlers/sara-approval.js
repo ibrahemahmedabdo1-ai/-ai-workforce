@@ -1,4 +1,4 @@
-import { neon } from "@neondatabase/serverless";
+import { neon } from "../../api/_lib/neon-timed.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 
 const send = (res, status, body) => res.status(status).json(body);

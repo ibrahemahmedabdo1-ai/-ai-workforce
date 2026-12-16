@@ -3,6 +3,7 @@
 // Never returns raw provider error text to callers (it can be technical/English
 // and may echo request details); use `userMessage` for display and `kind` for logic.
 
+import { measure } from "./timing-core.js";
 export const DEFAULT_PRIMARY_MODEL = "gemini-3.8-flash";
 // Current free-tier models; older 2.5/2.0 IDs have passed their retirement dates.
 // Override with GEMINI_FALLBACK_MODELS (comma separated).
@@ -53,7 +54,11 @@ function extractAnswer(data) {
  *          requestTimeoutMs (7000), totalBudgetMs (24000), onAttempt(info)
  * Returns { ok:true, answer, model, attempts } or { ok:false, kind, userMessage, attempts, retryable }
  */
-export async function generate(request, options = {}) {
+export function generate(request, options = {}) {
+  return measure("model", () => generateUntimed(request, options));
+}
+
+async function generateUntimed(request, options = {}) {
   const apiKey = options.apiKey ?? process.env.GEMINI_API_KEY;
   if (!apiKey) return { ok: false, kind: "config", userMessage: USER_MESSAGES.config, attempts: 0, retryable: false };
   const doFetch = options.fetchImpl || fetch;

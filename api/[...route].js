@@ -1,3 +1,4 @@
+import { runWithTiming, summarize } from "../api/_lib/timing-core.js";
 const handlers = {
   "access": () => import("../server/handlers/access.js"),
   "agent": () => import("../server/handlers/agent.js"),
@@ -31,7 +32,11 @@ function getRouteName(req) {
   return pathParts[0] || "";
 }
 
-export default async function handler(req, res) {
+export default function handler(req, res) {
+  return runWithTiming((timing) => handle(req, res, timing));
+}
+
+async function handle(req, res, timing) {
   const startedAt = performance.now();
   const name = getRouteName(req);
   // Record end-to-end API duration without logging request bodies, headers, or user data.
@@ -42,7 +47,8 @@ export default async function handler(req, res) {
         route: name || "unknown",
         method: String(req.method || "unknown"),
         status: Number(res.statusCode || 0),
-        durationMs: Math.round(performance.now() - startedAt)
+        durationMs: Math.round(performance.now() - startedAt),
+        ...summarize(timing)
       }));
     });
   }

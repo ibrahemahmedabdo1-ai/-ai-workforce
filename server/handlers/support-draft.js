@@ -1,4 +1,4 @@
-import { neon } from "@neondatabase/serverless";
+import { neon } from "../../api/_lib/neon-timed.js";
 import { timingSafeEqual } from "node:crypto";
 import { generate, modelChain } from "../../api/_lib/gemini.js";
 import { guardModelDraft } from "../../api/_lib/otp-support-kb.js";
