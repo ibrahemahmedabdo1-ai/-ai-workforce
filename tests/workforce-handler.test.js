@@ -126,3 +126,21 @@ test("suspend requires a reason and writes an audit event", async () => {
   const r = await call({ action: "training.suspend", companyId: "otpprovider", agentId: "e1", reason: "رد غير مطابق للسياسة" });
   assert.equal(r.statusCode, 200); assert.equal(r.body.qualification.state, "SUSPENDED");
 });
+
+test("task.update rejects an illegal transition (queued -> completed) before writing anything", async () => {
+  reset(owner, member, { match: /SELECT status FROM wf_tasks/, rows: [{ status: "queued" }] }, { match: /UPDATE wf_tasks/, rows: [{ id: "t1" }] });
+  const r = await call({ action: "task.update", companyId: "otpprovider", id: "t1", status: "completed", verification: { verified: true, evidence: "دليل كافٍ للتحقق من النتيجة", source: "owner" } });
+  assert.equal(r.statusCode, 409); assert.equal(r.body.error, "INVALID_TRANSITION");
+  assert.equal(calls.filter((c) => /UPDATE wf_tasks/.test(c.text)).length, 0);
+});
+test("task.update: review -> completed still requires verified evidence", async () => {
+  reset(owner, member, { match: /SELECT status FROM wf_tasks/, rows: [{ status: "review" }] }, { match: /UPDATE wf_tasks/, rows: [{ id: "t1", status: "completed" }] }, { match: /INSERT INTO wf_audit_events/, rows: [{}] });
+  assert.equal((await call({ action: "task.update", companyId: "otpprovider", id: "t1", status: "completed" })).statusCode, 409);
+  const ok = await call({ action: "task.update", companyId: "otpprovider", id: "t1", status: "completed", verification: { verified: true, evidence: "راجعت المخرجات وطابقتها مع المصدر", source: "owner" } });
+  assert.equal(ok.statusCode, 200);
+});
+test("report.shift for an agent of another company is 404 and reads nothing else", async () => {
+  reset(owner, member, { match: /SELECT id,name FROM wf_agents/, rows: [] });
+  const r = await call({ action: "report.shift", companyId: "otpprovider", agentId: "ghost" });
+  assert.equal(r.statusCode, 404); assert.equal(calls.filter((c) => /wf_tasks|wf_runs/.test(c.text)).length, 0);
+});

@@ -4,6 +4,8 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createTaskAtomic, normalizeTaskInput, InputError, classifyDbError, logStorageError } from "../../api/_lib/task-create.js";
 import { validateTaskCompletionVerification } from "../../api/_lib/task-completion.js";
 import { buildTrainingPlan, evaluateTrainingAssessment } from "../../api/_lib/training.js";
+import { buildShiftReport } from "../../api/_lib/shift-report.js";
+import { canTransition, DB_STATUSES, missionStatus } from "../../api/_lib/task-states.js";
 import { deriveQualification, assignmentGate, suspend as suspendTraining, reinstate as reinstateTraining, recordAttempt } from "../../api/_lib/qualification.js";
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'owner',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
@@ -194,6 +196,19 @@ export default async function handler(req,res){
    await sendAudit(sql,company,owner,"agent.training.assessment.saved","agent",agentId,{score:finalEvaluation.score,status:finalEvaluation.status,qualified:finalEvaluation.qualified});
    return res.status(200).json({ok:true,training,qualification:deriveQualification(training)});
   }
+  if(b.action==="report.shift"){
+   const agentId=String(b.agentId||"");const day=/^\d{4}-\d{2}-\d{2}$/.test(String(b.date||""))?String(b.date):new Date().toISOString().slice(0,10);
+   const from=day+"T00:00:00.000Z",to=new Date(Date.parse(from)+86400000).toISOString();
+   const ag=agentId?await sql`SELECT id,name FROM wf_agents WHERE id=${agentId} AND company_id=${company}`:[];
+   if(!ag.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
+   const [tasks,runs,attendance,reports]=await Promise.all([
+    sql`SELECT id,agent_id,title,status,due_at,created_at,updated_at FROM wf_tasks WHERE company_id=${company} AND agent_id=${agentId} LIMIT 500`,
+    sql`SELECT id,agent_id,status,error,started_at,created_at FROM wf_runs WHERE company_id=${company} AND agent_id=${agentId} AND created_at>=${from} AND created_at<${to} LIMIT 500`,
+    sql`SELECT agent_id,status,check_in,check_out FROM wf_attendance WHERE company_id=${company} AND agent_id=${agentId} AND check_in>=${from} AND check_in<${to} LIMIT 50`,
+    sql`SELECT agent_id,report_type,submitted_at FROM wf_daily_reports WHERE company_id=${company} AND agent_id=${agentId} AND submitted_at>=${from} AND submitted_at<${to} LIMIT 50`
+   ]);
+   return res.status(200).json({ok:true,report:buildShiftReport({agent:ag[0],from,to,tasks,runs,attendance,reports})});
+  }
   if(b.action==="training.overview"){
    const rows=await sql`SELECT a.id,a.name,a.role,a.department,p.profile_json->'training' AS training FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.name LIMIT 200`;
    const employees=rows.map(r=>({id:r.id,name:r.name,role:r.role,department:r.department,qualification:deriveQualification(r.training)}));
@@ -248,7 +263,10 @@ export default async function handler(req,res){
    return res.status(saved.created?201:200).json({ok:true,task:saved.task,duplicate:!saved.created,requestId:input.requestId});
   }
   if(b.action==="task.update"){
-   const id=String(b.id||""),status=String(b.status||"");if(!id||!["queued","in_progress","review","completed","blocked","cancelled"].includes(status))return res.status(400).json({ok:false,error:"INVALID_UPDATE"});
+   const id=String(b.id||""),status=String(b.status||"");if(!id||!DB_STATUSES.includes(status))return res.status(400).json({ok:false,error:"INVALID_UPDATE"});
+   const current=await sql`SELECT status FROM wf_tasks WHERE id=${id} AND company_id=${company}`;
+   if(!current.length)return res.status(404).json({ok:false,error:"TASK_NOT_FOUND"});
+   const tr=canTransition(current[0].status,status);if(!tr.ok)return res.status(409).json({ok:false,error:tr.error,message:"انتقال حالة المهمة غير مسموح: "+missionStatus(current[0].status)+" → "+missionStatus(status)});
    let verification=null;
    if(status==="completed"){
     const checked=validateTaskCompletionVerification(b.verification);
