@@ -107,8 +107,8 @@ export default async function handler(req, res) {
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: { temperature: 0.85, maxOutputTokens: 1300, responseMimeType: "application/json" }
     }, {
-      models: ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"],
-      attemptsPerModel: 1, requestTimeoutMs: 12000, totalBudgetMs: 40000,
+      models: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"],
+      attemptsPerModel: 1, requestTimeoutMs: 15000, totalBudgetMs: 48000,
       onAttempt: a => console.log("trio.model", JSON.stringify(a))
     });
     if (!result.ok) {
