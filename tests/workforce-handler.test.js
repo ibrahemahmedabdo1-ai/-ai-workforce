@@ -62,12 +62,12 @@ test("user without membership in the company: 403, nothing written", async () =>
   assert.equal(calls.filter((c) => /INSERT/.test(c.text)).length, 0);
 });
 test("task.create accepts a project in a child company, matching projects.list scope", async () => {
-  reset(owner, member, agentRow, { match: /SELECT p\\.id FROM wf_projects p WHERE p\\.id=/, rows: [{ id: "child-project" }] }, insert);
+  reset(owner, member, agentRow, { match: /SELECT p\.id FROM wf_projects p WHERE p\.id=/, rows: [{ id: "child-project" }] }, insert);
   const r = await call(task({ projectId: "child-project" }));
   assert.equal(r.statusCode, 201);
-  const projectQuery = calls.find(c => /SELECT p\\.id FROM wf_projects p WHERE p\\.id=/.test(c.text));
+  const projectQuery = calls.find(c => /SELECT p\.id FROM wf_projects p WHERE p\.id=/.test(c.text));
   assert.ok(projectQuery);
-  assert.match(projectQuery.text, /EXISTS\\(SELECT 1 FROM wf_companies child WHERE child\\.parent_company_id=/);
+  assert.match(projectQuery.text, /EXISTS\(SELECT 1 FROM wf_companies child WHERE child\.parent_company_id=/);
 });
 test("database not configured: 503 DATABASE_NOT_CONFIGURED", async () => {
   const saved = process.env.WORKFORCE_DATABASE_URL; delete process.env.WORKFORCE_DATABASE_URL;
