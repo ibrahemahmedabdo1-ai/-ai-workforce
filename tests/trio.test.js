@@ -72,6 +72,17 @@ test("duplicate submit within the window is answered from storage: no second mod
   assert.equal(again.body.sara, "صباح الخير يا قمر");
 });
 
+test("incomplete duplicate turn is not regenerated or falsely reported as persisted", async () => {
+  reset();
+  store.messages.push({ id: nextId++, owner, role: "user", content: "رسالة معلقة", t: clock });
+  const r = await call({ action: "chat", message: "رسالة معلقة" });
+  assert.equal(r.statusCode, 409);
+  assert.equal(r.body.error, "DUPLICATE_IN_PROGRESS");
+  assert.equal(r.body.persisted, false);
+  assert.equal(sent.length, 0);
+  assert.equal(store.messages.length, 1);
+});
+
 test("the same text after the window is a new turn", async () => {
   reset(); await call({ action: "chat", message: "ok" }); clock += 60; await call({ action: "chat", message: "ok" });
   assert.equal(store.messages.length, 4);
