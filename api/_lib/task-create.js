@@ -48,9 +48,9 @@ export function normalizeTaskInput(b) {
  * Throws if the audit row was not written, so the caller can never report success without both rows.
  * `sql` is a neon-style tagged template function.
  */
-export async function createTaskAtomic(sql, { company, owner, agentId, projectId, input }) {
+export async function createTaskAtomic(sql, { company, owner, agentId, projectId, input, practice = false }) {
   const id = taskIdFor(company, owner, input.requestId);
-  const details = JSON.stringify({ title: input.title, requestId: input.requestId || null });
+  const details = JSON.stringify({ title: input.title, requestId: input.requestId || null, practice: practice === true });
   const rows = await sql`
     WITH ins AS (
       INSERT INTO wf_tasks(id,company_id,agent_id,title,description,priority,status,created_by,due_at,project_id)
