@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { buildTrainingPlan, evaluateTrainingAssessment, getTrainingProgress, selectTrainingTrack } from "../api/_lib/training.js";
 
 test("selects a finance-specific curriculum from department or role", () => {
-  assert.equal(selectTrainingTrack({ department: "المالية" }).name, "المالية والمحاسبة");
-  assert.equal(selectTrainingTrack({ role: "Customer Support Agent" }).name, "دعم العملاء");
+  assert.equal(selectTrainingTrack({ department: "المالية" }).name, "المدفوعات والمطابقة المالية");
+  assert.equal(selectTrainingTrack({ role: "Customer Support Agent" }).name, "دعم العملاء متعدد اللغات");
 });
 
 test("builds a complete role plan with five weighted assessment criteria", () => {
   const plan = buildTrainingPlan({ id: "e8", name: "سلمى", role: "Finance", department: "المالية" });
   assert.equal(plan.employee.id, "e8");
-  assert.equal(plan.track, "المالية والمحاسبة");
+  assert.equal(plan.track, "المدفوعات والمطابقة المالية");
   assert.equal(plan.assessment.reduce((sum, item) => sum + item.weight, 0), 100);
   assert.equal(plan.assessment.length, 5);
   assert.ok(plan.boundaries.some(line => line.includes("رموز OTP")));
@@ -104,12 +104,23 @@ test("OTPProvider roles receive deep specialized curricula", () => {
   }
 });
 
-test("progress percentages are based only on completed modules and saved assessment", () => {
+test("loaded or claimed module IDs never count as training progress without reviewed run evidence", () => {
   const plan = buildTrainingPlan({ role: "تشغيل OTP" });
-  const progress = getTrainingProgress({ completedModules: ["M01", "M02"] }, plan);
-  assert.equal(progress.learningPercent, Math.round(2 / plan.modules.length * 100));
+  const progress = getTrainingProgress({ completedModules: ["M01", "M02"], moduleCompletions: [
+    { moduleId: "M01", status: "passed" },
+    { moduleId: "M02", status: "passed", reviewedBy: "owner", reviewedAt: "2026-12-17T00:00:00Z", evidence: { taskId: "t1", runId: "r1", evidenceCount: 1 } },
+    { moduleId: "M99", status: "passed", reviewedBy: "owner", reviewedAt: "2026-12-17T00:00:00Z", evidence: { taskId: "t9", runId: "r9", evidenceCount: 1 } }
+  ] }, plan);
+  assert.equal(progress.learningPercent, Math.round(1 / plan.modules.length * 100));
   assert.equal(progress.assessmentPercent, 0);
   assert.equal(progress.overallPercent, Math.round(progress.learningPercent * 0.6));
-  assert.equal(progress.completedModules, 2);
+  assert.equal(progress.completedModules, 1);
   assert.equal(progress.totalModules, plan.modules.length);
+});
+
+test("assessment contributes to progress only when complete and owner-reviewed", () => {
+  const plan = buildTrainingPlan({ role: "تشغيل OTP" });
+  const evaluation = { complete: true, score: 80 };
+  assert.equal(getTrainingProgress({ evaluation }, plan).assessmentPercent, 0);
+  assert.equal(getTrainingProgress({ evaluation, reviewedBy: "owner", reviewedAt: "2026-12-17" }, plan).assessmentPercent, 80);
 });
