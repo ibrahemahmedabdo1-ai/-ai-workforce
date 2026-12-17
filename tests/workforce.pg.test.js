@@ -78,9 +78,14 @@ test("ops: one completed run cannot be reused to pass two training modules", { s
 });
 test("ops: suspension blocks, reinstatement restores only what the assessment supports; both are audited", { skip: !PG }, async () => {
   assert.equal((await call({ action: "training.suspend", agentId: "a1", reason: "" })).statusCode, 400);
+  run("UPDATE wf_agent_profiles SET profile_json=jsonb_set(profile_json,'{training,moduleCompletions}',json_build_array(json_build_object('moduleId','legacy-module','status','passed','reviewedBy','owner','reviewedAt',now()::text,'evidence',json_build_object('taskId','legacy-task','runId','legacy-run','evidenceCount',1)))::jsonb) WHERE agent_id='a1'");
   const s = await call({ action: "training.suspend", agentId: "a1", reason: "رد غير مطابق في اختبار" }); assert.equal(s.body.qualification.state, "SUSPENDED");
   assert.equal((await call({ action: "task.create", agentId: "a1", title: "x مهمة", description: "d", requestId: "req-00000003" })).body.error, "EMPLOYEE_NOT_QUALIFIED");
   assert.equal((await call({ action: "training.reinstate", agentId: "a1" })).body.qualification.state, "ASSESSMENT_REQUIRED");
+  const assessmentIds=(await call({action:"training.snapshot",agentId:"a1"})).body.plan.assessment.map(c=>c.id);
+  const fresh=await call({action:"training.assessment.save",agentId:"a1",results:assessmentIds.map(id=>({id,passed:true,evidence:"إعادة تقييم جديدة بدليل كافٍ"}))});
+  assert.equal(fresh.body.qualification.state,"TRAINING");
+  assert.equal(run("SELECT jsonb_array_length(profile_json->'training'->'moduleCompletions') n FROM wf_agent_profiles WHERE agent_id='a1'")[0].n,0,"old module completions must be cleared after reinstatement");
   const ev = run("SELECT event_type FROM wf_audit_events ORDER BY id").map(e => e.event_type);
   for (const t of ["agent.qualification.suspended", "agent.qualification.reinstated", "agent.training.assessment.saved"]) assert.ok(ev.includes(t), t);
 });
