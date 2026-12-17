@@ -163,8 +163,9 @@ export function getTrainingProgress(training = {}, plan = null) {
  const learningPercent=total?Math.round(completed/total*100):0;
  const evaluation=training.evaluation||null;
  const reviewed=Boolean(training.reviewedBy&&training.reviewedAt);
- const assessmentPercent=evaluation&&evaluation.complete===true&&reviewed?Math.max(0,Math.min(100,Number(evaluation.score)||0)):0;
- const assessmentWeight=evaluation&&evaluation.complete===true&&reviewed?40:0;
+ const allModulesCompleted=total>0&&completed===total;
+ const assessmentPercent=evaluation&&evaluation.complete===true&&reviewed&&allModulesCompleted?Math.max(0,Math.min(100,Number(evaluation.score)||0)):0;
+ const assessmentWeight=evaluation&&evaluation.complete===true&&reviewed&&allModulesCompleted?40:0;
  const overallPercent=Math.round(learningPercent*0.6+assessmentPercent*assessmentWeight/100);
  return {learningPercent,assessmentPercent,overallPercent,completedModules:completed,totalModules:total,attempts:Array.isArray(training.attempts)?training.attempts.length:0};
 }
