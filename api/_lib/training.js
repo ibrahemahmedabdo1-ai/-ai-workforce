@@ -147,15 +147,25 @@ export function buildTrainingPlan(employee = {}) {
 
 export function getTrainingProgress(training = {}, plan = null) {
  const p=plan||training.plan||buildTrainingPlan(training.employee||{});
- const total=Array.isArray(p.modules)?p.modules.length:0;
- const done=new Set(Array.isArray(training.completedModules)?training.completedModules:[]);
- const completed=Math.min(total,done.size);
+ const modules=Array.isArray(p.modules)?p.modules:[];
+ const total=modules.length;
+ const validIds=new Set(modules.map(m=>m.id));
+ const completions=Array.isArray(training.moduleCompletions)?training.moduleCompletions:[];
+ const verified=new Map();
+ for(const item of completions){
+  const evidence=item?.evidence;
+  const valid=validIds.has(String(item?.moduleId||""))&&item?.status==="passed"&&
+   Boolean(item?.reviewedBy)&&Boolean(item?.reviewedAt)&&
+   Boolean(evidence&&String(evidence.taskId||"").trim()&&String(evidence.runId||"").trim()&&Number(evidence.evidenceCount)>0);
+  if(valid)verified.set(String(item.moduleId),item);
+ }
+ const completed=verified.size;
  const learningPercent=total?Math.round(completed/total*100):0;
  const evaluation=training.evaluation||null;
- const assessmentPercent=evaluation&&evaluation.complete===true?Number(evaluation.score||0):0;
- const assessmentWeight=evaluation&&evaluation.complete===true?40:0;
- const learningWeight=60;
- const overallPercent=Math.round(learningPercent*learningWeight/100+assessmentPercent*assessmentWeight/100);
+ const reviewed=Boolean(training.reviewedBy&&training.reviewedAt);
+ const assessmentPercent=evaluation&&evaluation.complete===true&&reviewed?Math.max(0,Math.min(100,Number(evaluation.score)||0)):0;
+ const assessmentWeight=evaluation&&evaluation.complete===true&&reviewed?40:0;
+ const overallPercent=Math.round(learningPercent*0.6+assessmentPercent*assessmentWeight/100);
  return {learningPercent,assessmentPercent,overallPercent,completedModules:completed,totalModules:total,attempts:Array.isArray(training.attempts)?training.attempts.length:0};
 }
 
