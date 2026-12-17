@@ -7,7 +7,8 @@ const plan = buildTrainingPlan({ role: "دعم", name: "x" });
 const results = pass => plan.assessment.map(c => ({ id: c.id, passed: pass.includes(c.id), evidence: "دليل كافٍ للتحقق" }));
 const ev = pass => evaluateTrainingAssessment(results(pass));
 const all = plan.assessment.map(c => c.id);
-const reviewed = e => ({ plan, evaluation: e, reviewedBy: "owner", reviewedAt: "2026-12-16T00:00:00Z" });
+const completions = () => plan.modules.map((m,i) => ({moduleId:m.id,status:"passed",reviewedBy:"owner",reviewedAt:"2026-12-16T00:00:00Z",evidence:{taskId:"task-"+i,runId:"run-"+i,evidenceCount:1}}));
+const reviewed = e => ({ plan, evaluation: e, moduleCompletions:completions(), reviewedBy: "owner", reviewedAt: "2026-12-16T00:00:00Z" });
 
 test("no training record => NOT_TRAINED and assignment blocked", () => {
   assert.equal(deriveQualification(null).state, "NOT_TRAINED");
@@ -27,7 +28,8 @@ test("score below 80 => retrain", () => assert.equal(deriveQualification(reviewe
 test("full pass without human reviewer is not QUALIFIED", () => {
   assert.equal(deriveQualification({ plan, evaluation: ev(all) }).state, "ASSESSMENT_REQUIRED");
 });
-test("full pass with reviewer => QUALIFIED and assignable", () => {
+test("full pass with reviewer but without practical module evidence is not QUALIFIED", () => { const t=reviewed(ev(all)); t.moduleCompletions=[]; assert.equal(deriveQualification(t).state,"TRAINING"); });
+test("full pass with reviewer and every uniquely evidenced module => QUALIFIED and assignable", () => {
   const t = reviewed(ev(all)); assert.equal(deriveQualification(t).state, "QUALIFIED"); assert.equal(assignmentGate(t).allowed, true);
 });
 test("suspension overrides qualification; reinstate restores only what the assessment supports", () => {
@@ -35,7 +37,10 @@ test("suspension overrides qualification; reinstate restores only what the asses
   assert.equal(suspend(t, { by: "o", reason: "" }).ok, false);
   const s = suspend(t, { by: "o", reason: "خطأ جسيم في رد" }).training;
   assert.equal(deriveQualification(s).state, "SUSPENDED"); assert.equal(assignmentGate(s).allowed, false);
-  assert.equal(deriveQualification(reinstate(s, { by: "o" })).state, "QUALIFIED");
+  const reinstated=reinstate(s, { by: "o" });
+  assert.equal(deriveQualification(reinstated).state, "ASSESSMENT_REQUIRED");
+  const reassessed={...reinstated,...reviewed(ev(all)),qualificationInvalidatedAt:null};
+  assert.equal(deriveQualification(reassessed).state, "QUALIFIED");
   const failed = suspend(reviewed(ev(["role_accuracy"])), { by: "o", reason: "سبب كافٍ" }).training;
   assert.notEqual(deriveQualification(reinstate(failed, { by: "o" })).state, "QUALIFIED");
 });
