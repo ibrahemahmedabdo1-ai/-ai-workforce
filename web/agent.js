@@ -4,7 +4,7 @@
   ];
   const teamRoles = roles.filter(r => r[0] !== "e16");
   const $ = (s) => document.querySelector(s);
-  const state = { employee:"e0", busy:false, accessCode:localStorage.getItem("aw_access_code") || "", history:[], pendingTaskRequest:null, agents:teamRoles.map(r=>({id:r[0],name:r[1],role:r[2],department:"",profile_json:{},status:"active"})) };
+  const state = { employee:"e0", busy:false, accessCode:localStorage.getItem("aw_access_code") || "", history:[], pendingTaskRequest:null, photoCache:new Map(), agents:teamRoles.map(r=>({id:r[0],name:r[1],role:r[2],department:"",profile_json:{},status:"active"})) };
   const selectedCompany=()=>localStorage.getItem("aw_company_id")||"otpprovider";
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const nav = document.querySelector('[data-view="reports"]');
@@ -22,11 +22,26 @@
       <div class="notice">البيانات الحساسة ومفاتيح API وكلمات المرور ممنوع إدخالها. سارة الشخصية لها مساحة مستقلة. مهام فريق الشركة تُحفظ في قاعدة البيانات وتُشغّل عند الطلب؛ لا توجد إجراءات خارجية تلقائية أو اتصال مباشر بأنظمة الإنتاج.</div>
     </section>`);
   const choices = $("#agentChoices");
+  async function hydrateChoicePhotos() {
+    const companyId=selectedCompany();
+    const imgs=[...choices.querySelectorAll("[data-photo-agent]")];
+    await Promise.all(imgs.map(async img=>{
+      const id=img.dataset.photoAgent, key=companyId+":"+id;
+      if(!state.photoCache.has(key)){
+        const pending=fetch(endpoint("/api/image"),{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":state.accessCode},body:JSON.stringify({action:"employee.photo",agentId:id,companyId})})
+          .then(async r=>{const d=await r.json();return r.ok?d.photoUrl:null}).catch(()=>null);
+        state.photoCache.set(key,pending);
+      }
+      const photo=await state.photoCache.get(key);
+      if(photo&&img.isConnected)img.src=photo;
+    }));
+  }
   function renderChoices(agents) {
     const rows=(agents||[]).filter(a=>a&&a.id&&a.name&&a.role);
     if(rows.length) state.agents=rows;
     if(!state.agents.some(a=>String(a.id)===String(state.employee))) state.employee=state.agents[0]?.id||"";
     choices.innerHTML=state.agents.map(a=>'<button class="agent-choice '+(String(a.id)===String(state.employee)?'active':'')+'" data-employee="'+esc(a.id)+'"><img src="'+AWAvatar.url(a)+'" alt=""><span><b>'+esc(a.name)+'</b><small>'+esc(a.role)+' · '+esc(a.department||"")+(a.status&&a.status!=="active"?" · "+esc(a.status):"")+'</small></span></button>').join("");
+    hydrateChoicePhotos();
     const selected=state.agents.find(a=>String(a.id)===String(state.employee));
     if(selected) $("#agentSelected").textContent=selected.name+" — "+selected.role;
   }
