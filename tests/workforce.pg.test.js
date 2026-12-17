@@ -57,12 +57,22 @@ test("ops: a failing assessment keeps the employee out and lists failed skills",
   assert.equal(r.statusCode, 200); assert.equal(r.body.qualification.state, "TRAINING"); assert.ok(r.body.qualification.failedSkills.some(s => s.id === "privacy_safety"));
   assert.equal((await call({ action: "task.create", agentId: "a1", title: "x مهمة", description: "d", requestId: "req-00000002" })).statusCode, 409);
 });
-test("ops: a passing, reviewed assessment qualifies; attempts are kept; the state persists across calls", { skip: !PG }, async () => {
+test("ops: a passing assessment remains unqualified until every practical module is evidenced; attempts persist", { skip: !PG }, async () => {
   const ids = (await call({ action: "training.snapshot", agentId: "a1" })).body.plan.assessment.map(c => c.id);
   const r = await call({ action: "training.assessment.save", agentId: "a1", results: ids.map(id => ({ id, passed: true, evidence: "دليل اختبار كافٍ" })) });
   assert.equal(r.body.qualification.state, "TRAINING"); assert.equal(r.body.training.attempts.length, 2);
   const ov = await call({ action: "training.overview" }); assert.deepEqual(ov.body.counts, { TRAINING: 1, NOT_TRAINED: 1 });
   assert.equal(run("SELECT profile_json->'training'->'attempts' a FROM wf_agent_profiles WHERE agent_id='a1'")[0].a.length, 2);
+});
+test("ops: one completed run cannot be reused to pass two training modules", { skip: !PG }, async () => {
+  const plan=(await call({action:"training.snapshot",agentId:"a1"})).body.plan;
+  run("INSERT INTO wf_tasks(id,company_id,agent_id,title,status,created_by,project_id) VALUES ('training-task-1','co-a','a1','تدريب وحدة أولى','completed','11111111-1111-4111-8111-111111111111','pa') RETURNING id");
+  run("INSERT INTO wf_runs(id,company_id,task_id,agent_id,status,evidence,finished_at) VALUES ('training-run-1','co-a','training-task-1','a1','completed','[{\\"type\\":\\"reviewable_test_evidence\\"}]'::jsonb,now()) RETURNING id");
+  const first=await call({action:"training.module.complete",agentId:"a1",moduleId:plan.modules[0].id,taskId:"training-task-1",runId:"training-run-1",reviewerNote:"تمت مراجعة دليل الوحدة الأولى"});
+  assert.equal(first.statusCode,200);
+  const reused=await call({action:"training.module.complete",agentId:"a1",moduleId:plan.modules[1].id,taskId:"training-task-1",runId:"training-run-1",reviewerNote:"محاولة إعادة استخدام الدليل"});
+  assert.equal(reused.statusCode,409); assert.equal(reused.body.error,"TRAINING_EVIDENCE_ALREADY_USED");
+  assert.equal(run("SELECT count(*)::int n FROM wf_agent_profiles, jsonb_array_elements(profile_json->'training'->'moduleCompletions') c WHERE agent_id='a1'")[0].n,1);
 });
 test("ops: suspension blocks, reinstatement restores only what the assessment supports; both are audited", { skip: !PG }, async () => {
   assert.equal((await call({ action: "training.suspend", agentId: "a1", reason: "" })).statusCode, 400);
