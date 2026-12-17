@@ -3,7 +3,7 @@ import { neon } from "../../api/_lib/neon-timed.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createTaskAtomic, normalizeTaskInput, InputError, classifyDbError, logStorageError } from "../../api/_lib/task-create.js";
 import { validateTaskCompletionVerification } from "../../api/_lib/task-completion.js";
-import { buildTrainingPlan, evaluateTrainingAssessment } from "../../api/_lib/training.js";
+import { buildTrainingPlan, evaluateTrainingAssessment, getTrainingProgress } from "../../api/_lib/training.js";
 import { buildAlerts } from "../../api/_lib/alerts.js";
 import { buildShiftReport } from "../../api/_lib/shift-report.js";
 import { canTransition, DB_STATUSES, missionStatus } from "../../api/_lib/task-states.js";
@@ -221,7 +221,7 @@ export default async function handler(req,res){
   }
   if(b.action==="training.overview"){
    const rows=await sql`SELECT a.id,a.name,a.role,a.department,p.profile_json->'training' AS training FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.name LIMIT 200`;
-   const employees=rows.map(r=>({id:r.id,name:r.name,role:r.role,department:r.department,qualification:deriveQualification(r.training)}));
+   const employees=rows.map(r=>{const plan=r.training?.plan||buildTrainingPlan({id:r.id,name:r.name,role:r.role,department:r.department});return {id:r.id,name:r.name,role:r.role,department:r.department,qualification:{...deriveQualification(r.training),progress:getTrainingProgress(r.training||{},plan)}};});
    const counts={};for(const e of employees)counts[e.qualification.state]=(counts[e.qualification.state]||0)+1;
    return res.status(200).json({ok:true,counts,employees});
   }
