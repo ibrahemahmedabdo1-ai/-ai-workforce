@@ -20,18 +20,19 @@ export function deriveQualification(training) {
   const planModules = Array.isArray(t.plan?.modules) ? t.plan.modules : [];
   if (planModules.length === 0) return base("TRAINING", "لا توجد وحدات تدريب عملية معتمدة في الخطة");
   const moduleIds = new Set(planModules.map(m => String(m?.id || "")).filter(Boolean));
-  const usedEvidence = new Set();
+  const usedTasks = new Set();
+  const usedRuns = new Set();
   const completed = new Set();
   for (const item of Array.isArray(t.moduleCompletions) ? t.moduleCompletions : []) {
     const evidence = item?.evidence || {};
     const taskId = String(evidence.taskId || "").trim();
     const runId = String(evidence.runId || "").trim();
-    const evidenceKey = taskId && runId ? taskId + ":" + runId : "";
     if (moduleIds.has(String(item?.moduleId || "")) && item?.status === "passed" &&
         item?.reviewedBy && item?.reviewedAt && taskId && runId &&
-        Number(evidence.evidenceCount) > 0 && !usedEvidence.has(evidenceKey)) {
+        Number(evidence.evidenceCount) > 0 && !usedTasks.has(taskId) && !usedRuns.has(runId)) {
       completed.add(String(item.moduleId));
-      usedEvidence.add(evidenceKey);
+      usedTasks.add(taskId);
+      usedRuns.add(runId);
     }
   }
   if (completed.size !== moduleIds.size) return base("TRAINING", "لم تكتمل جميع الوحدات العملية بأدلة فريدة ومراجعة بشرية");
