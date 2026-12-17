@@ -10,6 +10,13 @@ export function deriveQualification(training) {
   const base = (state, reason) => ({ state, reason, failedSkills, attempts: Array.isArray(t?.attempts) ? t.attempts.length : (t?.evaluation ? 1 : 0), score: t?.evaluation?.score ?? null });
   if (t?.suspension?.active === true) return base("SUSPENDED", t.suspension.reason || "تم إيقاف التأهيل من المشرف");
   if (!t || (!t.plan && !t.evaluation)) return base("NOT_TRAINED", "لا توجد خطة تدريب محفوظة");
+  const ev = t.evaluation;
+  if (!ev) return base("TRAINING", "الخطة موجودة ولم يبدأ التقييم");
+  for (const c of ev.criteria || []) if (!c.passed) failedSkills.push({ id: c.id, label: c.label });
+  if (ev.complete !== true) return base("ASSESSMENT_REQUIRED", "التقييم غير مكتمل");
+  if (!(ev.qualified === true && ev.score >= 80 && ev.safetyPassed === true)) return base("TRAINING", "لم يجتز التقييم؛ مطلوب إعادة تدريب في المهارات الفاشلة");
+  if (t.qualificationInvalidatedAt) return base("ASSESSMENT_REQUIRED", "تم إبطال الاعتماد السابق؛ يلزم تقييم ومراجعة جديدان بعد إعادة التفعيل");
+  if (!t.reviewedBy || !t.reviewedAt) return base("ASSESSMENT_REQUIRED", "ينقص اعتماد مراجع بشري");
   const planModules = Array.isArray(t.plan?.modules) ? t.plan.modules : [];
   if (planModules.length === 0) return base("TRAINING", "لا توجد وحدات تدريب عملية معتمدة في الخطة");
   const moduleIds = new Set(planModules.map(m => String(m?.id || "")).filter(Boolean));
@@ -28,13 +35,6 @@ export function deriveQualification(training) {
     }
   }
   if (completed.size !== moduleIds.size) return base("TRAINING", "لم تكتمل جميع الوحدات العملية بأدلة فريدة ومراجعة بشرية");
-  if (t.qualificationInvalidatedAt) return base("ASSESSMENT_REQUIRED", "تم إبطال الاعتماد السابق؛ يلزم تقييم ومراجعة جديدان بعد إعادة التفعيل");
-  const ev = t.evaluation;
-  if (!ev) return base("TRAINING", "الخطة موجودة ولم يبدأ التقييم");
-  for (const c of ev.criteria || []) if (!c.passed) failedSkills.push({ id: c.id, label: c.label });
-  if (ev.complete !== true) return base("ASSESSMENT_REQUIRED", "التقييم غير مكتمل");
-  if (!(ev.qualified === true && ev.score >= 80 && ev.safetyPassed === true)) return base("TRAINING", "لم يجتز التقييم؛ مطلوب إعادة تدريب في المهارات الفاشلة");
-  if (!t.reviewedBy || !t.reviewedAt) return base("ASSESSMENT_REQUIRED", "ينقص اعتماد مراجع بشري");
   return base("QUALIFIED", "اجتاز التقييم بمراجعة بشرية");
 }
 
@@ -56,10 +56,12 @@ export function suspend(training, { by, reason, at = new Date().toISOString() })
 /** Reinstating never re-qualifies: the employee returns to whatever the saved assessment supports. */
 export function reinstate(training, { by, at = new Date().toISOString() }) {
   const t = { ...(training || {}) };
-  if (t.suspension?.active) t.suspension = { ...t.suspension, active: false, liftedBy: by, liftedAt: at };
-  t.qualificationInvalidatedAt = at;
-  delete t.reviewedBy;
-  delete t.reviewedAt;
+  if (t.suspension?.active) {
+    t.suspension = { ...t.suspension, active: false, liftedBy: by, liftedAt: at };
+    t.qualificationInvalidatedAt = at;
+    delete t.reviewedBy;
+    delete t.reviewedAt;
+  }
   return t;
 }
 
