@@ -68,10 +68,12 @@ test("ops: one completed run cannot be reused to pass two training modules", { s
   const plan=(await call({action:"training.snapshot",agentId:"a1"})).body.plan;
   run("INSERT INTO wf_tasks(id,company_id,agent_id,title,status,created_by,project_id) VALUES ('training-task-1','co-a','a1','"+plan.modules[0].title+" "+plan.modules[1].title+"','completed','11111111-1111-4111-8111-111111111111','pa') RETURNING id");
   run("INSERT INTO wf_runs(id,company_id,task_id,agent_id,status,evidence,output,finished_at) VALUES ('training-run-1','co-a','training-task-1','a1','completed',json_build_array(json_build_object('type','reviewable_test_evidence')),json_build_object('answer','مخرج اختبار قابل للمراجعة'),now()) RETURNING id");
-  const first=await call({action:"training.module.complete",agentId:"a1",moduleId:plan.modules[0].id,taskId:"training-task-1",runId:"training-run-1",reviewerNote:"تمت مراجعة دليل الوحدة الأولى"});
-  assert.equal(first.statusCode,200);
-  const reused=await call({action:"training.module.complete",agentId:"a1",moduleId:plan.modules[1].id,taskId:"training-task-1",runId:"training-run-1",reviewerNote:"محاولة إعادة استخدام الدليل"});
-  assert.equal(reused.statusCode,409); assert.equal(reused.body.error,"TRAINING_EVIDENCE_ALREADY_USED");
+  const results=await Promise.all([
+    call({action:"training.module.complete",agentId:"a1",moduleId:plan.modules[0].id,taskId:"training-task-1",runId:"training-run-1",reviewerNote:"تمت مراجعة دليل الوحدة الأولى"}),
+    call({action:"training.module.complete",agentId:"a1",moduleId:plan.modules[1].id,taskId:"training-task-1",runId:"training-run-1",reviewerNote:"محاولة متزامنة لإعادة استخدام الدليل"})
+  ]);
+  assert.deepEqual(results.map(x=>x.statusCode).sort(),[200,409]);
+  assert.ok(results.some(x=>x.body?.error==="TRAINING_EVIDENCE_ALREADY_USED_OR_PROFILE_MISSING"));
   assert.equal(run("SELECT count(*)::int n FROM wf_agent_profiles, jsonb_array_elements(profile_json->'training'->'moduleCompletions') c WHERE agent_id='a1'")[0].n,1);
 });
 test("ops: suspension blocks, reinstatement restores only what the assessment supports; both are audited", { skip: !PG }, async () => {
