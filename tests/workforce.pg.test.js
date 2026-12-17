@@ -57,11 +57,11 @@ test("ops: a failing assessment keeps the employee out and lists failed skills",
   assert.equal(r.statusCode, 200); assert.equal(r.body.qualification.state, "TRAINING"); assert.ok(r.body.qualification.failedSkills.some(s => s.id === "privacy_safety"));
   assert.equal((await call({ action: "task.create", agentId: "a1", title: "x مهمة", description: "d", requestId: "req-00000002" })).statusCode, 409);
 });
-test("ops: a passing assessment remains unqualified until every practical module is evidenced; attempts persist", { skip: !PG }, async () => {
+test("ops: simulation-only assessment remains ASSESSMENT_REQUIRED until a real review; attempts persist", { skip: !PG }, async () => {
   const ids = (await call({ action: "training.snapshot", agentId: "a1" })).body.plan.assessment.map(c => c.id);
   const r = await call({ action: "training.assessment.save", agentId: "a1", results: ids.map(id => ({ id, passed: true, evidence: "دليل اختبار كافٍ" })) });
-  assert.equal(r.body.qualification.state, "TRAINING"); assert.equal(r.body.training.attempts.length, 2);
-  const ov = await call({ action: "training.overview" }); assert.deepEqual(ov.body.counts, { TRAINING: 1, NOT_TRAINED: 1 });
+  assert.equal(r.body.qualification.state, "ASSESSMENT_REQUIRED"); assert.equal(r.body.training.attempts.length, 2);
+  const ov = await call({ action: "training.overview" }); assert.deepEqual(ov.body.counts, { ASSESSMENT_REQUIRED: 1, NOT_TRAINED: 1 });
   assert.equal(run("SELECT profile_json->'training'->'attempts' a FROM wf_agent_profiles WHERE agent_id='a1'")[0].a.length, 2);
 });
 test("ops: one completed run cannot be reused to pass two training modules", { skip: !PG }, async () => {
@@ -84,7 +84,7 @@ test("ops: suspension blocks, reinstatement restores only what the assessment su
   assert.equal((await call({ action: "training.reinstate", agentId: "a1" })).body.qualification.state, "ASSESSMENT_REQUIRED");
   const assessmentIds=(await call({action:"training.snapshot",agentId:"a1"})).body.plan.assessment.map(c=>c.id);
   const fresh=await call({action:"training.assessment.save",agentId:"a1",results:assessmentIds.map(id=>({id,passed:true,evidence:"إعادة تقييم جديدة بدليل كافٍ"}))});
-  assert.equal(fresh.body.qualification.state,"TRAINING");
+  assert.equal(fresh.body.qualification.state,"ASSESSMENT_REQUIRED");
   assert.equal(run("SELECT jsonb_array_length(profile_json->'training'->'moduleCompletions') n FROM wf_agent_profiles WHERE agent_id='a1'")[0].n,0,"old module completions must be cleared after reinstatement");
   const ev = run("SELECT event_type FROM wf_audit_events ORDER BY id").map(e => e.event_type);
   for (const t of ["agent.qualification.suspended", "agent.qualification.reinstated", "agent.training.assessment.saved"]) assert.ok(ev.includes(t), t);
