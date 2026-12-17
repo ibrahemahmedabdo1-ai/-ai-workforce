@@ -74,8 +74,10 @@ test("database not configured: 503 DATABASE_NOT_CONFIGURED", async () => {
   try { reset(); const r = await call(task()); assert.equal(r.statusCode, 503); assert.equal(r.body.error, "DATABASE_NOT_CONFIGURED"); }
   finally { process.env.WORKFORCE_DATABASE_URL = saved; }
 });
-test("wrong or missing access code: 401", async () => {
+test("wrong or missing access code blocks operational tasks and training review actions", async () => {
   reset(); assert.equal((await call(task(), { code: "nope" })).statusCode, 401);
+  reset(); assert.equal((await call({action:"training.module.complete",companyId:"otpprovider",agentId:"e1",moduleId:"module-1",taskId:"t1",runId:"r1",reviewerNote:"مراجعة غير مصرح بها"},{code:"nope"})).statusCode,401);
+  assert.equal(calls.length,0,"unauthorized training review must not query the database");
 });
 test("agent from another company: 400 INVALID_AGENT, nothing written", async () => {
   reset(owner, member, { match: AGENT_Q, rows: [] });
