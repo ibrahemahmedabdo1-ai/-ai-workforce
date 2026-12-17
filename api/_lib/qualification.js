@@ -15,6 +15,7 @@ export function deriveQualification(training) {
   for (const c of ev.criteria || []) if (!c.passed) failedSkills.push({ id: c.id, label: c.label });
   if (ev.complete !== true) return base("ASSESSMENT_REQUIRED", "التقييم غير مكتمل");
   if (!(ev.qualified === true && ev.score >= 80 && ev.safetyPassed === true)) return base("TRAINING", "لم يجتز التقييم؛ مطلوب إعادة تدريب في المهارات الفاشلة");
+  if (t.qualificationIsSimulationOnly === true) return base("ASSESSMENT_REQUIRED", "نتيجة التقييم تجريبية؛ لا تمنح التأهيل حتى اعتماد تقييم فعلي موثق.");
   if (t.qualificationInvalidatedAt) return base("ASSESSMENT_REQUIRED", "تم إبطال الاعتماد السابق؛ يلزم تقييم ومراجعة جديدان بعد إعادة التفعيل");
   if (!t.reviewedBy || !t.reviewedAt) return base("ASSESSMENT_REQUIRED", "ينقص اعتماد مراجع بشري");
   const planModules = Array.isArray(t.plan?.modules) ? t.plan.modules : [];
