@@ -197,6 +197,31 @@ export default async function handler(req,res){
    await sendAudit(sql,company,owner,"agent.training.assessment.saved","agent",agentId,{score:finalEvaluation.score,status:finalEvaluation.status,qualified:finalEvaluation.qualified});
    return res.status(200).json({ok:true,training,qualification:deriveQualification(training)});
   }
+  if(b.action==="training.module.complete"){
+   const agentId=String(b.agentId||""),moduleId=String(b.moduleId||""),taskId=String(b.taskId||""),runId=String(b.runId||""),reviewerNote=String(b.reviewerNote||"").trim().slice(0,1000);
+   if(!agentId||!moduleId||!taskId||!runId||reviewerNote.length<8)return res.status(400).json({ok:false,error:"TRAINING_EVIDENCE_REQUIRED",message:"يلزم تحديد الموظف والوحدة والمهمة والتشغيل وملاحظة مراجعة لا تقل عن 8 أحرف."});
+   const agents=await sql`SELECT id,name,role,department FROM wf_agents WHERE id=${agentId} AND company_id=${company} LIMIT 1`;
+   if(!agents.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
+   const plan=buildTrainingPlan(agents[0]),module=plan.modules.find(m=>m.id===moduleId);
+   if(!module)return res.status(400).json({ok:false,error:"INVALID_TRAINING_MODULE"});
+   const proof=await sql`SELECT t.id task_id,t.status task_status,r.id run_id,r.status run_status,r.evidence
+    FROM wf_tasks t JOIN wf_runs r ON r.task_id=t.id AND r.company_id=t.company_id AND r.agent_id=t.agent_id
+    WHERE t.id=${taskId} AND r.id=${runId} AND t.company_id=${company} AND t.agent_id=${agentId}
+     AND r.agent_id=${agentId} AND t.status='completed' AND r.status='completed' LIMIT 1`;
+   if(!proof.length)return res.status(409).json({ok:false,error:"TRAINING_RUN_NOT_VERIFIED",message:"لا يمكن احتساب الوحدة: المهمة والتشغيل غير مكتملين أو لا يخصان هذا الموظف والشركة."});
+   const evidence=proof[0].evidence;
+   const evidenceCount=Array.isArray(evidence)?evidence.length:(evidence&&typeof evidence==="object"?Object.keys(evidence).length:0);
+   if(evidenceCount<1)return res.status(409).json({ok:false,error:"TRAINING_EVIDENCE_MISSING",message:"التشغيل مكتمل لكنه لا يحتوي على أدلة قابلة للمراجعة."});
+   const existing=await sql`SELECT profile_json FROM wf_agent_profiles WHERE agent_id=${agentId} AND company_id=${company}`;
+   const profile=existing[0]?.profile_json||{},oldTraining=profile.training||{};
+   const completion={moduleId,status:"passed",reviewedBy:owner,reviewedAt:new Date().toISOString(),reviewerNote,evidence:{taskId,runId,evidenceCount}};
+   const moduleCompletions=[...(Array.isArray(oldTraining.moduleCompletions)?oldTraining.moduleCompletions:[]).filter(x=>x.moduleId!==moduleId),completion];
+   const training={...oldTraining,plan,planVersion:plan.version,moduleCompletions};
+   if(existing.length)await sql`UPDATE wf_agent_profiles SET profile_json=${JSON.stringify({...profile,training})}::jsonb,updated_at=now() WHERE agent_id=${agentId} AND company_id=${company}`;
+   else await sql`INSERT INTO wf_agent_profiles(agent_id,company_id,profile_type,profile_json) VALUES(${agentId},${company},'synthetic_ai_persona',${JSON.stringify({training})}::jsonb)`;
+   await sendAudit(sql,company,owner,"agent.training.module.completed","agent",agentId,{moduleId,taskId,runId,evidenceCount});
+   return res.status(200).json({ok:true,module:completion,progress:getTrainingProgress(training,plan)});
+  }
   if(b.action==="report.shift"){
    const agentId=String(b.agentId||"");const day=/^\d{4}-\d{2}-\d{2}$/.test(String(b.date||""))?String(b.date):new Date().toISOString().slice(0,10);
    const from=day+"T00:00:00.000Z",to=new Date(Date.parse(from)+86400000).toISOString();
