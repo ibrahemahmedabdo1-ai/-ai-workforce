@@ -274,6 +274,17 @@ export default async function handler(req,res){
    const counts={};for(const e of employees)counts[e.qualification.state]=(counts[e.qualification.state]||0)+1;
    return res.status(200).json({ok:true,counts,employees});
   }
+  if(b.action==="training.evidence.candidates"){
+   const agentId=String(b.agentId||"");
+   if(!agentId)return res.status(400).json({ok:false,error:"AGENT_REQUIRED"});
+   const agents=await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company} LIMIT 1`;
+   if(!agents.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
+   const candidates=await sql`SELECT t.id AS task_id,t.title,t.description,t.status AS task_status,r.id AS run_id,r.status AS run_status,r.finished_at,r.evidence,r.output
+    FROM wf_tasks t JOIN wf_runs r ON r.task_id=t.id AND r.company_id=t.company_id AND r.agent_id=t.agent_id
+    WHERE t.company_id=${company} AND t.agent_id=${agentId} AND t.status='completed' AND r.status='completed'
+    ORDER BY r.finished_at DESC NULLS LAST,r.created_at DESC LIMIT 100`;
+   return res.status(200).json({ok:true,candidates});
+  }
   if(b.action==="training.suspend"||b.action==="training.reinstate"){
    const agentId=String(b.agentId||"");if(!agentId)return res.status(400).json({ok:false,error:"AGENT_REQUIRED"});
    const existing=await sql`SELECT p.profile_json FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.id=${agentId} AND a.company_id=${company}`;
