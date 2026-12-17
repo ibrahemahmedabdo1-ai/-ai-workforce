@@ -171,6 +171,29 @@ test("practice-task marker is honored for unqualified employees but still requir
   } finally { console.error = orig; if (saved === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = saved; }
 });
 
+test("training.evidence.candidates returns only completed task/run evidence scoped to the selected employee and company", async () => {
+  reset(owner, member,
+    { match: /SELECT id FROM wf_agents WHERE id=/, rows: [{ id: "e1" }] },
+    { match: /FROM wf_tasks t JOIN wf_runs r/, rows: [{ task_id: "t1", run_id: "r1", task_status: "completed", run_status: "completed", evidence: [{ type: "test" }], output: { summary: "verified" } }] });
+  const r = await call({ action: "training.evidence.candidates", companyId: "otpprovider", agentId: "e1" });
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.body.candidates.length, 1);
+  assert.equal(r.body.candidates[0].run_id, "r1");
+  const query = calls.find(c => /FROM wf_tasks t JOIN wf_runs r/.test(c.text));
+  assert.ok(query);
+  assert.ok(query.values.includes("otpprovider"));
+  assert.ok(query.values.includes("e1"));
+  assert.match(query.text, /t\.status='completed'/);
+  assert.match(query.text, /r\.status='completed'/);
+});
+test("training.evidence.candidates cannot read another company's employee", async () => {
+  reset(owner, member, { match: /SELECT id FROM wf_agents WHERE id=/, rows: [] });
+  const r = await call({ action: "training.evidence.candidates", companyId: "otpprovider", agentId: "foreign" });
+  assert.equal(r.statusCode, 404);
+  assert.equal(r.body.error, "AGENT_NOT_FOUND");
+  assert.equal(calls.length, 3);
+  assert.equal(calls.some(c => /FROM wf_tasks t JOIN wf_runs r/.test(c.text)), false);
+});
 test("report.shift for an agent of another company is 404 and reads nothing else", async () => {
   reset(owner, member, { match: /SELECT id,name FROM wf_agents/, rows: [] });
   const r = await call({ action: "report.shift", companyId: "otpprovider", agentId: "ghost" });
