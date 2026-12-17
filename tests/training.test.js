@@ -121,6 +121,7 @@ test("loaded or claimed module IDs never count as training progress without revi
 test("assessment contributes to progress only when complete and owner-reviewed", () => {
   const plan = buildTrainingPlan({ role: "تشغيل OTP" });
   const evaluation = { complete: true, score: 80 };
-  assert.equal(getTrainingProgress({ evaluation }, plan).assessmentPercent, 0);
-  assert.equal(getTrainingProgress({ evaluation, reviewedBy: "owner", reviewedAt: "2026-12-17" }, plan).assessmentPercent, 80);
+  const moduleCompletions = plan.modules.map(m => ({ moduleId: m.id, status: "passed", reviewedBy: "owner", reviewedAt: "2026-12-17", evidence: { taskId: "task-" + m.id, runId: "run-" + m.id, evidenceCount: 1 } }));
+  assert.equal(getTrainingProgress({ evaluation, reviewedBy: "owner", reviewedAt: "2026-12-17" }, plan).assessmentPercent, 0);
+  assert.equal(getTrainingProgress({ evaluation, reviewedBy: "owner", reviewedAt: "2026-12-17", moduleCompletions }, plan).assessmentPercent, 80);
 });
