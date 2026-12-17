@@ -56,6 +56,16 @@ async function loadTrainingDetails(){
   $("#trainingPlan").innerHTML='<h3>'+esc(p.track)+'</h3><p>'+esc(p.mission)+'</p><b>الأهداف</b><ul>'+p.learningObjectives.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul><b>التمارين العملية</b><ol>'+p.practicalExercises.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ol><b>حدود الصلاحيات</b><ul>'+p.boundaries.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul><p class="notice">قاعدة التأهيل: '+esc(p.qualificationRule)+'</p>';
   const old=new Map((t?.assessmentResults||[]).map(x=>[x.id,x]));
   $("#trainingAssessment").innerHTML='<h3>اختبار التأهيل — 100 نقطة</h3>'+p.assessment.map(c=>{const r=old.get(c.id)||{};return '<article class="panel"><b>'+esc(c.label)+' · '+c.weight+' نقطة</b><div class="field"><label>نتيجة المراجعة</label><select data-training-result="'+esc(c.id)+'"><option value="fail" '+(r.passed?'':'selected')+'>لم يجتز</option><option value="pass" '+(r.passed?'selected':'')+'>اجتاز</option></select></div><div class="field"><label>مرجع الدليل القابل للتحقق</label><textarea rows="2" maxlength="1000" data-training-evidence="'+esc(c.id)+'" placeholder="رقم الحالة التجريبية أو رابط/مرجع نتيجة الاختبار">'+esc(r.evidence||"")+'</textarea></div></article>'}).join("")+'<button class="primary" id="saveTrainingAssessment">حفظ نتيجة التقييم</button><span id="trainingAssessmentStatus" class="agent-status"></span>';
+  const candidateData=await api("training.evidence.candidates",{agentId});
+  const candidates=candidateData.candidates||[];
+  const completedModules=new Set((t?.moduleCompletions||[]).filter(x=>x.status==="passed").map(x=>x.moduleId));
+  $("#trainingPlan").insertAdjacentHTML("beforeend",'<h3>التنفيذ العملي للوحدات</h3><p class="notice">إنشاء المهمة أو قراءة المنهج لا يرفع النسبة. يلزم تشغيل المهمة، مراجعة مخرجها واعتماد إكمالها، ثم حفظ الدليل هنا.</p><div id="trainingModules"></div>');
+  $("#trainingModules").innerHTML=(p.modules||[]).map(m=>{
+   const done=completedModules.has(m.id);
+   const matching=candidates.filter(c=>{const context=(String(c.title||"")+" "+String(c.description||"")).toLocaleLowerCase();return context.includes(String(m.title||"").toLocaleLowerCase())||context.includes(String(m.id||"").toLocaleLowerCase())});
+   const options=matching.map(c=>'<option value="'+esc(c.task_id+'|'+c.run_id)+'">'+esc(c.title)+' — تشغيل '+esc(c.run_id)+'</option>').join("");
+   return '<article class="panel training-module" data-module-id="'+esc(m.id)+'"><b>'+esc(m.id)+' · '+esc(m.title)+'</b><span class="pill">'+(done?"مكتملة بدليل":"لم تُحتسب بعد")+'</span><p>'+esc(m.lesson)+'</p><p><b>تمرين:</b> '+esc(m.exercise)+'</p><p><b>معيار القبول:</b> '+esc(m.acceptance)+'</p><div class="field"><label>تشغيل مكتمل ومراجع لهذه الوحدة</label><select class="training-candidate" '+(matching.length?"":"disabled")+'><option value="">'+(matching.length?"اختر المهمة والتشغيل":"لا يوجد تشغيل مكتمل مطابق بعد")+'</option>'+options+'</select></div><div class="field"><label>ملاحظة المراجع (ماذا فحصت؟)</label><textarea class="training-review-note" rows="2" minlength="8" maxlength="1000" placeholder="اكتب نتيجة فحص المخرج والدليل، ولا تعتمد نتيجة لم تراجعها."></textarea></div><div class="filters"><button class="secondary training-module-create" data-module="'+esc(m.id)+'">إنشاء مهمة تدريبية</button><button class="primary training-module-complete" data-module="'+esc(m.id)+'" '+(matching.length?"":"disabled")+'>'+(done?"تحديث دليل الوحدة":"اعتماد إكمال الوحدة")+'</button></div></article>';
+  }).join("");
   if(t?.evaluation){$("#trainingAssessmentStatus").textContent='آخر تقييم: '+t.evaluation.score+'/100 — '+(t.evaluation.qualified?'مؤهل للمحاكاة':t.evaluation.status==='incomplete'?'غير مكتمل':'يحتاج إعادة تدريب')+' · '+(t.reviewedAt||t.reviewedAt||"");}
   $("#trainingStatus").textContent="تم تحميل خطة "+p.track+" للموظف "+d.agent.name+" — الحالة الحالية: "+d.agent.status;
  }catch(err){if(token===trainingLoadToken){$("#trainingPlan").textContent=err.message;$("#trainingAssessment").textContent="تعذر تحميل التقييم."}}
@@ -94,6 +104,30 @@ document.addEventListener("click",async e=>{
  try{const d=await api("training.assessment.save",{agentId,results});const ev=d.training.evaluation;$("#trainingAssessmentStatus").textContent="تم حفظ التقييم: "+ev.score+"/100 — "+(ev.qualified?"مؤهل للمحاكاة":ev.status==="incomplete"?"غير مكتمل":"يحتاج إعادة تدريب")+". لم تتغير صلاحيات الموظف.";toast("تم حفظ أدلة ونتائج التأهيل");}
  catch(err){$("#trainingAssessmentStatus").textContent=err.message;toast(err.message)}
  finally{btn.disabled=false}
+});
+document.addEventListener("click",async e=>{
+ const create=e.target.closest(".training-module-create");
+ if(create){
+  const agentId=$("#trainingAgent").value,moduleId=create.dataset.module;
+  const d=await api("training.snapshot",{agentId});
+  const module=d.plan.modules.find(x=>x.id===moduleId);if(!module){toast("الوحدة التدريبية غير موجودة");return}
+  create.disabled=true;
+  try{
+   await api("task.create",{requestId:crypto.randomUUID(),agentId,title:"تدريب "+module.id+" — "+module.title,description:module.exercise+"\n\nمعيار القبول: "+module.acceptance,priority:"normal",practice:true});
+   await window.workforceRefresh();toast("أُنشئت مهمة تدريبية فقط؛ لم تُحتسب الوحدة بعد.");
+  }catch(err){toast(err.message);create.disabled=false}
+  return;
+ }
+ const complete=e.target.closest(".training-module-complete");
+ if(!complete)return;
+ const card=complete.closest(".training-module"),selected=card.querySelector(".training-candidate").value,note=card.querySelector(".training-review-note").value.trim();
+ if(!selected||note.length<8){toast("اختر تشغيلًا مكتملًا واكتب ملاحظة مراجعة لا تقل عن 8 أحرف.");return}
+ const [taskId,runId]=selected.split("|");
+ complete.disabled=true;
+ try{
+  await api("training.module.complete",{agentId:$("#trainingAgent").value,moduleId:complete.dataset.module,taskId,runId,reviewerNote:note});
+  toast("تم حفظ إكمال الوحدة بالدليل؛ يجري تحديث التقدم.");await loadTrainingDetails();await window.workforceRefresh();
+ }catch(err){toast(err.message);complete.disabled=false}
 });
 $("#shiftRefresh")?.addEventListener("click",()=>window.workforceRefresh().catch(err=>toast(err.message)));$("#addTask").onclick=addTask;$("#quickTask").onclick=addTask;$("#addEmployee").onclick=addEmployee;$("#addCompany")?.addEventListener("click",addCompany);$("#addProject")?.addEventListener("click",addProject);$("#orgCompany")?.addEventListener("change",()=>{localStorage.setItem("aw_company_id",$("#orgCompany").value);window.workforceRefresh().catch(e=>toast(e.message))});$("#employeeSearch").oninput=render;$("#employeeFilter").onchange=render;
 $("#taskList").addEventListener("change",async e=>{
