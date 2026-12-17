@@ -10,6 +10,25 @@ export function deriveQualification(training) {
   const base = (state, reason) => ({ state, reason, failedSkills, attempts: Array.isArray(t?.attempts) ? t.attempts.length : (t?.evaluation ? 1 : 0), score: t?.evaluation?.score ?? null });
   if (t?.suspension?.active === true) return base("SUSPENDED", t.suspension.reason || "تم إيقاف التأهيل من المشرف");
   if (!t || (!t.plan && !t.evaluation)) return base("NOT_TRAINED", "لا توجد خطة تدريب محفوظة");
+  const planModules = Array.isArray(t.plan?.modules) ? t.plan.modules : [];
+  if (planModules.length === 0) return base("TRAINING", "لا توجد وحدات تدريب عملية معتمدة في الخطة");
+  const moduleIds = new Set(planModules.map(m => String(m?.id || "")).filter(Boolean));
+  const usedEvidence = new Set();
+  const completed = new Set();
+  for (const item of Array.isArray(t.moduleCompletions) ? t.moduleCompletions : []) {
+    const evidence = item?.evidence || {};
+    const taskId = String(evidence.taskId || "").trim();
+    const runId = String(evidence.runId || "").trim();
+    const evidenceKey = taskId && runId ? taskId + ":" + runId : "";
+    if (moduleIds.has(String(item?.moduleId || "")) && item?.status === "passed" &&
+        item?.reviewedBy && item?.reviewedAt && taskId && runId &&
+        Number(evidence.evidenceCount) > 0 && !usedEvidence.has(evidenceKey)) {
+      completed.add(String(item.moduleId));
+      usedEvidence.add(evidenceKey);
+    }
+  }
+  if (completed.size !== moduleIds.size) return base("TRAINING", "لم تكتمل جميع الوحدات العملية بأدلة فريدة ومراجعة بشرية");
+  if (t.qualificationInvalidatedAt) return base("ASSESSMENT_REQUIRED", "تم إبطال الاعتماد السابق؛ يلزم تقييم ومراجعة جديدان بعد إعادة التفعيل");
   const ev = t.evaluation;
   if (!ev) return base("TRAINING", "الخطة موجودة ولم يبدأ التقييم");
   for (const c of ev.criteria || []) if (!c.passed) failedSkills.push({ id: c.id, label: c.label });
@@ -38,6 +57,9 @@ export function suspend(training, { by, reason, at = new Date().toISOString() })
 export function reinstate(training, { by, at = new Date().toISOString() }) {
   const t = { ...(training || {}) };
   if (t.suspension?.active) t.suspension = { ...t.suspension, active: false, liftedBy: by, liftedAt: at };
+  t.qualificationInvalidatedAt = at;
+  delete t.reviewedBy;
+  delete t.reviewedAt;
   return t;
 }
 
