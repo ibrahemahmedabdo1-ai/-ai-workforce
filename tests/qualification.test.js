@@ -29,6 +29,11 @@ test("full pass without human reviewer is not QUALIFIED", () => {
   assert.equal(deriveQualification({ plan, evaluation: ev(all) }).state, "ASSESSMENT_REQUIRED");
 });
 test("full pass with reviewer but without practical module evidence is not QUALIFIED", () => { const t=reviewed(ev(all)); t.moduleCompletions=[]; assert.equal(deriveQualification(t).state,"TRAINING"); });
+test("simulation-only assessment never qualifies or contributes assessment progress", () => {
+  const t={...reviewed(ev(all)),qualificationIsSimulationOnly:true};
+  assert.equal(deriveQualification(t).state,"ASSESSMENT_REQUIRED");
+  assert.equal(getTrainingProgress(t,plan).assessmentPercent,0);
+});
 test("full pass with reviewer and every uniquely evidenced module => QUALIFIED and assignable", () => {
   const t = reviewed(ev(all)); assert.equal(deriveQualification(t).state, "QUALIFIED"); assert.equal(assignmentGate(t).allowed, true);
 });
