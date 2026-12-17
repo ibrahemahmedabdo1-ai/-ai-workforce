@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { deriveQualification, assignmentGate, suspend, reinstate, recordAttempt } from "../api/_lib/qualification.js";
-import { buildTrainingPlan, evaluateTrainingAssessment } from "../api/_lib/training.js";
+import { buildTrainingPlan, evaluateTrainingAssessment, getTrainingProgress } from "../api/_lib/training.js";
 
 const plan = buildTrainingPlan({ role: "دعم", name: "x" });
 const results = pass => plan.assessment.map(c => ({ id: c.id, passed: pass.includes(c.id), evidence: "دليل كافٍ للتحقق" }));
@@ -43,6 +43,12 @@ test("suspension overrides qualification; reinstate restores only what the asses
   assert.equal(deriveQualification(reassessed).state, "QUALIFIED");
   const failed = suspend(reviewed(ev(["role_accuracy"])), { by: "o", reason: "سبب كافٍ" }).training;
   assert.notEqual(deriveQualification(reinstate(failed, { by: "o" })).state, "QUALIFIED");
+});
+test("reusing one task/run pair cannot complete multiple modules or inflate progress", () => {
+  const t=reviewed(ev(all));
+  t.moduleCompletions=plan.modules.map(m=>({moduleId:m.id,status:"passed",reviewedBy:"owner",reviewedAt:"2026-12-16T00:00:00Z",evidence:{taskId:"same-task",runId:"same-run",evidenceCount:1}}));
+  assert.equal(getTrainingProgress(t,plan).completedModules,1);
+  assert.equal(deriveQualification(t).state,"TRAINING");
 });
 test("practice tasks are the only exception for unqualified employees", () => {
   const g = assignmentGate(null, { practice: true }); assert.equal(g.allowed, true); assert.equal(g.practice, true);
