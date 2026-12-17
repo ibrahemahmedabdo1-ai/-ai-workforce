@@ -134,11 +134,12 @@ $("#taskList").addEventListener("change",async e=>{
  if(!e.target.matches(".task-status"))return;
  const id=e.target.dataset.id,old=state.tasks.find(t=>t.id===id)?.status,next=e.target.value;
  if(next==="completed"){
+  const taskAgentId=state.tasks.find(t=>t.id===id)?.agent_id;
   e.target.value=old;
   openModal("اعتماد إكمال المهمة",'<div class="notice">لا تُغلق المهمة إلا بعد مراجعة بشرية ودليل يمكن التحقق منه.</div><div class="field"><label>الدليل ونتيجة المراجعة</label><textarea name="evidence" minlength="12" maxlength="2000" required placeholder="اكتب ما تمت مراجعته والنتيجة..."></textarea></div><div class="field"><label>مصدر التحقق</label><input name="source" minlength="2" maxlength="120" required placeholder="مثال: مراجعة المخرجات / سجل اختبار"></div><div class="field"><label>مرجع اختياري</label><input name="reference" maxlength="500"></div><div class="field"><label><input type="checkbox" name="verified" required> أقر أنني راجعت النتيجة والدليل بنفسي.</label></div>',async()=>{
    const f=new FormData($("#modalForm")),verified=f.get("verified")==="on";
    await api("task.update",{id,status:"completed",verification:{verified,evidence:String(f.get("evidence")||""),source:String(f.get("source")||""),reference:String(f.get("reference")||"")}});
-   await window.workforceRefresh();toast("تم اعتماد الإكمال مع حفظ الدليل");return true;
+   await window.workforceRefresh();if($("#trainingAgent")?.value===taskAgentId)await loadTrainingDetails();toast("تم اعتماد الإكمال مع حفظ الدليل");return true;
   });
   return;
  }
