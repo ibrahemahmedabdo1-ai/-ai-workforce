@@ -191,7 +191,9 @@ export default async function handler(req,res){
    const finalEvaluation=evaluateTrainingAssessment(normalized);
    const existing=await sql`SELECT profile_json FROM wf_agent_profiles WHERE agent_id=${agentId} AND company_id=${company}`;
    const profile=existing[0]?.profile_json||{};
-   const training=recordAttempt({...(profile.training||{}),planVersion:plan.version,plan,assessmentResults:normalized,evaluation:finalEvaluation,reviewedBy:owner,reviewedAt:new Date().toISOString(),qualificationIsSimulationOnly:true,qualificationInvalidatedAt:null},{at:new Date().toISOString(),by:owner,score:finalEvaluation.score,status:finalEvaluation.status,failed:finalEvaluation.criteria.filter(c=>!c.passed).map(c=>c.id)});
+   const previousTraining=profile.training||{};
+   const mustRepeatModules=Boolean(previousTraining.qualificationInvalidatedAt);
+   const training=recordAttempt({...previousTraining,...(mustRepeatModules?{moduleCompletions:[]}:{}),planVersion:plan.version,plan,assessmentResults:normalized,evaluation:finalEvaluation,reviewedBy:owner,reviewedAt:new Date().toISOString(),qualificationIsSimulationOnly:true,qualificationInvalidatedAt:null},{at:new Date().toISOString(),by:owner,score:finalEvaluation.score,status:finalEvaluation.status,failed:finalEvaluation.criteria.filter(c=>!c.passed).map(c=>c.id)});
    if(existing.length)await sql`UPDATE wf_agent_profiles SET profile_json=${JSON.stringify({...profile,training})}::jsonb,updated_at=now() WHERE agent_id=${agentId} AND company_id=${company}`;
    else await sql`INSERT INTO wf_agent_profiles(agent_id,company_id,profile_type,profile_json) VALUES(${agentId},${company},'synthetic_ai_persona',${JSON.stringify({training})}::jsonb)`;
    await sendAudit(sql,company,owner,"agent.training.assessment.saved","agent",agentId,{score:finalEvaluation.score,status:finalEvaluation.status,qualified:finalEvaluation.qualified});
