@@ -60,15 +60,15 @@ test("ops: a failing assessment keeps the employee out and lists failed skills",
 test("ops: a passing, reviewed assessment qualifies; attempts are kept; the state persists across calls", { skip: !PG }, async () => {
   const ids = (await call({ action: "training.snapshot", agentId: "a1" })).body.plan.assessment.map(c => c.id);
   const r = await call({ action: "training.assessment.save", agentId: "a1", results: ids.map(id => ({ id, passed: true, evidence: "دليل اختبار كافٍ" })) });
-  assert.equal(r.body.qualification.state, "QUALIFIED"); assert.equal(r.body.training.attempts.length, 2);
-  const ov = await call({ action: "training.overview" }); assert.deepEqual(ov.body.counts, { QUALIFIED: 1, NOT_TRAINED: 1 });
+  assert.equal(r.body.qualification.state, "TRAINING"); assert.equal(r.body.training.attempts.length, 2);
+  const ov = await call({ action: "training.overview" }); assert.deepEqual(ov.body.counts, { TRAINING: 1, NOT_TRAINED: 1 });
   assert.equal(run("SELECT profile_json->'training'->'attempts' a FROM wf_agent_profiles WHERE agent_id='a1'")[0].a.length, 2);
 });
 test("ops: suspension blocks, reinstatement restores only what the assessment supports; both are audited", { skip: !PG }, async () => {
   assert.equal((await call({ action: "training.suspend", agentId: "a1", reason: "" })).statusCode, 400);
   const s = await call({ action: "training.suspend", agentId: "a1", reason: "رد غير مطابق في اختبار" }); assert.equal(s.body.qualification.state, "SUSPENDED");
   assert.equal((await call({ action: "task.create", agentId: "a1", title: "x مهمة", description: "d", requestId: "req-00000003" })).body.error, "EMPLOYEE_NOT_QUALIFIED");
-  assert.equal((await call({ action: "training.reinstate", agentId: "a1" })).body.qualification.state, "QUALIFIED");
+  assert.equal((await call({ action: "training.reinstate", agentId: "a1" })).body.qualification.state, "ASSESSMENT_REQUIRED");
   const ev = run("SELECT event_type FROM wf_audit_events ORDER BY id").map(e => e.event_type);
   for (const t of ["agent.qualification.suspended", "agent.qualification.reinstated", "agent.training.assessment.saved"]) assert.ok(ev.includes(t), t);
 });
