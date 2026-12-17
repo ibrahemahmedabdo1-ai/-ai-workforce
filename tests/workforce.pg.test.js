@@ -67,7 +67,7 @@ test("ops: a passing assessment remains unqualified until every practical module
 test("ops: one completed run cannot be reused to pass two training modules", { skip: !PG }, async () => {
   const plan=(await call({action:"training.snapshot",agentId:"a1"})).body.plan;
   run("INSERT INTO wf_tasks(id,company_id,agent_id,title,status,created_by,project_id) VALUES ('training-task-1','co-a','a1','تدريب وحدة أولى','completed','11111111-1111-4111-8111-111111111111','pa') RETURNING id");
-  run("INSERT INTO wf_runs(id,company_id,task_id,agent_id,status,evidence,finished_at) VALUES ('training-run-1','co-a','training-task-1','a1','completed','[{\\"type\\":\\"reviewable_test_evidence\\"}]'::jsonb,now()) RETURNING id");
+  run('INSERT INTO wf_runs(id,company_id,task_id,agent_id,status,evidence,finished_at) VALUES (\'training-run-1\',\'co-a\',\'training-task-1\',\'a1\',\'completed\',$json$[{"type":"reviewable_test_evidence"}]$json$::jsonb,now()) RETURNING id');
   const first=await call({action:"training.module.complete",agentId:"a1",moduleId:plan.modules[0].id,taskId:"training-task-1",runId:"training-run-1",reviewerNote:"تمت مراجعة دليل الوحدة الأولى"});
   assert.equal(first.statusCode,200);
   const reused=await call({action:"training.module.complete",agentId:"a1",moduleId:plan.modules[1].id,taskId:"training-task-1",runId:"training-run-1",reviewerNote:"محاولة إعادة استخدام الدليل"});
