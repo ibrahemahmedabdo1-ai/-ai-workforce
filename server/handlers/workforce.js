@@ -204,14 +204,18 @@ export default async function handler(req,res){
    if(!agents.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
    const plan=buildTrainingPlan(agents[0]),module=plan.modules.find(m=>m.id===moduleId);
    if(!module)return res.status(400).json({ok:false,error:"INVALID_TRAINING_MODULE"});
-   const proof=await sql`SELECT t.id task_id,t.status task_status,r.id run_id,r.status run_status,r.evidence
+   const proof=await sql`SELECT t.id task_id,t.status task_status,t.title task_title,t.description task_description,r.id run_id,r.status run_status,r.evidence,r.output
     FROM wf_tasks t JOIN wf_runs r ON r.task_id=t.id AND r.company_id=t.company_id AND r.agent_id=t.agent_id
     WHERE t.id=${taskId} AND r.id=${runId} AND t.company_id=${company} AND t.agent_id=${agentId}
      AND r.agent_id=${agentId} AND t.status='completed' AND r.status='completed' LIMIT 1`;
    if(!proof.length)return res.status(409).json({ok:false,error:"TRAINING_RUN_NOT_VERIFIED",message:"لا يمكن احتساب الوحدة: المهمة والتشغيل غير مكتملين أو لا يخصان هذا الموظف والشركة."});
-   const evidence=proof[0].evidence;
+   const taskContext=(String(proof[0].task_title||"")+" "+String(proof[0].task_description||"")).toLocaleLowerCase();
+   if(!taskContext.includes(String(module.title||"").toLocaleLowerCase())&&!taskContext.includes(moduleId.toLocaleLowerCase()))
+    return res.status(409).json({ok:false,error:"TRAINING_TASK_NOT_MODULE_SPECIFIC",message:"المهمة لا تشير بوضوح إلى الوحدة التدريبية المطلوب احتسابها."});
+   const evidence=proof[0].evidence,output=proof[0].output;
    const evidenceCount=Array.isArray(evidence)?evidence.length:(evidence&&typeof evidence==="object"?Object.keys(evidence).length:0);
-   if(evidenceCount<1)return res.status(409).json({ok:false,error:"TRAINING_EVIDENCE_MISSING",message:"التشغيل مكتمل لكنه لا يحتوي على أدلة قابلة للمراجعة."});
+   const hasOutput=Boolean(output&&typeof output==="object"&&!Array.isArray(output)&&Object.keys(output).length>0);
+   if(evidenceCount<1||!hasOutput)return res.status(409).json({ok:false,error:"TRAINING_EVIDENCE_MISSING",message:"التشغيل لا يحتوي على مخرجات وأدلة محفوظة قابلة للمراجعة."});
    const existing=await sql`SELECT profile_json FROM wf_agent_profiles WHERE agent_id=${agentId} AND company_id=${company}`;
    const profile=existing[0]?.profile_json||{},oldTraining=profile.training||{};
    const priorCompletions=Array.isArray(oldTraining.moduleCompletions)?oldTraining.moduleCompletions:[];
