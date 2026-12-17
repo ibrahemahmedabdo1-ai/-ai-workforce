@@ -49,7 +49,7 @@
       stats[state]++;
       const activity=p.last_activity?new Date(p.last_activity).toLocaleString("ar-EG"):"لم يبدأ تشغيل مسجل";
       const task=p.task_title?esc(p.task_title):"لا توجد مهمة نشطة";
-      return '<button class="office-card state-'+state+'" data-profile="'+person.id+'"><div class="office-photo"><img data-photo-agent="'+(photoTargets.has(person.id)?esc(person.id):"")+'" src="'+esc(person.photo)+'" alt="صورة رمزية لـ '+esc(person.name)+'" loading="lazy"><i></i></div><div class="office-card-body"><div class="office-card-title"><b>'+esc(person.name)+'</b><span class="office-state '+state+'">'+(person.configured?'مهيأ — غير مفعل':statusText[state])+'</span></div><small>'+esc(person.role)+'</small><p>'+task+'</p><div class="office-last">آخر نشاط: '+esc(activity)+'</div></div></button>';
+      return '<button class="office-card state-'+state+'" data-profile="'+person.id+'"><div class="office-photo"><img data-photo-agent="'+(esc(person.id))+'" src="'+esc(person.photo)+'" alt="صورة رمزية لـ '+esc(person.name)+'" loading="lazy"><i></i></div><div class="office-card-body"><div class="office-card-title"><b>'+esc(person.name)+'</b><span class="office-state '+state+'">'+(person.configured?'مهيأ — غير مفعل':statusText[state])+'</span></div><small>'+esc(person.role)+'</small><p>'+task+'</p><div class="office-last">آخر نشاط: '+esc(activity)+'</div></div></button>';
     }).join("");
     const summary=$("#officeSummary");
     if(summary)summary.innerHTML='<div><b>'+stats.working+'</b><span>يعمل الآن</span></div><div><b>'+stats.waiting+'</b><span>بانتظار مهمة</span></div><div><b>'+stats.idle+'</b><span>جاهز</span></div><div><b>'+stats.paused+'</b><span>معطل</span></div><div><b>'+stats.attention+'</b><span>يحتاج تدخلاً</span></div>';
