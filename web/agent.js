@@ -40,7 +40,7 @@
     const rows=(agents||[]).filter(a=>a&&a.id&&a.name&&a.role);
     if(rows.length) state.agents=rows;
     if(!state.agents.some(a=>String(a.id)===String(state.employee))) state.employee=state.agents[0]?.id||"";
-    choices.innerHTML=state.agents.map(a=>'<button class="agent-choice '+(String(a.id)===String(state.employee)?'active':'')+'" data-employee="'+esc(a.id)+'"><img src="'+AWAvatar.url(a)+'" alt=""><span><b>'+esc(a.name)+'</b><small>'+esc(a.role)+' · '+esc(a.department||"")+(a.status&&a.status!=="active"?" · "+esc(a.status):"")+'</small></span></button>').join("");
+    choices.innerHTML=state.agents.map(a=>'<button class="agent-choice '+(String(a.id)===String(state.employee)?'active':'')+'" data-employee="'+esc(a.id)+'"><img data-photo-agent="'+esc(a.id)+'" src="'+AWAvatar.url(a)+'" alt="صورة '+esc(a.name)+'" loading="lazy"><span><b>'+esc(a.name)+'</b><small>'+esc(a.role)+' · '+esc(a.department||"")+(a.status&&a.status!=="active"?" · "+esc(a.status):"")+'</small></span></button>').join("");
     hydrateChoicePhotos();
     const selected=state.agents.find(a=>String(a.id)===String(state.employee));
     if(selected) $("#agentSelected").textContent=selected.name+" — "+selected.role;
