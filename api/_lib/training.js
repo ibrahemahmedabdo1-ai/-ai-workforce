@@ -152,14 +152,16 @@ export function getTrainingProgress(training = {}, plan = null) {
  const validIds=new Set(modules.map(m=>m.id));
  const completions=Array.isArray(training.moduleCompletions)?training.moduleCompletions:[];
  const verified=new Map();
- const usedEvidence=new Set();
+ const usedTasks=new Set();
+ const usedRuns=new Set();
  for(const item of completions){
   const evidence=item?.evidence;
   const valid=validIds.has(String(item?.moduleId||""))&&item?.status==="passed"&&
    Boolean(item?.reviewedBy)&&Boolean(item?.reviewedAt)&&
    Boolean(evidence&&String(evidence.taskId||"").trim()&&String(evidence.runId||"").trim()&&Number(evidence.evidenceCount)>0);
-  const evidenceKey=valid?String(evidence.taskId).trim()+":"+String(evidence.runId).trim():"";
-  if(valid&&!usedEvidence.has(evidenceKey)){verified.set(String(item.moduleId),item);usedEvidence.add(evidenceKey);}
+  const taskKey=valid?String(evidence.taskId).trim():"";
+  const runKey=valid?String(evidence.runId).trim():"";
+  if(valid&&!usedTasks.has(taskKey)&&!usedRuns.has(runKey)){verified.set(String(item.moduleId),item);usedTasks.add(taskKey);usedRuns.add(runKey);}
  }
  const completed=verified.size;
  const learningPercent=total?Math.round(completed/total*100):0;
