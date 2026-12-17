@@ -216,18 +216,33 @@ export default async function handler(req,res){
    const evidenceCount=Array.isArray(evidence)?evidence.length:(evidence&&typeof evidence==="object"?Object.keys(evidence).length:0);
    const hasOutput=Boolean(output&&typeof output==="object"&&!Array.isArray(output)&&Object.keys(output).length>0);
    if(evidenceCount<1||!hasOutput)return res.status(409).json({ok:false,error:"TRAINING_EVIDENCE_MISSING",message:"التشغيل لا يحتوي على مخرجات وأدلة محفوظة قابلة للمراجعة."});
-   const existing=await sql`SELECT profile_json FROM wf_agent_profiles WHERE agent_id=${agentId} AND company_id=${company}`;
-   const profile=existing[0]?.profile_json||{},oldTraining=profile.training||{};
-   const priorCompletions=Array.isArray(oldTraining.moduleCompletions)?oldTraining.moduleCompletions:[];
-   const reused=priorCompletions.find(x=>x?.evidence?.taskId===taskId||x?.evidence?.runId===runId);
-   if(reused)return res.status(409).json({ok:false,error:"TRAINING_EVIDENCE_ALREADY_USED",message:"لا يمكن استخدام نفس المهمة أو التشغيل لإثبات أكثر من وحدة تدريبية."});
    const completion={moduleId,status:"passed",reviewedBy:owner,reviewedAt:new Date().toISOString(),reviewerNote,evidence:{taskId,runId,evidenceCount}};
-   const moduleCompletions=[...priorCompletions.filter(x=>x.moduleId!==moduleId),completion];
-   const training={...oldTraining,plan,planVersion:plan.version,moduleCompletions};
-   if(existing.length)await sql`UPDATE wf_agent_profiles SET profile_json=${JSON.stringify({...profile,training})}::jsonb,updated_at=now() WHERE agent_id=${agentId} AND company_id=${company}`;
-   else await sql`INSERT INTO wf_agent_profiles(agent_id,company_id,profile_type,profile_json) VALUES(${agentId},${company},'synthetic_ai_persona',${JSON.stringify({training})}::jsonb)`;
+   // Atomic JSONB update: PostgreSQL rechecks this predicate after concurrent row-lock waits.
+   const saved=await sql`UPDATE wf_agent_profiles
+    SET profile_json=jsonb_set(
+     COALESCE(profile_json,'{}'::jsonb),
+     '{training}',
+     COALESCE(profile_json->'training','{}'::jsonb) || jsonb_build_object(
+      'plan',${JSON.stringify(plan)}::jsonb,
+      'planVersion',${plan.version},
+      'moduleCompletions',
+      (SELECT COALESCE(jsonb_agg(c),'[]'::jsonb)
+       FROM jsonb_array_elements(COALESCE(profile_json->'training'->'moduleCompletions','[]'::jsonb)) c
+       WHERE c->>'moduleId' <> ${moduleId})
+      || jsonb_build_array(${JSON.stringify(completion)}::jsonb)
+     )
+    ),
+    updated_at=now()
+    WHERE agent_id=${agentId} AND company_id=${company}
+     AND NOT EXISTS (
+      SELECT 1 FROM jsonb_array_elements(COALESCE(profile_json->'training'->'moduleCompletions','[]'::jsonb)) c
+      WHERE c->'evidence'->>'taskId'=${taskId} OR c->'evidence'->>'runId'=${runId}
+     )
+    RETURNING profile_json`;
+   if(!saved.length)return res.status(409).json({ok:false,error:"TRAINING_EVIDENCE_ALREADY_USED_OR_PROFILE_MISSING",message:"الدليل مستخدم بالفعل أو ملف تدريب الموظف غير مهيأ. لم يتم احتساب الوحدة."});
+   const updatedTraining=saved[0].profile_json?.training||{};
    await sendAudit(sql,company,owner,"agent.training.module.completed","agent",agentId,{moduleId,taskId,runId,evidenceCount});
-   return res.status(200).json({ok:true,module:completion,progress:getTrainingProgress(training,plan)});
+   return res.status(200).json({ok:true,module:completion,progress:getTrainingProgress(updatedTraining,plan)});
   }
   if(b.action==="report.shift"){
    const agentId=String(b.agentId||"");const day=/^\d{4}-\d{2}-\d{2}$/.test(String(b.date||""))?String(b.date):new Date().toISOString().slice(0,10);
