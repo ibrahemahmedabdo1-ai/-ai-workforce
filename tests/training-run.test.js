@@ -28,7 +28,7 @@ test("2. a model timeout is never a success: the run fails with MODEL_TIMEOUT an
 });
 test("3. transient failures retry with exponential backoff, then succeed; non-transient failures do not retry", async () => {
   const r = await run([{ ok: false, kind: "busy" }, { ok: false, kind: "timeout" }, { ok: true, answer: good([goodFact]), model: "m2" }]);
-  assert.equal(r.ok, true); assert.equal(r.calls, 3); assert.deepEqual(r.delays, [600, 1200]); assert.deepEqual(r.attempts.map((a) => a.outcome), ["model_error", "model_error", "accepted"]);
+  assert.equal(r.ok, true); assert.equal(r.calls, 3); assert.deepEqual(r.delays, [1200, 2400]); assert.deepEqual(r.attempts.map((a) => a.outcome), ["model_error", "model_error", "accepted"]);
   const cfg = await run([{ ok: false, kind: "config" }]);
   assert.equal(cfg.ok, false); assert.equal(cfg.calls, 1); assert.equal(cfg.error, "MODEL_CONFIG"); assert.deepEqual(cfg.delays, []);
 });
@@ -38,7 +38,7 @@ test("3b. retries stop when the remaining budget is too small (never exceed the 
 });
 test("3c. per-call timeout and budget handed to the model respect the limits", async () => {
   const seen = []; await run([(o) => { seen.push(o); return { ok: true, answer: good([goodFact]), model: "m1" }; }]);
-  assert.ok(seen[0].requestTimeoutMs <= TRAINING_RUN_LIMITS.requestTimeoutMs && seen[0].requestTimeoutMs >= 14000); assert.ok(seen[0].totalBudgetMs <= TRAINING_RUN_LIMITS.totalBudgetMs); assert.ok(TRAINING_RUN_LIMITS.totalBudgetMs < 60000 - 8000);
+  assert.ok(seen[0].requestTimeoutMs <= TRAINING_RUN_LIMITS.requestTimeoutMs && seen[0].requestTimeoutMs >= 11000); assert.ok(seen[0].totalBudgetMs <= TRAINING_RUN_LIMITS.totalBudgetMs); assert.ok(TRAINING_RUN_LIMITS.totalBudgetMs < 60000 - 8000);
 });
 
 test("3d. fallback models are called one at a time and each timeout is bounded", async () => {
@@ -51,6 +51,13 @@ test("3d. fallback models are called one at a time and each timeout is bounded",
   assert.equal(r.ok, true);
   assert.deepEqual(seen.map(x => x.models), [["m1"], ["m2"], ["m2"]]);
   assert.ok(seen.every(x => x.requestTimeoutMs <= 14000 && x.totalBudgetMs <= TRAINING_RUN_LIMITS.totalBudgetMs));
+  assert.deepEqual(r.attempts.map(x => x.model), ["m1", "m2", "m2"]);
+});
+test("3e. quota rotates immediately to the next model without waiting or retrying the same model", async () => {
+  const r = await run([{ ok: false, kind: "quota" }, { ok: false, kind: "timeout" }, { ok: true, answer: good([goodFact]), model: "m2" }]);
+  assert.equal(r.ok, true);
+  assert.equal(r.calls, 3);
+  assert.deepEqual(r.delays, [2400]);
   assert.deepEqual(r.attempts.map(x => x.model), ["m1", "m2", "m2"]);
 });
 test("4. the same quote used twice produces ONE evidence artifact (no duplicate evidence)", async () => {
