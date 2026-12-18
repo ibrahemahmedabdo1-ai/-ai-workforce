@@ -149,7 +149,7 @@ export default async function handler(req, res) {
       const completion = { moduleId,status:"passed",reviewedBy:reviewerId,reviewedAt:new Date().toISOString(),
         reviewer:reviewerMeta,reviewerNote:String(result.reviewerNote||"").slice(0,1000),
         rubric:{score:evaluated.score,criteria:evaluated.criteria.map(x=>({id:x.id,score:x.score,evidence:x.evidence,source:x.source}))},
-        evidence:{taskId,runId,evidenceCount} };
+        evidence:{taskId,runId,evidenceCount,trainingCaseIds:item.output.trainingCaseIds} };
       const saved = await sql`UPDATE wf_agent_profiles SET profile_json=jsonb_set(
         COALESCE(profile_json,'{}'::jsonb),'{training}',
         COALESCE(profile_json->'training','{}'::jsonb) || jsonb_build_object(
