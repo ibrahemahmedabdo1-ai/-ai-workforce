@@ -13,6 +13,7 @@ const handlers = {
   "trio": () => import("../server/handlers/trio.js"),
   "worker": () => import("../server/handlers/worker.js"),
   "workforce": () => import("../server/handlers/workforce.js"),
+  "reviewer": () => import("../server/handlers/reviewer.js"),
 };
 
 function getRouteName(req) {
