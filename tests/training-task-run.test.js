@@ -40,6 +40,7 @@ test("practice run: Gemini is called with a JSON request, evidence is saved with
   });
   assert.equal(reqs.length, 1); assert.equal(reqs[0].body.generationConfig.responseMimeType, "application/json"); assert.ok(reqs[0].body.generationConfig.maxOutputTokens <= 1800);
   assert.ok(reqs[0].body.contents[0].parts[0].text.includes(FILE));
+  assert.ok(reqs[0].body.contents[0].parts[0].text.includes("OTPProvider_Internal_Training_Reference.md"));
   const done = calls.find((c) => /UPDATE wf_runs SET status='completed'/.test(c.text));
   assert.ok(done); assert.match(done.values.join(" "), /knowledge_file_quote/); assert.match(done.values.join(" "), /attempts/);
   assert.ok(calls.some((c) => /UPDATE wf_tasks SET status=/.test(c.text) && c.values.includes("completed")));
