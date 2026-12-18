@@ -176,6 +176,9 @@ export default async function handler(req, res) {
       const progress = getTrainingProgress(previous, plan);
       if (progress.completedModules !== progress.totalModules || progress.totalModules === 0)
         return response(res, 409, { ok: false, error: "ALL_MODULES_MUST_PASS_FIRST", progress });
+      const moduleReviewerIds = new Set((Array.isArray(previous.moduleCompletions) ? previous.moduleCompletions : []).map(x => String(x?.reviewer?.userId || "")).filter(Boolean));
+      if (moduleReviewerIds.has(actor.id))
+        return response(res, 403, { ok: false, error: "FINAL_REVIEWER_MUST_BE_INDEPENDENT", message: "يجب أن يعتمد التقييم النهائي مراجع مختلف عن مراجعي الوحدات العملية." });
       const rubric = evaluateFinalAssessmentRubric(body.results);
       const finalEvaluation = evaluateTrainingAssessment(rubric.criteria.map(x => ({ id: x.id, passed: x.passed, evidence: x.evidence })));
       finalEvaluation.score = rubric.score;
