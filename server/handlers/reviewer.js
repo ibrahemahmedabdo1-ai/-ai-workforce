@@ -111,8 +111,8 @@ export default async function handler(req, res) {
       return response(res, 200, { ok: true, reviewer: { id: actor.id, email: actor.email, companyId: company, role: "training_reviewer" } });
 
     if (body.action === "reviewer.overview") {
-      const employees = await sql`SELECT a.id,a.name,a.role,a.department,a.status
-        FROM wf_agents a WHERE a.company_id=${company} ORDER BY a.name`;
+      const employees = await sql`SELECT a.id,a.name,a.role,a.department,a.status,a.project_id,p.name AS project_name
+        FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id AND p.company_id=a.company_id WHERE a.company_id=${company} ORDER BY p.name,a.name`;
       return response(res, 200, { ok: true, companyId: company, employees });
     }
 
