@@ -9,7 +9,7 @@ const ev = pass => evaluateTrainingAssessment(results(pass));
 const all = plan.assessment.map(c => c.id);
 const reviewer = { type: "training_reviewer", userId: "reviewer-1", email: "reviewer@example.test" };
 const moduleRubric = { score: 100, criteria: ["technical_accuracy","procedure","evidence","privacy_safety"].map(id => ({ id, score: 100 })) };
-const completions = () => plan.modules.map((m,i) => ({moduleId:m.id,status:"passed",reviewedBy:"reviewer-1",reviewedAt:"2026-12-16T00:00:00Z",reviewer,evidence:{taskId:"task-"+i,runId:"run-"+i,evidenceCount:1},rubric:moduleRubric}));
+const completions = () => plan.modules.map((m,i) => ({moduleId:m.id,status:"passed",reviewedBy:"reviewer-1",reviewedAt:"2026-12-16T00:00:00Z",reviewer,evidence:{taskId:"task-"+i,runId:"run-"+i,evidenceCount:1,trainingCaseIds:["CASE-A","CASE-B","CASE-C"]},rubric:moduleRubric}));
 const reviewed = e => ({ plan, evaluation: e, moduleCompletions:completions(), reviewedBy: "reviewer-1", reviewedAt: "2026-12-16T00:00:00Z", reviewer, finalReview: { reviewerId: "reviewer-1" } });
 
 test("no training record => NOT_TRAINED and assignment blocked", () => {
