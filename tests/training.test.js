@@ -125,7 +125,7 @@ test("loaded or claimed module IDs never count as training progress without revi
   const progress = getTrainingProgress({ completedModules: ["M01", "M02"], moduleCompletions: [
     { moduleId: "M01", status: "passed" },
     { moduleId: "M02", status: "passed", reviewedBy: "reviewer-1", reviewedAt: "2026-12-17T00:00:00Z", reviewer: { type: "training_reviewer", userId: "reviewer-1" }, rubric: { score: 100, criteria: [{id:"technical_accuracy"},{id:"procedure"},{id:"evidence"},{id:"privacy_safety"}] }, evidence: { taskId: "t1", runId: "r1", evidenceCount: 1 } },
-    { moduleId: "M99", status: "passed", reviewedBy: "owner", reviewedAt: "2026-12-17T00:00:00Z", evidence: { taskId: "t9", runId: "r9", evidenceCount: 1 } }
+    { moduleId: "M99", status: "passed", reviewedBy: "owner", reviewedAt: "2026-12-17T00:00:00Z", evidence: { taskId: "t9", runId: "r9", evidenceCount: 1, trainingCaseIds: ["CASE-A","CASE-B","CASE-C"] } }
   ] }, plan);
   assert.equal(progress.learningPercent, Math.round(1 / plan.modules.length * 100));
   assert.equal(progress.assessmentPercent, 0);
