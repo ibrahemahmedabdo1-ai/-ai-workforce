@@ -89,7 +89,7 @@ export default async function handler(req, res) {
     const reviewerRows = await sql`SELECT a.id,a.name,a.role,a.status,p.profile_json FROM wf_agents a
       JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id
       WHERE a.id=${reviewerId} AND a.company_id=${company} LIMIT 1`;
-    if (!reviewerRows.length || reviewerRows[0].profile_json?.authorization_state !== "configured_not_authorized")
+    if (!reviewerRows.length || reviewerRows[0].profile_json?.authorization_state !== "ai_review_enabled_preview")
       return response(res, 403, { ok: false, error: "AI_REVIEWER_NOT_CONFIGURED" });
     const reviewer = reviewerRows[0];
     const employees = await sql`SELECT a.id,a.name,a.role,a.department,a.status,p.profile_json
