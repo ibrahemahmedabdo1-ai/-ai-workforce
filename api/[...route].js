@@ -14,6 +14,7 @@ const handlers = {
   "worker": () => import("../server/handlers/worker.js"),
   "workforce": () => import("../server/handlers/workforce.js"),
   "reviewer": () => import("../server/handlers/reviewer.js"),
+  "ai-reviewer": () => import("../server/handlers/ai-reviewer.js"),
 };
 
 function getRouteName(req) {
