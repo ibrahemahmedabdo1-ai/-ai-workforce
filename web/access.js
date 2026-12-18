@@ -22,7 +22,7 @@
   }
   function loadApp(){
     screen.remove();
-    const path=location.pathname.toLowerCase();const files=document.querySelector(".app-shell")?["app.js","office.js","agent.js","hr.js"]:path.endsWith("/team.html")?["team.js"]:path.endsWith("/sara.html")?["sara.js"]:[];
+    const path=location.pathname.toLowerCase();const files=document.querySelector(".app-shell")?["app.js","office.js","agent.js","hr.js","live-office.js"]:path.endsWith("/team.html")?["team.js"]:path.endsWith("/sara.html")?["sara.js"]:[];
     if(path.endsWith("/sara.html"))files.unshift("image-chat.js");if(files.length&&(document.querySelector(".app-shell")||path.endsWith("/team.html")||path.endsWith("/sara.html")))files.unshift("avatar.js");
     for(const file of files){const s=document.createElement("script");s.src=file+"?v=20261218-training-batch-1";s.async=false;document.body.appendChild(s);}
   }
