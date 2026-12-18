@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#101827">
+<title>بوابة مراجعي التدريب | AI Workforce</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#edf3fb;font-family:system-ui,Tahoma,sans-serif;padding:22px}
+main{max-width:1050px;margin:auto}.panel{background:#142033;border:1px solid #2c4059;border-radius:16px;padding:18px;margin:14px 0}
+h1,h2,h3{margin:0 0 10px}p,small{color:#aebed1;line-height:1.7}label{display:grid;gap:6px;margin:8px 0;color:#d8e5f3}
+input,select,textarea{width:100%;background:#0a1424;color:#fff;border:1px solid #405570;border-radius:9px;padding:10px;font:inherit}
+button{background:#64d8c2;color:#05231d;border:0;border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer;margin:5px 3px}
+button.secondary{background:#263a52;color:#e7f0fa}button:disabled{opacity:.5;cursor:wait}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.muted{color:#9fb0c5}.status{min-height:24px;color:#9ee5d5}
+.module{border-inline-start:3px solid #5e9f9c}.done{color:#7ee1bb}.failed{color:#ffb1a9}
+details{margin-top:12px}summary{cursor:pointer;color:#bfe8e2}.hidden{display:none!important}
+@media(max-width:600px){body{padding:12px}.row{display:block}}
+</style>
+</head>
+<body>
+<main>
+<header class="panel"><div class="row"><div><h1>بوابة مراجعي التدريب</h1><p>حساب مستقل، نطاق شركة محدد، واعتماد موثق بالأدلة. لا تستخدم رمز المالك للدخول هنا.</p></div><a href="/index.html">العودة لمركز القيادة</a></div></header>
+<section id="login" class="panel">
+<h2>دخول المراجع</h2>
+<form id="loginForm">
+<label>البريد الإلكتروني<input name="email" type="email" autocomplete="username" required maxlength="254"></label>
+<label>كلمة المرور<input name="password" type="password" autocomplete="current-password" required maxlength="200"></label>
+<button id="loginButton">تسجيل الدخول</button><span id="loginStatus" class="status"></span>
+</form></section>
+<section id="workspace" class="hidden">
+<div class="panel"><div class="row"><div><b id="reviewerLabel"></b><p>جلسة محمية بملف تعريف HttpOnly وتنتهي تلقائيًا بعد 12 ساعة.</p></div><button class="secondary" id="logout">تسجيل الخروج</button></div>
+<div class="grid"><label>الشركة المصرح بها<select id="company"></select></label><label>الموظف<select id="employee"></select></label></div><span id="globalStatus" class="status"></span></div>
+<div id="summary" class="panel">اختر الموظف لعرض خطة التدريب.</div>
+<div id="modules"></div>
+<div id="assessment"></div>
+</section>
+</main>
+<script src="reviewer.js?v=20261218-1"></script>
+</body></html>
