@@ -88,7 +88,10 @@ async function runOtpProviderTrainingBatch(){
 document.addEventListener("click",event=>{
  const button=event.target.closest("#startTrainingBatch");
  if(!button)return;
- runOtpProviderTrainingBatch().catch(error=>{const status=$("#trainingBatchStatus");if(status)status.textContent=String(error?.message||error);});
+ if(button.disabled||trainingBatchRunning)return;
+ button.disabled=true;const previousLabel=button.textContent;button.textContent="تم الضغط — جاري التشغيل...";
+ const status=$("#trainingBatchStatus");if(status)status.textContent="تم استقبال الضغط. جارٍ بدء الدفعة والتحقق من أول موظف...";
+ runOtpProviderTrainingBatch().catch(error=>{const status=$("#trainingBatchStatus");if(status)status.textContent="تعذر بدء الدفعة: "+String(error?.message||error);}).finally(()=>{if(button.isConnected){button.disabled=false;button.textContent=previousLabel}});
 });
 document.addEventListener("click",async e=>{const btn=e.target.closest("#switchTrainingReviewer");if(!btn)return;btn.disabled=true;try{await reviewerApi("reviewer.logout",{})}catch{}localStorage.removeItem("aw_reviewer_email");localStorage.removeItem("aw_access_code");location.reload();});
 const saveLocal=()=>{};
@@ -144,7 +147,7 @@ async function loadTrainingDetails(){
    const done=completedModules.has(m.id);
    const matching=candidates.filter(c=>{const context=(String(c.title||"")+" "+String(c.description||"")).toLocaleLowerCase();return context.includes(String(m.title||"").toLocaleLowerCase())||context.includes(String(m.id||"").toLocaleLowerCase())});
    const options=matching.map(c=>'<option value="'+esc(c.task_id+"|"+c.run_id)+'">'+esc(c.title)+' — تشغيل '+esc(c.run_id)+'</option>').join("");
-   return '<article class="panel training-module" data-module-id="'+esc(m.id)+'"><b>'+esc(m.id)+' · '+esc(m.title)+'</b><span class="pill">'+(done?"اجتازت مراجعة AI":"لم تُحتسب بعد")+'</span><p>'+esc(m.lesson)+'</p><p><b>تمرين:</b> '+esc(m.exercise)+'</p><p><b>معيار القبول:</b> '+esc(m.acceptance)+'</p>'+(Array.isArray(m.practicalCases)?'<details class="training-cases"><summary>حالات الاختبار الاصطناعية ('+m.practicalCases.length+')</summary><ol>'+m.practicalCases.map(c=>'<li><b>'+esc(c.id)+' · '+esc(c.title)+'</b><p>'+esc(c.input)+'</p></li>').join('')+'</ol></details>':'')+'<div class="field"><label>التشغيل المكتمل لهذه الوحدة</label><select class="training-candidate" '+(matching.length?"":"disabled")+'><option value="">'+(matching.length?"اختر المهمة والتشغيل":"لا يوجد تشغيل مكتمل مطابق بعد")+'</option>'+options+'</select></div><div class="filters"><button class="secondary training-module-create" data-module="'+esc(m.id)+'">إنشاء مهمة تدريبية</button><button class="primary training-module-ai-review" data-module="'+esc(m.id)+'" '+(matching.length?"":"disabled")+'>مراجعة الوحدة بواسطة AI</button></div></article>';
+   return '<article class="panel training-module" data-module-id="'+esc(m.id)+'"><b>'+esc(m.id)+' · '+esc(m.title)+'</b><span class="pill">'+(done?"اجتازت مراجعة AI":"لم تُحتسب بعد")+'</span><p>'+esc(m.lesson)+'</p><p><b>تمرين:</b> '+esc(m.exercise)+'</p><p><b>معيار القبول:</b> '+esc(m.acceptance)+'</p>'+(Array.isArray(m.practicalCases)?'<details class="training-cases"><summary>حالات الاختبار الاصطناعية ('+m.practicalCases.length+')</summary><ol>'+m.practicalCases.map(c=>'<li><b>'+esc(c.id)+' · '+esc(c.title)+'</b><p>'+esc(c.input)+'</p></li>').join('')+'</ol></details>':'')+'<div class="field"><label>التشغيل المكتمل لهذه الوحدة</label><select class="training-candidate" '+(matching.length?"":"disabled")+'><option value="">'+(matching.length?"اختر المهمة والتشغيل":"لا يوجد تشغيل مكتمل مطابق بعد")+'</option>'+options+'</select></div><div class="filters"><button class="secondary training-module-create" type="button" data-module="'+esc(m.id)+'">إنشاء مهمة تدريبية</button><button class="primary training-module-ai-review" type="button" data-module="'+esc(m.id)+'" '+(matching.length?"":"disabled")+'>مراجعة الوحدة بواسطة AI</button></div></article>';
   }).join("");
   if(t.finalReview)$("#aiFinalReviewStatus").textContent='آخر تقييم AI: '+Number(t.finalReview.score||0)+'/100 — '+(t.finalReview.passed?'ينتظر اعتماد المالك':'لم يجتز');
   $("#trainingStatus").textContent="تم تحميل خطة "+p.track+" للموظف "+d.agent.name+" — التأهيل: "+(d.qualification?.state||"غير محدد");
@@ -199,13 +202,14 @@ document.addEventListener("click",async e=>{
  const create=e.target.closest(".training-module-create");
  if(create){
   const agentId=$("#trainingAgent").value,moduleId=create.dataset.module;
-  const d=await api("training.snapshot",{agentId});
-  const module=d.plan.modules.find(x=>x.id===moduleId);if(!module){toast("الوحدة التدريبية غير موجودة");return}
-  create.disabled=true;
+  create.disabled=true;const previousLabel=create.textContent;create.textContent="جارٍ إنشاء المهمة...";
   try{
+   const d=await api("training.snapshot",{agentId});
+   const module=d.plan.modules.find(x=>x.id===moduleId);if(!module)throw new Error("الوحدة التدريبية غير موجودة");
    await api("task.create",{requestId:crypto.randomUUID(),agentId,title:"تدريب "+module.id+" — "+module.title,description:module.exercise+"\n\nمعيار القبول: "+module.acceptance,priority:"normal",practice:true});
-   await window.workforceRefresh();toast("أُنشئت مهمة تدريبية فقط؛ لم تُحتسب الوحدة بعد.");
-  }catch(err){toast(err.message);create.disabled=false}
+   await window.workforceRefresh();await loadTrainingDetails();toast("أُنشئت المهمة التدريبية فقط؛ لم تُحتسب الوحدة بعد.");
+  }catch(err){toast("فشل إنشاء المهمة: "+err.message)}
+  finally{if(create.isConnected){create.disabled=false;create.textContent=previousLabel}}
   return;
  }
  const complete=e.target.closest(".training-module-complete");
@@ -270,7 +274,7 @@ $("#taskList").addEventListener("change",async e=>{
 });
 $("#taskList").addEventListener("click",async e=>{
  const btn=e.target.closest(".task-run");if(!btn)return;
- btn.disabled=true;try{const d=await api("task.run",{id:btn.dataset.id});toast(d.execution==="analysis_only"?"اكتمل التحليل وأصبحت المهمة بانتظار المراجعة":"تم تشغيل المهمة");await window.workforceRefresh()}
+ btn.disabled=true;try{const d=await api("task.run",{id:btn.dataset.id});toast(d.execution==="analysis_only"?"اكتمل التحليل وأصبحت المهمة بانتظار المراجعة":"تم تشغيل المهمة");await window.workforceRefresh();if($("#view-training")?.classList.contains("active"))await loadTrainingDetails()}
  catch(err){toast(err.message);btn.disabled=false}
 });
 $("#knowledgeFiles").onchange=async e=>{const files=[...e.target.files];if(!files.length)return;try{for(const file of files){if(file.size>2097152)throw new Error("الحد الأقصى لكل ملف 2 ميجابايت.");const contentBase64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=()=>reject(new Error("تعذر قراءة الملف"));reader.readAsDataURL(file)});await api("knowledge.upload",{filename:file.name,mimeType:file.type||"application/octet-stream",contentBase64});}await window.workforceRefresh();toast("تم رفع الملفات إلى قاعدة بيانات الشركة على Neon.")}catch(err){toast(err.message)}finally{e.target.value=""}};
