@@ -30,6 +30,7 @@ const fakeSql=async(strings,...values)=>{
     return [{...agent,profile_json:{training:{plan,moduleCompletions}}}];
   }
   if(/SELECT a.id,a.name,a.role,a.department,a.status/.test(query))return [{id:"e1",name:"ليلى",role:"دعم العملاء العربي",department:"الدعم",status:"active"}];
+  if(/SELECT id FROM wf_agents WHERE id=/.test(query))return [{id:"e1"}];
   if(/SELECT t.id AS task_id/.test(query))return [{task_id:"task-1",title:"تدريب M01",description:"مهمة",run_id:"run-1",finished_at:"2026-12-18T00:00:00Z"}];
   if(/DELETE FROM wf_sessions/.test(query)){session=null;return [];}
   throw new Error("unexpected SQL: "+query);
