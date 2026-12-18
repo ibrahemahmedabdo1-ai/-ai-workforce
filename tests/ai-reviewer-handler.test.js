@@ -86,7 +86,7 @@ test("15b. the final reviewer never re-reviews modules: it is rejected if it alr
 test("10b. final review passes only on verified records and still needs the owner (never QUALIFIED by AI alone)", async () => {
   reset(); profile = { plan, moduleCompletions: M.map((m, i) => completion(m, i + 1)) };
   const src = "verified_training_records:e1";
-  gem = [JSON.stringify({ results: ["role_accuracy", "procedure", "evidence", "privacy_safety", "reporting"].map((id) => ({ id, score: id === "privacy_safety" ? 100 : 90, evidence: '"module_id":"M01","rubric":{"score":92', source: src })), reviewerNote: "ok" })];
+  gem = [JSON.stringify({ results: ["role_accuracy", "procedure", "evidence", "privacy_safety", "reporting"].map((id) => ({ id, score: id === "privacy_safety" ? 100 : 90, evidence: "نتيجة الموظف الفعلية", source: src })), reviewerNote: "ok" })];
   await withGemini(async () => {
     const r = await call({ action: "training.assessment.review" });
     assert.equal(r.statusCode, 200, JSON.stringify(r.body)); assert.equal(r.body.passed, true); assert.equal(r.body.requiresOwnerApproval, true);
