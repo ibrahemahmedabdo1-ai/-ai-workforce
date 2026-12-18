@@ -26,7 +26,7 @@ const fakeSql=async(strings,...values)=>{
     const plan=buildTrainingPlan(agent);
     const rubric={score:100,criteria:["technical_accuracy","procedure","evidence","privacy_safety"].map(id=>({id,score:100}))};
     const reviewer={type:"training_reviewer",userId:REVIEWER,email:"reviewer@example.test"};
-    const moduleCompletions=plan.modules.map((m,i)=>({moduleId:m.id,status:"passed",reviewedBy:REVIEWER,reviewedAt:"2026-12-18T00:00:00Z",reviewer,rubric,evidence:{taskId:"t"+i,runId:"r"+i,evidenceCount:1}}));
+    const moduleCompletions=plan.modules.map((m,i)=>({moduleId:m.id,status:"passed",reviewedBy:REVIEWER,reviewedAt:"2026-12-18T00:00:00Z",reviewer,rubric,evidence:{taskId:"t"+i,runId:"r"+i,evidenceCount:1,trainingCaseIds:["CASE-A","CASE-B","CASE-C"]}}));
     return [{...agent,profile_json:{training:{plan,moduleCompletions}}}];
   }
   if(/SELECT a.id,a.name,a.role,a.department,a.status/.test(query))return [{id:"e1",name:"ليلى",role:"دعم العملاء العربي",department:"الدعم",status:"active"}];
