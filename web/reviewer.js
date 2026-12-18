@@ -20,7 +20,8 @@
  }
  async function loadOverview(){
   const d=await api("reviewer.overview");const people=d.employees||[];
-  $("#employee").innerHTML=people.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' — '+esc(x.role)+'</option>').join("");
+  $("#employee").innerHTML=people.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' — '+esc(x.role)+' · '+esc(x.project_name||"بدون مشروع")+'</option>').join("");
+  if(people.some(x=>x.id==="e1"))$("#employee").value="e1";
   if(!people.length){$("#summary").textContent="لا يوجد موظفون في نطاق هذه الشركة.";$("#modules").innerHTML="";$("#assessment").innerHTML="";return}
   await loadEmployee();
  }
