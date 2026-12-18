@@ -7,8 +7,10 @@ const plan = buildTrainingPlan({ role: "دعم", name: "x" });
 const results = pass => plan.assessment.map(c => ({ id: c.id, passed: pass.includes(c.id), evidence: "دليل كافٍ للتحقق" }));
 const ev = pass => evaluateTrainingAssessment(results(pass));
 const all = plan.assessment.map(c => c.id);
-const completions = () => plan.modules.map((m,i) => ({moduleId:m.id,status:"passed",reviewedBy:"owner",reviewedAt:"2026-12-16T00:00:00Z",evidence:{taskId:"task-"+i,runId:"run-"+i,evidenceCount:1}}));
-const reviewed = e => ({ plan, evaluation: e, moduleCompletions:completions(), reviewedBy: "owner", reviewedAt: "2026-12-16T00:00:00Z" });
+const reviewer = { type: "training_reviewer", userId: "reviewer-1", email: "reviewer@example.test" };
+const moduleRubric = { score: 100, criteria: ["technical_accuracy","procedure","evidence","privacy_safety"].map(id => ({ id, score: 100 })) };
+const completions = () => plan.modules.map((m,i) => ({moduleId:m.id,status:"passed",reviewedBy:"reviewer-1",reviewedAt:"2026-12-16T00:00:00Z",reviewer,evidence:{taskId:"task-"+i,runId:"run-"+i,evidenceCount:1},rubric:moduleRubric}));
+const reviewed = e => ({ plan, evaluation: e, moduleCompletions:completions(), reviewedBy: "reviewer-1", reviewedAt: "2026-12-16T00:00:00Z", reviewer, finalReview: { reviewerId: "reviewer-1" } });
 
 test("no training record => NOT_TRAINED and assignment blocked", () => {
   assert.equal(deriveQualification(null).state, "NOT_TRAINED");
@@ -51,7 +53,7 @@ test("suspension overrides qualification; reinstate restores only what the asses
 });
 test("reusing one task/run pair cannot complete multiple modules or inflate progress", () => {
   const t=reviewed(ev(all));
-  t.moduleCompletions=plan.modules.map(m=>({moduleId:m.id,status:"passed",reviewedBy:"owner",reviewedAt:"2026-12-16T00:00:00Z",evidence:{taskId:"same-task",runId:"same-run",evidenceCount:1}}));
+  t.moduleCompletions=plan.modules.map(m=>({moduleId:m.id,status:"passed",reviewedBy:"reviewer-1",reviewedAt:"2026-12-16T00:00:00Z",reviewer,rubric:moduleRubric,evidence:{taskId:"same-task",runId:"same-run",evidenceCount:1}}));
   assert.equal(getTrainingProgress(t,plan).completedModules,1);
   assert.equal(deriveQualification(t).state,"TRAINING");
 });
