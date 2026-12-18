@@ -64,22 +64,12 @@ test("ops: simulation-only assessment remains ASSESSMENT_REQUIRED until a real r
   const ov = await call({ action: "training.overview" }); assert.deepEqual(ov.body.counts, { ASSESSMENT_REQUIRED: 1, NOT_TRAINED: 1 });
   assert.equal(run("SELECT profile_json->'training'->'attempts' a FROM wf_agent_profiles WHERE agent_id='a1'")[0].a.length, 2);
 });
-test("ops: one completed run cannot be reused to pass two training modules", { skip: !PG }, async () => {
+test("ops: owner PIN cannot approve training modules; reviewer session endpoint is required", { skip: !PG }, async () => {
   const plan=(await call({action:"training.snapshot",agentId:"a1"})).body.plan;
-  run("INSERT INTO wf_tasks(id,company_id,agent_id,title,status,created_by,project_id) VALUES ('training-task-1','co-a','a1','"+plan.modules[0].title+" "+plan.modules[1].title+"','completed','11111111-1111-4111-8111-111111111111','pa') RETURNING id");
-  const quote = "سياسة OTPProvider تنص على التحقق من إيصال التسليم قبل اعتبار الطلب مسلماً.";
-  const evidence = [{ type: "knowledge_file_quote", source: "training-policy.md", quote }];
-  const output = { answer: "تحليل تدريبي مفصل يشرح حالات الطلب ومصدر كل حالة وحدود الاستنتاج والخطوات التالية بصورة واضحة.", verifiedFacts: [{ claim: "يجب التحقق من إيصال التسليم.", evidence: [{ source: "training-policy.md", quote }] }], unknowns: ["لا يوجد اتصال مباشر ببيانات الإنتاج."], recommendations: ["راجع سجل الإيصال قبل التصعيد."], evidenceStatus: "knowledge_files_only", execution: "analysis_only", liveOtpProviderDataConnected: false };
-  const evidenceJson = JSON.stringify(evidence).replaceAll("'", "''");
-  const outputJson = JSON.stringify(output).replaceAll("'", "''");
-  run("INSERT INTO wf_runs(id,company_id,task_id,agent_id,status,evidence,output,finished_at) VALUES ('training-run-1','co-a','training-task-1','a1','completed','" + evidenceJson + "'::jsonb,'" + outputJson + "'::jsonb,now()) RETURNING id");
-  const results=await Promise.all([
-    call({action:"training.module.complete",agentId:"a1",moduleId:plan.modules[0].id,taskId:"training-task-1",runId:"training-run-1",reviewerNote:"تمت مراجعة دليل الوحدة الأولى"}),
-    call({action:"training.module.complete",agentId:"a1",moduleId:plan.modules[1].id,taskId:"training-task-1",runId:"training-run-1",reviewerNote:"محاولة متزامنة لإعادة استخدام الدليل"})
-  ]);
-  assert.deepEqual(results.map(x=>x.statusCode).sort(),[200,409]);
-  assert.ok(results.some(x=>x.body?.error==="TRAINING_EVIDENCE_ALREADY_USED_OR_PROFILE_MISSING"));
-  assert.equal(run("SELECT count(*)::int n FROM wf_agent_profiles, jsonb_array_elements(profile_json->'training'->'moduleCompletions') c WHERE agent_id='a1'")[0].n,1);
+  const result=await call({action:"training.module.complete",agentId:"a1",moduleId:plan.modules[0].id,taskId:"training-task-1",runId:"training-run-1",reviewerNote:"محاولة اعتماد من حساب المالك"});
+  assert.equal(result.statusCode,403);
+  assert.equal(result.body.error,"REVIEWER_SESSION_REQUIRED");
+  assert.equal(run("SELECT count(*)::int n FROM wf_agent_profiles, jsonb_array_elements(COALESCE(profile_json->'training'->'moduleCompletions','[]'::jsonb)) c WHERE agent_id='a1'")[0].n,0);
 });
 test("ops: suspension blocks, reinstatement restores only what the assessment supports; both are audited", { skip: !PG }, async () => {
   assert.equal((await call({ action: "training.suspend", agentId: "a1", reason: "" })).statusCode, 400);
