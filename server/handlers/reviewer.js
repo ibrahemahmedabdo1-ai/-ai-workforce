@@ -110,6 +110,35 @@ export default async function handler(req, res) {
     if (body.action === "reviewer.me")
       return response(res, 200, { ok: true, reviewer: { id: actor.id, email: actor.email, companyId: company, role: "training_reviewer" } });
 
+    if (body.action === "reviewer.overview") {
+      const employees = await sql`SELECT a.id,a.name,a.role,a.department,a.status
+        FROM wf_agents a WHERE a.company_id=${company} ORDER BY a.name`;
+      return response(res, 200, { ok: true, companyId: company, employees });
+    }
+
+    if (body.action === "training.snapshot") {
+      const agentId = String(body.agentId || "");
+      const rows = await sql`SELECT a.id,a.name,a.role,a.department,a.status,p.profile_json
+        FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id
+        WHERE a.id=${agentId} AND a.company_id=${company} LIMIT 1`;
+      if (!rows.length) return response(res, 404, { ok: false, error: "AGENT_NOT_FOUND" });
+      const plan = buildTrainingPlan(rows[0]);
+      const training = rows[0].profile_json?.training || {};
+      return response(res, 200, { ok: true, agent: { id: rows[0].id, name: rows[0].name, role: rows[0].role, department: rows[0].department, status: rows[0].status },
+        plan, training, progress: getTrainingProgress(training, plan), qualification: deriveQualification(training) });
+    }
+
+    if (body.action === "training.evidence.candidates") {
+      const agentId = String(body.agentId || "");
+      const plan = await sql`SELECT id FROM wf_agents WHERE id=${agentId} AND company_id=${company} LIMIT 1`;
+      if (!plan.length) return response(res, 404, { ok: false, error: "AGENT_NOT_FOUND" });
+      const candidates = await sql`SELECT t.id AS task_id,t.title,t.description,r.id AS run_id,r.finished_at
+        FROM wf_tasks t JOIN wf_runs r ON r.task_id=t.id AND r.company_id=t.company_id AND r.agent_id=t.agent_id
+        WHERE t.company_id=${company} AND t.agent_id=${agentId} AND t.status='completed' AND r.status='completed'
+        ORDER BY r.finished_at DESC NULLS LAST LIMIT 100`;
+      return response(res, 200, { ok: true, candidates });
+    }
+
     if (body.action === "training.module.review") {
       const agentId = String(body.agentId || ""), moduleId = String(body.moduleId || "");
       const taskId = String(body.taskId || ""), runId = String(body.runId || "");
