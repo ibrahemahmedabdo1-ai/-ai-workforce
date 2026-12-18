@@ -39,6 +39,18 @@ export default async function handler(req,res){
   const company=String(b.companyId||"code-empire");
   const membership=await sql`SELECT c.id FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${owner} AND m.status='active' WHERE c.id=${company} AND c.status='active' LIMIT 1`;
   if(!membership.length)return res.status(403).json({ok:false,error:"COMPANY_ACCESS_DENIED",message:"لا تملك صلاحية الوصول إلى هذه الشركة."});
+  if(b.action==="office.snapshot"){
+   const [agents,tasks,runs,events]=await Promise.all([
+    sql`SELECT a.id,a.name,a.role,a.department,a.status,a.project_id,p.name AS project_name FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id WHERE a.company_id=${company} AND COALESCE(a.is_personal,false)=false ORDER BY a.department,a.name`,
+    sql`SELECT DISTINCT ON (agent_id) id,agent_id,title,status,created_at,updated_at FROM wf_tasks WHERE company_id=${company} AND agent_id IS NOT NULL ORDER BY agent_id,created_at DESC`,
+    sql`SELECT DISTINCT ON (agent_id) id,agent_id,task_id,status,created_at,finished_at FROM wf_runs WHERE company_id=${company} AND agent_id IS NOT NULL ORDER BY agent_id,created_at DESC`,
+    sql`SELECT id,actor_id,actor_type,event_type,resource_type,resource_id,details,created_at FROM wf_audit_events WHERE company_id=${company} AND resource_type IN ('agent','task','run','training') ORDER BY created_at DESC LIMIT 250`
+   ]);
+   const taskByAgent=new Map(tasks.map(x=>[x.agent_id,x])),runByAgent=new Map(runs.map(x=>[x.agent_id,x]));
+   const enriched=agents.map(a=>{const t=taskByAgent.get(a.id),r=runByAgent.get(a.id);return {...a,task_title:t?.title||null,task_status:t?.status||null,last_run_status:r?.status||null,last_activity:r?.finished_at||r?.created_at||t?.updated_at||t?.created_at||null,queued_count:tasks.filter(x=>x.agent_id===a.id&&['queued','assigned'].includes(x.status)).length}});
+   const agentIds=new Set(agents.map(a=>a.id));
+   return res.status(200).json({ok:true,companyId:company,agents:enriched,events:events.filter(e=>agentIds.has(e.actor_id)||agentIds.has(e.resource_id)||e.resource_type==='task').slice(0,200),serverTime:new Date().toISOString()});
+  }
   if(b.action==="projects.list"){
    const projects=await sql`SELECT p.id,p.company_id,p.name,p.description,p.status,c.name company_name FROM wf_projects p JOIN wf_companies c ON c.id=p.company_id WHERE p.status='active' AND (p.company_id=${company} OR EXISTS(SELECT 1 FROM wf_companies child WHERE child.parent_company_id=${company} AND child.id=p.company_id)) ORDER BY c.name,p.name`;
    return res.status(200).json({ok:true,projects});
