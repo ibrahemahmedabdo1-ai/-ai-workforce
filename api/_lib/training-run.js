@@ -48,7 +48,7 @@ export async function runTrainingGeneration({ generate, buildPrompt, sources, mo
     // Rotating the fallback chain here makes each provider call bounded and auditable.
     const selectedModel = models[Math.min(n - 1, Math.max(0, models.length - 1))];
     const gen = await generate({ contents: [{ role: "user", parts: [{ text: buildPrompt(correction) }] }], generationConfig: { temperature: n === 1 ? 0.1 : 0, maxOutputTokens: limits.maxOutputTokens, responseMimeType: "application/json" } },
-      { models: selectedModel ? [selectedModel] : models, attemptsPerModel: 1, requestTimeoutMs: Math.min(limits.requestTimeoutMs, 15000, Math.max(4000, left() - 1500)), totalBudgetMs: Math.max(4000, left()) });
+      { models: selectedModel ? [selectedModel] : models, attemptsPerModel: 1, requestTimeoutMs: Math.min(limits.requestTimeoutMs, 14000, Math.max(4000, left() - 1500)), totalBudgetMs: Math.max(4000, left()) });
     if (!gen.ok) {
       lastError = "MODEL_" + String(gen.kind).toUpperCase();
       attempts.push({ n, outcome: "model_error", error: lastError, model: selectedModel || undefined, ms: now() - t0 });
