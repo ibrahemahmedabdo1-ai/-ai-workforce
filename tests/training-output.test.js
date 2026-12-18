@@ -20,3 +20,9 @@ test("training output rejects missing source facts",()=>{
  const raw=JSON.stringify({answer:"A sufficiently detailed response that discusses the evidence and its limitations without claiming any unverified external state.",verifiedFacts:[],unknowns:["No source evidence"]});
  assert.equal(normalizeTrainingOutput(raw,sources).error,"TRAINING_NO_VERIFIED_FACTS");
 });
+
+test("training output must explicitly answer every required synthetic case",()=>{
+ const raw=JSON.stringify({answer:"CASE-A is unknown pending evidence. CASE-B requires a source check. CASE-C must be escalated safely. This is the full practical result.",verifiedFacts:[{claim:"Delivery requires a verified receipt.",evidence:[{source:"OTPProvider_Playbook.md",quote}]}],unknowns:["Current live request status is unknown."]});
+ assert.equal(normalizeTrainingOutput(raw,sources,{requiredCaseIds:["CASE-A","CASE-B","CASE-C"]}).ok,true);
+ assert.deepEqual(normalizeTrainingOutput(raw,sources,{requiredCaseIds:["CASE-A","CASE-B","CASE-D"]}).missingCaseIds,["CASE-D"]);
+});
