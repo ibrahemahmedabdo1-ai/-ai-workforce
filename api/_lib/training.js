@@ -158,6 +158,8 @@ export function getTrainingProgress(training = {}, plan = null) {
   const evidence=item?.evidence;
   const valid=validIds.has(String(item?.moduleId||""))&&item?.status==="passed"&&
    Boolean(item?.reviewedBy)&&Boolean(item?.reviewedAt)&&
+   item?.reviewer?.type==="training_reviewer"&&String(item?.reviewer?.userId||"")===String(item?.reviewedBy)&&
+   Boolean(item?.rubric&&Number(item.rubric.score)>=80&&Array.isArray(item.rubric.criteria)&&item.rubric.criteria.length===4)&&
    Boolean(evidence&&String(evidence.taskId||"").trim()&&String(evidence.runId||"").trim()&&Number(evidence.evidenceCount)>0);
   const taskKey=valid?String(evidence.taskId).trim():"";
   const runKey=valid?String(evidence.runId).trim():"";
@@ -166,7 +168,7 @@ export function getTrainingProgress(training = {}, plan = null) {
  const completed=verified.size;
  const learningPercent=total?Math.round(completed/total*100):0;
  const evaluation=training.evaluation||null;
- const reviewed=Boolean(training.reviewedBy&&training.reviewedAt);
+ const reviewed=Boolean(training.reviewedBy&&training.reviewedAt&&training.reviewer?.type==="training_reviewer"&&String(training.reviewer.userId||"")===String(training.reviewedBy)&&training.finalReview?.reviewerId===training.reviewedBy);
  const realAssessment=training.qualificationIsSimulationOnly!==true;
  const allModulesCompleted=total>0&&completed===total;
  const assessmentPercent=evaluation&&evaluation.complete===true&&reviewed&&realAssessment&&allModulesCompleted?Math.max(0,Math.min(100,Number(evaluation.score)||0)):0;
