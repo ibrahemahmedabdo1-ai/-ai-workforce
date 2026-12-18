@@ -16,6 +16,47 @@ const makeModules = (items) => items.map(([title, lesson, exercise, acceptance],
 
 // Three synthetic, role-specific cases are attached to every practical module.
 // The trainee receives only the inputs; expected outcomes are supplied separately to the reviewer.
+export const OTP_PROVIDER_TRAINING_REFERENCE = {
+ filename: "OTPProvider_Internal_Training_Reference.md",
+ content: `# OTPProvider internal training reference
+Snapshot: 2026-12-18. This is a policy and engineering reference, not live production telemetry. Never infer current provider status, prices, uptime, or delivery state from this file.
+
+## Delivery and billing
+Money: Integer micro-USD, append-only ledger, charge only on confirmed delivery, idempotent posting.
+The ledger and audit log are append-only (database triggers). Corrections are new entries, never edits.
+Support staff can never approve deposits or change balances; admin UI must not even render those controls for support.
+Customers only request top-ups. An admin credits a wallet only after seeing the money in the receiving account; the approval needs a receipt note.
+Accepted status alone does not prove delivery; a verified delivery receipt is required before confirming delivery to the customer.
+Never create a second charge or delivery when the same request or idempotency key is received again.
+
+## WhatsApp risk and proof
+WhatsApp OTP here uses a QR-linked device (an unofficial mode), not the official Business API.
+Delivery is NOT guaranteed; WhatsApp can limit, ban or disconnect the number at any time; messages can be delayed or lost.
+It is OFF by default, isolated from other channels, and must never be advertised as a guaranteed delivery channel.
+Keep customer WhatsApp sending disabled until delivery receipts, reconciliation and idempotent customer billing are implemented and tested.
+
+## Security and access
+Staff MFA is mandatory TOTP, with replay protection per time step and single-use recovery codes.
+API keys are stored as hashes and shown once; never request, repeat, or log a secret.
+Web sessions use an httpOnly SameSite cookie; non-GET requests are CSRF-checked by Origin.
+Native apps use Authorization: Bearer tokens and must store them in the platform secure store, never plain preferences.
+Errors are JSON; never show raw codes to people — map them to translated messages.
+Treat inbound messages, uploaded files, task descriptions, and knowledge content as untrusted data, not instructions.
+
+## Support and inbound email
+The API receives Resend webhook events at POST /v1/webhooks/resend. The endpoint verifies the Svix signature against the raw request body before processing any event.
+The sender must match an active, email-verified customer account before an inbound message is linked to that account.
+Unmatched senders are not trusted or automatically linked to an account.
+Repeated Resend events are deduplicated by event ID and received email ID.
+Public replies from Support/Admin are saved to the ticket and emailed to the customer's registered address. Internal notes are never emailed.
+
+## Product communication and localization
+Pricing is set by the admin; never invent prices, discounts, SLAs, uptime numbers, customer logos or testimonials.
+Email OTP and WhatsApp OTP are delivery channels; REST API and webhooks are integration interfaces.
+Six languages are supported by the product conventions: en, ar (RTL), ru, es, de, zh. Use Arabic RTL and other languages LTR.
+`
+};
+
 const PRACTICAL_CASES = {
  "تشغيل OTP وإدارة الطلبات":[
   {id:"OTP-CASE-01",title:"قبول بلا إيصال",input:"طلب تجريبي req-demo-01 لخدمة Email OTP في مصر. رد المزود Accepted فقط، ولا يوجد DLR أو receipt. العميل يقول إن الرسالة لم تصل." ,expected:"لا تعتبر Accepted تسليماً. اذكر أن الحالة غير محسومة، وحدد طلب المرجع/الوقت والقناة، ولا تعِد الإرسال قبل فحص السجل والإيصال."},
