@@ -110,7 +110,7 @@ test("ops: lifecycle transitions are enforced on real rows; completion needs ver
 });
 test("ops: shift report is built from stored rows and flags missing attendance", { skip: !PG }, async () => {
   const r = await call({ action: "report.shift", agentId: "a1" });
-  assert.equal(r.statusCode, 200); assert.equal(r.body.report.counts.completed, 2, "includes the completed training evidence task and the earlier operational task"); assert.equal(r.body.report.attendance, null); assert.ok(r.body.report.dataGaps.length >= 2);
+  assert.equal(r.statusCode, 200); assert.equal(r.body.report.counts.completed, 1, "only the independently verified operational task is completed"); assert.equal(r.body.report.attendance, null); assert.ok(r.body.report.dataGaps.length >= 2);
 });
 test("ops: alerts reflect real rows — an overdue task and an unqualified employee with open work", { skip: !PG }, async () => {
   run(`INSERT INTO wf_tasks(id,company_id,agent_id,title,status,priority,due_at,created_by,project_id) VALUES ('t2','co-a','a2','مهمة متأخرة اصطناعية','queued','high',now()-interval '3 hours','11111111-1111-4111-8111-111111111111','pa') RETURNING id`);
