@@ -163,11 +163,16 @@ export default async function handler(req, res) {
       return response(res,409,{ok:false,error:"ALL_MODULES_MUST_PASS_FIRST",progress});
     const practicalIds = new Set((previous.moduleCompletions||[]).map(x=>x?.reviewer?.agentId).filter(Boolean));
     if (practicalIds.has(reviewerId)) return response(res,403,{ok:false,error:"FINAL_REVIEWER_MUST_BE_INDEPENDENT"});
-    const completionRows = await sql`SELECT c->>'moduleId' AS module_id,c->'rubric' AS rubric,c->'evidence' AS evidence
-      FROM wf_agent_profiles p, LATERAL jsonb_array_elements(COALESCE(p.profile_json->'training'->'moduleCompletions','[]'::jsonb)) c
-      WHERE p.agent_id=${agentId} AND p.company_id=${company}`;
+    const completionRows = await sql`SELECT c->>'moduleId' AS module_id,c->'rubric' AS rubric,c->'evidence' AS evidence,
+        t.title AS task_title,t.description AS task_description,r.output AS run_output,r.evidence AS run_evidence,
+        t.status AS task_status,r.status AS run_status
+      FROM wf_agent_profiles p
+      CROSS JOIN LATERAL jsonb_array_elements(COALESCE(p.profile_json->'training'->'moduleCompletions','[]'::jsonb)) c
+      JOIN wf_tasks t ON t.id=c->'evidence'->>'taskId' AND t.company_id=p.company_id AND t.agent_id=p.agent_id
+      JOIN wf_runs r ON r.id=c->'evidence'->>'runId' AND r.task_id=t.id AND r.company_id=t.company_id AND r.agent_id=t.agent_id
+      WHERE p.agent_id=${agentId} AND p.company_id=${company} AND t.status='completed' AND r.status='completed'`;
     const ids = completionRows.map(x=>String(x.module_id));
-    if (new Set(ids).size !== plan.modules.length || plan.modules.some(m=>!ids.includes(m.id)))
+    if (new Set(ids).size !== plan.modules.length || completionRows.length !== plan.modules.length || plan.modules.some(m=>!ids.includes(m.id)))
       return response(res,409,{ok:false,error:"MODULE_REVIEW_SET_INCOMPLETE"});
     const evidence = { employee:{name:employee.name,role:employee.role,department:employee.department}, plan,
       moduleReviews:completionRows };
