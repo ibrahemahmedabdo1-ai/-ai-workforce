@@ -8,7 +8,7 @@
   if(!r.ok)throw new Error(d.message||d.error||"تعذر تنفيذ العملية");
   return d;
  }
- function setStatus(message,where="#globalStatus"){const el=$(where);if(el)el.textContent=message||""}
+ function setStatus(message,where="#globalStatus"){const el=typeof where==="string"?$(where):where;if(el)el.textContent=message||""}
  function validCompletion(x){return x?.status==="passed"&&x.reviewer?.type==="training_reviewer"&&x.reviewer.userId===x.reviewedBy&&Number(x.rubric?.score)>=80&&Array.isArray(x.rubric?.criteria)&&x.rubric.criteria.length===4}
  async function login(email,password){
   const r=await fetch("/api/reviewer",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"reviewer.login",email,password})});
@@ -71,7 +71,7 @@
   const btn=e.target.closest("#finalReview");if(!btn)return;
   btn.disabled=true;
   try{
-   const results=collectRubric($("#assessment"),"final",[["role_accuracy"],["procedure"],["evidence"],["privacy_safety"],["reporting"]]);
+   const results=collectRubric($("#assessment"),"final",[["role_accuracy","إتقان المعرفة التخصصية"],["procedure","تنفيذ الإجراء والحالات الحدية"],["evidence","الدليل والتحقق من النتائج"],["privacy_safety","الأمن والخصوصية وحدود الصلاحيات"],["reporting","التقارير والتصعيد"]]);
    const d=await api("training.assessment.review",{agentId,results});
    setStatus(d.passed?"تم الاعتماد النهائي: "+d.rubric.score+"/100 — "+d.qualification.state:"لم يجتز التقييم النهائي: "+d.rubric.score+"/100.","#finalStatus");
    await loadEmployee();
@@ -81,7 +81,6 @@
   try{await api("reviewer.logout")}catch{}
   localStorage.removeItem("aw_reviewer_email");reviewer=null;$("#workspace").classList.add("hidden");$("#login").classList.remove("hidden");$("#loginForm").reset();
  });
- $("#company").addEventListener("change",()=>{companyId=$("#company").value;loadOverview().catch(e=>setStatus(e.message))});
  const saved=localStorage.getItem("aw_reviewer_email");
  if(saved){$("#loginForm").querySelector('[name="email"]').value=saved;}
 })();
