@@ -241,7 +241,7 @@ export function buildTrainingPlan(employee = {}) {
  const role=String(employee.role||"غير محدد").trim().slice(0,120);
  const department=String(employee.department||"غير محدد").trim().slice(0,100);
  return {
-  version:"2.0",employee:{id:String(employee.id||""),name,role,department},
+  version:"3.0",employee:{id:String(employee.id||""),name,role,department},
   track:track.name,mission:track.mission,modules:track.modules.map(module=>({...module,practicalCases:buildTrainingCases(employee,module)})),
   learningObjectives:["فهم دورة العمل كاملة ومصادر الحقيقة المعتمدة.","إتقان الإجراء التخصصي والحالات الحدية.","كشف الأخطاء والتكرار والبيانات الناقصة.","تقديم أدلة قابلة للتحقق وتقارير دقيقة.","حماية بيانات الشركات والعملاء وطلب الموافقات اللازمة."],
   practicalExercises:track.modules.map(m=>m.exercise),
