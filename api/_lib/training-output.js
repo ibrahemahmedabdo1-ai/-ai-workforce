@@ -6,7 +6,7 @@ const clean=value=>typeof value==="string"?value.trim():"";
  * verbatim in the source is NOT accepted: it is removed from verifiedFacts, listed in rejectedClaims (claim text only),
  * and the run still fails unless at least one fact is fully verified.
  */
-export function normalizeTrainingOutput(raw, sources = [], { dropUnsupported = false } = {}) {
+export function normalizeTrainingOutput(raw, sources = [], { dropUnsupported = false, requiredCaseIds = [] } = {}) {
   const text=String(raw||"").trim().replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,"");
   let parsed;
   try { parsed=JSON.parse(text); } catch { return {ok:false,error:"TRAINING_OUTPUT_INVALID_JSON"}; }
@@ -14,6 +14,8 @@ export function normalizeTrainingOutput(raw, sources = [], { dropUnsupported = f
   const facts=Array.isArray(parsed?.verifiedFacts)?parsed.verifiedFacts:[];
   const unknowns=Array.isArray(parsed?.unknowns)?parsed.unknowns:null;
   if(answer.length<80)return {ok:false,error:"TRAINING_OUTPUT_TOO_SHORT"};
+  const missingCaseIds=(Array.isArray(requiredCaseIds)?requiredCaseIds:[]).filter(id=>!answer.includes(String(id)));
+  if(missingCaseIds.length)return {ok:false,error:"TRAINING_CASES_INCOMPLETE",missingCaseIds};
   if(!unknowns)return {ok:false,error:"TRAINING_UNKNOWNS_REQUIRED"};
   if(!facts.length)return {ok:false,error:"TRAINING_NO_VERIFIED_FACTS"};
   if(SENSITIVE.test(answer))return {ok:false,error:"TRAINING_SENSITIVE_OUTPUT"};
