@@ -22,6 +22,11 @@ const sendAudit = (sql, company, actor, actorType, event, resource, id, details 
       VALUES(${company},${actor},${actorType},${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
 
 function response(res, status, body) { return res.status(status).json(body); }
+function cookieToken(req) {
+  const cookie = String(req.headers.cookie || "");
+  const match = cookie.split(";").map(x => x.trim()).find(x => x.startsWith("aw_reviewer_session="));
+  return match ? decodeURIComponent(match.slice("aw_reviewer_session=".length)) : "";
+}
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -79,10 +84,11 @@ export default async function handler(req, res) {
       const token = randomBytes(32).toString("base64url");
       const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
       await sql`INSERT INTO wf_sessions(id,user_id,token_hash,expires_at) VALUES(${randomUUID()},${rows[0].id},${hashToken(token)},${expiresAt})`;
-      return response(res, 200, { ok: true, sessionToken: token, expiresAt, reviewer: { id: rows[0].id, email: rows[0].email, companyIds: scopes, role: "training_reviewer" } });
+      res.setHeader("Set-Cookie", "aw_reviewer_session=" + encodeURIComponent(token) + "; HttpOnly; Secure; SameSite=Strict; Path=/api/reviewer; Max-Age=43200");
+      return response(res, 200, { ok: true, expiresAt, reviewer: { id: rows[0].id, email: rows[0].email, companyIds: scopes, role: "training_reviewer" } });
     }
 
-    const token = String(req.headers["x-workforce-session"] || "");
+    const token = cookieToken(req);
     if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return response(res, 401, { ok: false, error: "REVIEWER_SESSION_REQUIRED" });
     const sessions = await sql`SELECT u.id,u.email,u.role,u.status,s.id session_id FROM wf_sessions s
       JOIN wf_users u ON u.id=s.user_id
@@ -91,6 +97,7 @@ export default async function handler(req, res) {
     const actor = sessions[0];
     if (body.action === "reviewer.logout") {
       await sql`DELETE FROM wf_sessions WHERE id=${actor.session_id}`;
+      res.setHeader("Set-Cookie", "aw_reviewer_session=; HttpOnly; Secure; SameSite=Strict; Path=/api/reviewer; Max-Age=0");
       return response(res, 200, { ok: true });
     }
     const company = String(body.companyId || "");
