@@ -21,7 +21,7 @@ const fakeSql=async(strings,...values)=>{
   if(/INSERT INTO wf_sessions/.test(query)){session={id:values[0],user_id:values[1],token_hash:values[2],expires_at:values[3]};return [];}
   if(/SELECT u.id,u.email,u.role,u.status,s.id session_id/.test(query))return session?[{id:REVIEWER,email:user.email,role:"support",status:"active",session_id:session.id}]:[];
   if(/SELECT m.company_id,r.permissions/.test(query))return allowScope?[{company_id:"co-a",permissions:["training.review","training.assessment.review"]}]:[];
-  if(/SELECT a.id,a.name,a.role,a.department,a.status,p.profile_json FROM wf_agents a/.test(query)){
+  if(/SELECT a.id,a.name,a.role,a.department,p.profile_json FROM wf_agents a/.test(query)){
     const agent={id:"e1",name:"ليلى",role:"دعم العملاء العربي",department:"الدعم",status:"active"};
     const plan=buildTrainingPlan(agent);
     const rubric={score:100,criteria:["technical_accuracy","procedure","evidence","privacy_safety"].map(id=>({id,score:100}))};
