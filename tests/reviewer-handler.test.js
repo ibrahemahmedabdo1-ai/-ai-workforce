@@ -29,7 +29,7 @@ const fakeSql=async(strings,...values)=>{
     const moduleCompletions=plan.modules.map((m,i)=>({moduleId:m.id,status:"passed",reviewedBy:REVIEWER,reviewedAt:"2026-12-18T00:00:00Z",reviewer,rubric,evidence:{taskId:"t"+i,runId:"r"+i,evidenceCount:1}}));
     return [{...agent,profile_json:{training:{plan,moduleCompletions}}}];
   }
-  if(/SELECT a.id,a.name,a.role,a.department,a.status[\s\n]+FROM wf_agents a/.test(query))return [{id:"e1",name:"ليلى",role:"دعم العملاء العربي",department:"الدعم",status:"active"}];
+  if(/SELECT a.id,a.name,a.role,a.department,a.status/.test(query))return [{id:"e1",name:"ليلى",role:"دعم العملاء العربي",department:"الدعم",status:"active"}];
   if(/SELECT t.id AS task_id/.test(query))return [{task_id:"task-1",title:"تدريب M01",description:"مهمة",run_id:"run-1",finished_at:"2026-12-18T00:00:00Z"}];
   if(/DELETE FROM wf_sessions/.test(query)){session=null;return [];}
   throw new Error("unexpected SQL: "+query);
