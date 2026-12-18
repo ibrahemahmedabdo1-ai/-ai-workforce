@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTrainingPlan, evaluateTrainingAssessment, getTrainingProgress, selectTrainingTrack } from "../api/_lib/training.js";
+import { buildTrainingPlan, buildTrainingCases, evaluateTrainingAssessment, getTrainingProgress, selectTrainingTrack } from "../api/_lib/training.js";
 
 test("selects a finance-specific curriculum from department or role", () => {
   assert.equal(selectTrainingTrack({ department: "المالية" }).name, "المدفوعات والمطابقة المالية");
@@ -16,6 +16,22 @@ test("builds a complete role plan with five weighted assessment criteria", () =>
   assert.ok(plan.boundaries.some(line => line.includes("رموز OTP")));
 });
 
+test("every OTPProvider role receives three synthetic cases with reviewer-only expected outcomes", () => {
+  const roles = [
+    { role: "تشغيل OTP", expected: "OTP-CASE-01" },
+    { role: "المدفوعات", expected: "FIN-CASE-01" },
+    { role: "دعم العملاء العربي", expected: "ML-CASE-01" },
+    { role: "مطور Backend وواجهات API", expected: "ENG-CASE-01" },
+    { role: "التسويق والمبيعات", expected: "MKT-CASE-01" }
+  ];
+  for (const item of roles) {
+    const plan = buildTrainingPlan(item);
+    const cases = buildTrainingCases(item, plan.modules[0]);
+    assert.equal(cases.length, 3, item.role);
+    assert.equal(cases[0].id, item.expected, item.role);
+    assert.ok(cases.every(x => x.input.length >= 20 && x.expected.length >= 20), item.role);
+  }
+});
 test("unknown roles receive a safe general curriculum", () => {
   const plan = buildTrainingPlan({ role: "Specialist" });
   assert.equal(plan.track, "المسار العام");
