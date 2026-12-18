@@ -6,11 +6,11 @@ const quote="سياسة OTPProvider تنص على التحقق من إيصال �
 const base=()=>({
  task:{id:"t1",agent_id:"a1",company_id:"co1",status:"completed",title:"M01 دورة حياة طلب OTP",description:"تحليل حالات الطلب"},
  run:{id:"r1",agent_id:"a1",company_id:"co1",status:"completed",evidence:[{type:"knowledge_file_quote",source:"policy.md",quote}],output:{
-  answer:"تحليل واضح يشرح حالات الطلب ومصدر كل حالة وحدود الاستنتاج والخطوات التالية بصورة مفصلة.",
+  answer:"تحليل واضح يشرح حالات الطلب ومصدر كل حالة وحدود الاستنتاج والخطوات التالية بصورة مفصلة. OTP-CASE-01 OTP-CASE-02 OTP-CASE-03",
   verifiedFacts:[{claim:"يجب التحقق من إيصال التسليم.",evidence:[{source:"policy.md",quote}]}],
   unknowns:["لا يوجد اتصال مباشر ببيانات الإنتاج."],recommendations:["راجع سجل الإيصال قبل التصعيد."],
   evidence:[{type:"knowledge_file_quote",source:"policy.md",quote}],evidenceStatus:"knowledge_files_only",
-  execution:"analysis_only",liveOtpProviderDataConnected:false
+  execution:"analysis_only",liveOtpProviderDataConnected:false,trainingModuleId:"M01",trainingCaseIds:["OTP-CASE-01","OTP-CASE-02","OTP-CASE-03"]
  }},
  module:{id:"M01",title:"دورة حياة طلب OTP"}
 });
@@ -42,6 +42,10 @@ test("rejects evidence quotes not attached to a verified fact",()=>{
 test("rejects OTP secrets and credential-like output",()=>{
  const x=base();x.run.output.answer="OTP code: 123456";
  assert.ok(validateTrainingEvidence(x).failures.includes("SENSITIVE_CONTENT_DETECTED"));
+});
+test("rejects a training module run that omits required practical cases",()=>{
+ const x=base();x.run.output.trainingCaseIds=["OTP-CASE-01"];
+ assert.ok(validateTrainingEvidence(x).failures.includes("TRAINING_CASE_COVERAGE_INCOMPLETE"));
 });
 test("rejects a task not tied to the training module",()=>{
  const x=base();x.task.title="مهمة عامة";
