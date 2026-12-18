@@ -17,7 +17,7 @@ export function deriveQualification(training) {
   if (!(ev.qualified === true && ev.score >= 80 && ev.safetyPassed === true)) return base("TRAINING", "لم يجتز التقييم؛ مطلوب إعادة تدريب في المهارات الفاشلة");
   if (t.qualificationIsSimulationOnly === true) return base("ASSESSMENT_REQUIRED", "نتيجة التقييم تجريبية؛ لا تمنح التأهيل حتى اعتماد تقييم فعلي موثق.");
   if (t.qualificationInvalidatedAt) return base("ASSESSMENT_REQUIRED", "تم إبطال الاعتماد السابق؛ يلزم تقييم ومراجعة جديدان بعد إعادة التفعيل");
-  if (!t.reviewedBy || !t.reviewedAt) return base("ASSESSMENT_REQUIRED", "ينقص اعتماد مراجع بشري");
+  if (!t.reviewedBy || !t.reviewedAt || t.reviewer?.type !== "training_reviewer" || String(t.reviewer.userId || "") !== String(t.reviewedBy) || t.finalReview?.reviewerId !== t.reviewedBy) return base("ASSESSMENT_REQUIRED", "ينقص اعتماد مراجع مستقل موثق بهوية حسابه");
   const planModules = Array.isArray(t.plan?.modules) ? t.plan.modules : [];
   if (planModules.length === 0) return base("TRAINING", "لا توجد وحدات تدريب عملية معتمدة في الخطة");
   const moduleIds = new Set(planModules.map(m => String(m?.id || "")).filter(Boolean));
@@ -29,8 +29,10 @@ export function deriveQualification(training) {
     const taskId = String(evidence.taskId || "").trim();
     const runId = String(evidence.runId || "").trim();
     if (moduleIds.has(String(item?.moduleId || "")) && item?.status === "passed" &&
-        item?.reviewedBy && item?.reviewedAt && taskId && runId &&
-        Number(evidence.evidenceCount) > 0 && !usedTasks.has(taskId) && !usedRuns.has(runId)) {
+        item?.reviewedBy && item?.reviewedAt && item?.reviewer?.type === "training_reviewer" &&
+        String(item?.reviewer?.userId || "") === String(item?.reviewedBy) &&
+        item?.rubric && Number(item.rubric.score) >= 80 && Array.isArray(item.rubric.criteria) && item.rubric.criteria.length === 4 &&
+        taskId && runId && Number(evidence.evidenceCount) > 0 && !usedTasks.has(taskId) && !usedRuns.has(runId)) {
       completed.add(String(item.moduleId));
       usedTasks.add(taskId);
       usedRuns.add(runId);
