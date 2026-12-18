@@ -40,6 +40,19 @@ test("3c. per-call timeout and budget handed to the model respect the limits", a
   const seen = []; await run([(o) => { seen.push(o); return { ok: true, answer: good([goodFact]), model: "m1" }; }]);
   assert.ok(seen[0].requestTimeoutMs <= TRAINING_RUN_LIMITS.requestTimeoutMs && seen[0].requestTimeoutMs >= 15000); assert.ok(seen[0].totalBudgetMs <= TRAINING_RUN_LIMITS.totalBudgetMs); assert.ok(TRAINING_RUN_LIMITS.totalBudgetMs < 60000 - 8000);
 });
+
+test("3d. fallback models are called one at a time and each timeout is bounded", async () => {
+  const seen = [];
+  const r = await run([
+    (opts) => { seen.push(opts); return { ok: false, kind: "timeout" }; },
+    (opts) => { seen.push(opts); return { ok: false, kind: "busy" }; },
+    (opts) => { seen.push(opts); return { ok: true, answer: good([goodFact]), model: "m2" }; }
+  ]);
+  assert.equal(r.ok, true);
+  assert.deepEqual(seen.map(x => x.models), [["m1"], ["m2"], ["m2"]]);
+  assert.ok(seen.every(x => x.requestTimeoutMs <= 15000 && x.totalBudgetMs <= TRAINING_RUN_LIMITS.totalBudgetMs));
+  assert.deepEqual(r.attempts.map(x => x.model), ["m1", "m2", "m2"]);
+});
 test("4. the same quote used twice produces ONE evidence artifact (no duplicate evidence)", async () => {
   const r = await run([{ ok: true, answer: good([goodFact, { claim: "Accepted غير كافٍ للتأكيد", evidence: [{ source: FILE, quote: Q1L }] }]), model: "m1" }]);
   assert.equal(r.output.verifiedFacts.length, 2); assert.equal(r.evidence.length, 1);
