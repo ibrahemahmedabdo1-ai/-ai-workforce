@@ -22,7 +22,7 @@ const sendAudit = (sql, company, owner, actorType, event, resource, id, details 
 function response(res, status, body) { return res.status(status).json(body); }
 const employeeOutputText = output => [
   String(output?.answer || ""),
-  ...(Array.isArray(output?.verifiedFacts) ? output.verifiedFacts.map(x => String(x?.claim || "")) : []),
+  ...(Array.isArray(output?.verifiedFacts) ? output.verifiedFacts.flatMap(x => [String(x?.claim || ""), ...(Array.isArray(x?.evidence) ? x.evidence.map(q => String(q?.quote || "")) : [])]) : []),
   ...(Array.isArray(output?.unknowns) ? output.unknowns.map(String) : [])
 ].join("\n");
 function rubricPrompt({ reviewerName, reviewerRole, agent, module, evidence, rubric }) {
