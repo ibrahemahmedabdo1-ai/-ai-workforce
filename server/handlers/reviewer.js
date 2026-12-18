@@ -136,7 +136,7 @@ export default async function handler(req, res) {
         module
       });
       if (!evidenceCheck.ok) return response(res, 409, { ok: false, error: "TRAINING_EVIDENCE_QUALITY_FAILED", checks: evidenceCheck.checks, failures: evidenceCheck.failures });
-      const rubric = evaluateModuleRubric(body.rubric);
+      const rubric = evaluateModuleRubric(body.rubric, module);
       const evidence = proof[0].evidence;
       const evidenceCount = Array.isArray(evidence) ? evidence.length : (evidence && typeof evidence === "object" ? Object.keys(evidence).length : 0);
       if (!rubric.passed) {
