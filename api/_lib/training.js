@@ -231,7 +231,7 @@ export function getTrainingProgress(training = {}, plan = null) {
    Boolean(item?.reviewedBy)&&Boolean(item?.reviewedAt)&&
    ((item?.reviewer?.type==="training_reviewer"&&String(item?.reviewer?.userId||"")===String(item?.reviewedBy))||(item?.reviewer?.type==="ai_training_reviewer"&&String(item?.reviewer?.agentId||"")===String(item?.reviewedBy)))&&
    Boolean(item?.rubric&&Number(item.rubric.score)>=80&&Array.isArray(item.rubric.criteria)&&item.rubric.criteria.length===4)&&
-   Boolean(evidence&&String(evidence.taskId||"").trim()&&String(evidence.runId||"").trim()&&Number(evidence.evidenceCount)>0);
+   Boolean(evidence&&String(evidence.taskId||"").trim()&&String(evidence.runId||"").trim()&&Number(evidence.evidenceCount)>0&&Array.isArray(evidence.trainingCaseIds)&&evidence.trainingCaseIds.length===3);
   const taskKey=valid?String(evidence.taskId).trim():"";
   const runKey=valid?String(evidence.runId).trim():"";
   if(valid&&!usedTasks.has(taskKey)&&!usedRuns.has(runKey)){verified.set(String(item.moduleId),item);usedTasks.add(taskKey);usedRuns.add(runKey);}
