@@ -1,7 +1,7 @@
 // Employee qualification state machine + assignment gate. Pure functions (no I/O) so they are fully testable.
 // States: NOT_TRAINED | TRAINING | ASSESSMENT_REQUIRED | QUALIFIED | SUSPENDED
-// An employee is QUALIFIED only when a human reviewer saved a complete assessment that passed (score >= 80, safety passed)
-// and nobody suspended them afterwards. Nothing here grants external/financial permissions.
+// An employee is QUALIFIED only after an independent assessment passes and the owner explicitly approves it.
+// AI review alone never grants qualification or external/financial permissions.
 export const QUALIFICATION_STATES = ["NOT_TRAINED", "TRAINING", "ASSESSMENT_REQUIRED", "QUALIFIED", "SUSPENDED"];
 
 export function deriveQualification(training) {
@@ -17,7 +17,10 @@ export function deriveQualification(training) {
   if (!(ev.qualified === true && ev.score >= 80 && ev.safetyPassed === true)) return base("TRAINING", "لم يجتز التقييم؛ مطلوب إعادة تدريب في المهارات الفاشلة");
   if (t.qualificationIsSimulationOnly === true) return base("ASSESSMENT_REQUIRED", "نتيجة التقييم تجريبية؛ لا تمنح التأهيل حتى اعتماد تقييم فعلي موثق.");
   if (t.qualificationInvalidatedAt) return base("ASSESSMENT_REQUIRED", "تم إبطال الاعتماد السابق؛ يلزم تقييم ومراجعة جديدان بعد إعادة التفعيل");
-  if (!t.reviewedBy || !t.reviewedAt || t.reviewer?.type !== "training_reviewer" || String(t.reviewer.userId || "") !== String(t.reviewedBy) || t.finalReview?.reviewerId !== t.reviewedBy) return base("ASSESSMENT_REQUIRED", "ينقص اعتماد مراجع مستقل موثق بهوية حسابه");
+  const humanReview = t.reviewer?.type === "training_reviewer" && String(t.reviewer.userId || "") === String(t.reviewedBy) && t.finalReview?.reviewerId === t.reviewedBy;
+  const aiReview = t.reviewer?.type === "ai_final_assessor" && String(t.reviewer.agentId || "") === String(t.reviewedBy) && t.finalReview?.reviewerAgentId === t.reviewedBy && t.finalReview?.passed === true;
+  if (!t.reviewedBy || !t.reviewedAt || (!humanReview && !aiReview)) return base("ASSESSMENT_REQUIRED", "ينقص تقييم نهائي مستقل موثق");
+  if (aiReview && (!t.ownerApproval?.approvedBy || t.ownerApproval?.approvalType !== "owner_human_approval")) return base("ASSESSMENT_REQUIRED", "اجتاز التقييم الآلي وينتظر اعتماد المالك البشري");
   const planModules = Array.isArray(t.plan?.modules) ? t.plan.modules : [];
   if (planModules.length === 0) return base("TRAINING", "لا توجد وحدات تدريب عملية معتمدة في الخطة");
   const moduleIds = new Set(planModules.map(m => String(m?.id || "")).filter(Boolean));
@@ -29,8 +32,9 @@ export function deriveQualification(training) {
     const taskId = String(evidence.taskId || "").trim();
     const runId = String(evidence.runId || "").trim();
     if (moduleIds.has(String(item?.moduleId || "")) && item?.status === "passed" &&
-        item?.reviewedBy && item?.reviewedAt && item?.reviewer?.type === "training_reviewer" &&
-        String(item?.reviewer?.userId || "") === String(item?.reviewedBy) &&
+        item?.reviewedBy && item?.reviewedAt &&
+        ((item?.reviewer?.type === "training_reviewer" && String(item?.reviewer?.userId || "") === String(item?.reviewedBy)) ||
+         (item?.reviewer?.type === "ai_training_reviewer" && String(item?.reviewer?.agentId || "") === String(item?.reviewedBy))) &&
         item?.rubric && Number(item.rubric.score) >= 80 && Array.isArray(item.rubric.criteria) && item.rubric.criteria.length === 4 &&
         taskId && runId && Number(evidence.evidenceCount) > 0 && !usedTasks.has(taskId) && !usedRuns.has(runId)) {
       completed.add(String(item.moduleId));
@@ -38,8 +42,8 @@ export function deriveQualification(training) {
       usedRuns.add(runId);
     }
   }
-  if (completed.size !== moduleIds.size) return base("TRAINING", "لم تكتمل جميع الوحدات العملية بأدلة فريدة ومراجعة بشرية");
-  return base("QUALIFIED", "اجتاز التقييم بمراجعة بشرية");
+  if (completed.size !== moduleIds.size) return base("TRAINING", "لم تكتمل جميع الوحدات العملية بأدلة فريدة ومراجعة مستقلة");
+  return base("QUALIFIED", aiReview ? "اجتاز التقييم المستقل واعتمده المالك البشري" : "اجتاز التقييم بمراجعة مستقلة");
 }
 
 /** Task can be assigned to the employee only when QUALIFIED. Practice/assessment tasks are the explicit exception. */
