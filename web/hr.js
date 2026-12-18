@@ -20,7 +20,7 @@
       <div class="toolbar"><div><h2>الموارد البشرية — Code Empire</h2><p>ملفات تعريف وسير افتراضية لوكلاء الذكاء الاصطناعي، مع درجات وميزانيات وسجل ترقيات.</p></div><button class="secondary" id="hrRefresh">تحديث القائمة</button></div>
       <div class="notice">تنبيه: هذه شخصيات اصطناعية وليست موظفين بشريين. الصور المرفوعة تمثيلية لملفات وكلاء الذكاء الاصطناعي ولا تثبت هوية موظفين بشريين. العمر والجنسية والتعليم والخبرة بيانات تمثيلية وليست هويات أو شهادات حقيقية. المبالغ ميزانيات تشغيل افتراضية وليست رواتب مدفوعة.</div>
       <section class="hr-qualification panel"><div class="toolbar"><div><h3>حالة التأهيل التشغيلي</h3><p>التأهيل يفتح إسناد المهام التشغيلية فقط بعد تقييم موثق؛ ولا يمنح صلاحيات مالية أو خارجية.</p></div><button class="secondary" id="hrQualificationRefresh">تحديث التأهيل</button></div><div id="hrQualificationStats" class="hr-stats"></div><div id="hrQualificationGrid" class="hr-qualification-grid"><div class="panel empty">جارٍ تحميل حالات التأهيل...</div></div></section>
-      <section class="hr-alerts panel"><div class="toolbar"><div><h3>التنبيهات التشغيلية</h3><p>تُحسب من سجلات قاعدة البيانات الفعلية فقط؛ لا تنبيهات تقديرية.</p></div><button class="secondary" id="hrAlertsRefresh">تحديث التنبيهات</button></div><div id="hrAlertsStats" class="hr-stats"></div><div id="hrAlertsList" class="hr-alerts-list"><div class="panel empty">جارٍ تحميل التنبيهات...</div></div></section>
+      <section class="hr-alerts panel"><div class="toolbar"><div><h3>التنبيهات التشغيلية</h3><p>تُحسب من سجلات قاعدة البيانات الفعلية فقط؛ لا تنبيهات تقديرية.</p></div><button class="secondary" id="hrAlertsRefresh">تحديث التنبيهات</button></div><div id="hrAlertsStats" class="hr-stats"></div><div id="hrAlertsList" class="hr-alerts-list"><div class="panel empty">جارٍ تحميل التنبيهات...</div></div></section><section class="panel"><h3>حساب مراجع تدريب مستقل</h3><p>ينشئ حسابًا منفصلًا بصلاحية مراجعة التدريب للشركة المحددة فقط. لا تُنشأ أسماء شكلية؛ أدخل بريد الشخص الفعلي وكلمة مرور قوية.</p><form id="createTrainingReviewer"><div class="hr-fields"><label class="hr-field"><span>بريد المراجع</span><input name="email" type="email" maxlength="254" required></label><label class="hr-field"><span>كلمة مرور مؤقتة (14 حرفًا على الأقل)</span><input name="password" type="password" minlength="14" maxlength="200" required></label></div><button class="primary" type="submit">إنشاء حساب المراجع لهذه الشركة</button><span id="reviewerCreateStatus" class="agent-status"></span></form></section>
       <div class="hr-stats" id="hrStats"></div>
       <div class="hr-company-tree" id="hrCompanyTree"><div class="panel empty">جارٍ تحميل الشركات والمشروعات الفعلية...</div></div>
       <div class="hr-filters"><input id="hrSearch" placeholder="ابحث بالاسم أو الدور أو المهارات"><select id="hrDepartment"><option value="all">كل الأقسام</option></select></div>
@@ -114,6 +114,17 @@
     btn.disabled=true;
     try{await api(action==="suspend"?"training.suspend":"training.reinstate",{agentId,...(action==="suspend"?{reason}:{})});await refreshQualification();}
     catch(err){alert(err.message);btn.disabled=false}
+  });
+  $("#createTrainingReviewer")?.addEventListener("submit",async e=>{
+    e.preventDefault();const f=new FormData(e.currentTarget),status=$("#reviewerCreateStatus"),button=e.currentTarget.querySelector("button[type=submit]");
+    button.disabled=true;status.textContent="جارٍ إنشاء حساب مستقل...";
+    try{
+      const r=await fetch(location.origin+"/api/reviewer",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":code()},body:JSON.stringify({action:"reviewer.create",email:String(f.get("email")||""),password:String(f.get("password")||""),companyIds:[company()]})});
+      const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر إنشاء الحساب.");
+      status.textContent="تم إنشاء حساب المراجع "+d.reviewer.email+" لهذه الشركة. أرسل بيانات الدخول إليه عبر قناة آمنة.";
+      e.currentTarget.reset();
+    }catch(err){status.textContent=err.message}
+    finally{button.disabled=false}
   });
   $("#hrQualificationRefresh").onclick=refreshQualification;
   $("#hrAlertsRefresh").onclick=refreshAlerts;
