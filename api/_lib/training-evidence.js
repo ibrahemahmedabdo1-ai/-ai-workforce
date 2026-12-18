@@ -17,7 +17,7 @@ export function validateTrainingEvidence({task={},run={},module={}}={}) {
  const output=run.output&&typeof run.output==="object"&&!Array.isArray(run.output)?run.output:null;
  if(!output)failures.push("OUTPUT_NOT_STRUCTURED");
  if(output){
-  const moduleMatch=String(task.title||"").match(/M\\d{2}/i);
+  const moduleMatch=String(task.title||"").match(/M\d{2}/i);
   if(moduleMatch){
    const moduleId=moduleMatch[0].toUpperCase();
    const caseIds=Array.isArray(output.trainingCaseIds)?output.trainingCaseIds.map(x=>clean(x)):[];
