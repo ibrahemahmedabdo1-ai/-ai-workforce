@@ -74,7 +74,8 @@ export default async function handler(req, res) {
           previous.reviewer?.type !== "ai_final_assessor" || previous.reviewer?.agentId !== FINAL)
         return response(res, 409, { ok: false, error: "AI_FINAL_REVIEW_NOT_PASSED", progress });
       const practicalIds = new Set((previous.moduleCompletions || []).map(x => x?.reviewer?.agentId).filter(Boolean));
-      if (practicalIds.has(FINAL)) return response(res, 403, { ok: false, error: "FINAL_REVIEWER_NOT_INDEPENDENT" });
+      if (practicalIds.size !== 1 || !practicalIds.has(PRACTICAL) || practicalIds.has(FINAL))
+        return response(res, 403, { ok: false, error: "FINAL_REVIEWER_NOT_INDEPENDENT", message:"يجب أن تكون كل الوحدات مراجعة بواسطة مراجع التدريب العملي المحدد قبل التقييم النهائي." });
       const approval = { approvedBy: owner, approvedAt: new Date().toISOString(), approvalType: "owner_human_approval" };
       const training = { ...previous, qualificationIsSimulationOnly: false, ownerApproval: approval };
       await sql`UPDATE wf_agent_profiles SET profile_json=jsonb_set(COALESCE(profile_json,'{}'::jsonb),'{training}',${JSON.stringify(training)}::jsonb),updated_at=now()
@@ -163,7 +164,7 @@ export default async function handler(req, res) {
       return response(res,409,{ok:false,error:"ALL_MODULES_MUST_PASS_FIRST",progress});
     const practicalIds = new Set((previous.moduleCompletions||[]).map(x=>x?.reviewer?.agentId).filter(Boolean));
     if (practicalIds.has(reviewerId)) return response(res,403,{ok:false,error:"FINAL_REVIEWER_MUST_BE_INDEPENDENT"});
-    const completionRows = await sql`SELECT c->>'moduleId' AS module_id,c->'rubric' AS rubric,c->'evidence' AS evidence,
+    const completionRows = await sql`SELECT c->>'moduleId' AS module_id,c->'rubric' AS rubric,c->'evidence' AS evidence,c->'reviewer'->>'agentId' AS reviewer_agent_id,
         t.title AS task_title,t.description AS task_description,r.output AS run_output,r.evidence AS run_evidence,
         t.status AS task_status,r.status AS run_status
       FROM wf_agent_profiles p
@@ -172,6 +173,8 @@ export default async function handler(req, res) {
       JOIN wf_runs r ON r.id=c->'evidence'->>'runId' AND r.task_id=t.id AND r.company_id=t.company_id AND r.agent_id=t.agent_id
       WHERE p.agent_id=${agentId} AND p.company_id=${company} AND t.status='completed' AND r.status='completed'`;
     const ids = completionRows.map(x=>String(x.module_id));
+    if (completionRows.some(x=>x.reviewer_agent_id!==PRACTICAL))
+      return response(res,403,{ok:false,error:"PRACTICAL_REVIEWER_REQUIRED"});
     if (new Set(ids).size !== plan.modules.length || completionRows.length !== plan.modules.length || plan.modules.some(m=>!ids.includes(m.id)))
       return response(res,409,{ok:false,error:"MODULE_REVIEW_SET_INCOMPLETE"});
     const evidence = { employee:{name:employee.name,role:employee.role,department:employee.department}, plan,
