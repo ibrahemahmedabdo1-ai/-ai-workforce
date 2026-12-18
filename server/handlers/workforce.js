@@ -47,7 +47,7 @@ export default async function handler(req,res){
     sql`SELECT ev.id,ev.actor_id,ev.actor_type,ev.event_type,ev.resource_type,ev.resource_id,ev.details,ev.created_at,COALESCE(t.agent_id,CASE WHEN ev.actor_type='agent' THEN ev.actor_id ELSE NULL END) AS agent_id FROM wf_audit_events ev LEFT JOIN wf_tasks t ON ev.resource_type='task' AND t.id=ev.resource_id AND t.company_id=ev.company_id WHERE ev.company_id=${company} AND ev.resource_type IN ('agent','task','run','training') ORDER BY ev.created_at DESC LIMIT 250`
    ]);
    const taskByAgent=new Map(tasks.map(x=>[x.agent_id,x])),runByAgent=new Map(runs.map(x=>[x.agent_id,x]));
-   const enriched=agents.map(a=>{const t=taskByAgent.get(a.id),r=runByAgent.get(a.id);return {...a,task_title:t?.title||null,task_status:t?.status||null,last_run_status:r?.status||null,last_activity:r?.finished_at||r?.created_at||t?.updated_at||t?.created_at||null,queued_count:t?.queued_count||0}});
+   const enriched=agents.map(a=>{const t=taskByAgent.get(a.id),r=runByAgent.get(a.id);return {...a,task_title:t?.title||null,task_status:t?.status||null,last_run_status:r?.status||null,last_activity:r?.finished_at||r?.created_at||t?.created_at||null,queued_count:t?.queued_count||0}});
    const agentIds=new Set(agents.map(a=>a.id));
    return res.status(200).json({ok:true,companyId:company,agents:enriched,events:events.filter(e=>agentIds.has(e.agent_id)||agentIds.has(e.actor_id)||agentIds.has(e.resource_id)).slice(0,200),serverTime:new Date().toISOString()});
   }
