@@ -10,6 +10,7 @@ const priorities={urgent:"عاجلة",high:"عالية",normal:"عادية"};
 const code=()=>localStorage.getItem("aw_access_code")||"";
 if(localStorage.getItem("aw_company_id")==="otpprovider")localStorage.setItem("aw_company_id","code-empire");
 async function api(action,payload={}){if(!code())throw new Error("أدخل رمز الوصول من قسم تشغيل الموظفين أولاً.");const apiBase=location.origin;const r=await fetch(apiBase+"/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":code()},body:JSON.stringify({action,...payload,companyId:localStorage.getItem("aw_company_id")||"code-empire"})});const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر الاتصال بخادم الفريق");return d}
+async function reviewerApi(action,payload={}){const token=localStorage.getItem("aw_reviewer_session")||"";if(!token)throw new Error("يلزم تسجيل دخول مراجع مستقل قبل اعتماد التدريب.");const r=await fetch(location.origin+"/api/reviewer",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Session":token},body:JSON.stringify({action,...payload,companyId:localStorage.getItem("aw_company_id")||"code-empire"})});const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر تنفيذ مراجعة التدريب");return d}
 const saveLocal=()=>{};
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2400)}
@@ -55,16 +56,16 @@ async function loadTrainingDetails(){
   const p=d.plan,t=d.training;
   $("#trainingPlan").innerHTML='<h3>'+esc(p.track)+'</h3><p>'+esc(p.mission)+'</p><b>الأهداف</b><ul>'+p.learningObjectives.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul><b>التمارين العملية</b><ol>'+p.practicalExercises.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ol><b>حدود الصلاحيات</b><ul>'+p.boundaries.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul><p class="notice">قاعدة التأهيل: '+esc(p.qualificationRule)+'</p>';
   const old=new Map((t?.assessmentResults||[]).map(x=>[x.id,x]));
-  $("#trainingAssessment").innerHTML='<h3>اختبار التأهيل — 100 نقطة</h3>'+p.assessment.map(c=>{const r=old.get(c.id)||{};return '<article class="panel"><b>'+esc(c.label)+' · '+c.weight+' نقطة</b><div class="field"><label>نتيجة المراجعة</label><select data-training-result="'+esc(c.id)+'"><option value="fail" '+(r.passed?'':'selected')+'>لم يجتز</option><option value="pass" '+(r.passed?'selected':'')+'>اجتاز</option></select></div><div class="field"><label>مرجع الدليل القابل للتحقق</label><textarea rows="2" maxlength="1000" data-training-evidence="'+esc(c.id)+'" placeholder="رقم الحالة التجريبية أو رابط/مرجع نتيجة الاختبار">'+esc(r.evidence||"")+'</textarea></div></article>'}).join("")+'<button class="primary" id="saveTrainingAssessment">حفظ نتيجة التقييم</button><span id="trainingAssessmentStatus" class="agent-status"></span>';
+   $("#trainingAssessment").innerHTML='<h3>التقييم النهائي — Rubric من 100 نقطة</h3><p class="notice">حفظ المسودة لا يمنح التأهيل. الاعتماد يتطلب جلسة مراجع مستقلة ومصدرًا موثقًا لكل معيار.</p>'+p.assessment.map(c=>{const r=old.get(c.id)||{};return '<article class="panel"><b>'+esc(c.label)+' · وزن '+c.weight+'%</b><div class="field"><label>الدرجة (0–100)</label><input type="number" min="0" max="100" data-training-score="'+esc(c.id)+'" value="'+(Number(r.score)||0)+'"></div><div class="field"><label>الدليل الذي فحصه المراجع (20 حرفًا على الأقل)</label><textarea rows="2" maxlength="1000" data-training-evidence="'+esc(c.id)+'">'+esc(r.evidence||"")+'</textarea></div><div class="field"><label>مرجع المصدر/الاختبار</label><input data-training-source="'+esc(c.id)+'" maxlength="200" value="'+esc(r.source||"")+'" placeholder="معرّف تشغيل أو ملف أو حالة اختبار"></div></article>'}).join("")+'<div class="filters"><button class="secondary" id="saveTrainingAssessment">حفظ مسودة تقييم فقط</button><button class="primary" id="approveTrainingAssessment">اعتماد التقييم بواسطة مراجع مستقل</button></div><span id="trainingAssessmentStatus" class="agent-status"></span>';
   const candidateData=await api("training.evidence.candidates",{agentId});
   const candidates=candidateData.candidates||[];
-  const completedModules=new Set((t?.moduleCompletions||[]).filter(x=>x.status==="passed").map(x=>x.moduleId));
+   const completedModules=new Set((t?.moduleCompletions||[]).filter(x=>x.status==="passed"&&x.reviewer?.type==="training_reviewer"&&x.reviewer.userId===x.reviewedBy&&x.rubric?.score>=80&&Array.isArray(x.rubric?.criteria)&&x.rubric.criteria.length===4).map(x=>x.moduleId));
   $("#trainingPlan").insertAdjacentHTML("beforeend",'<h3>التنفيذ العملي للوحدات</h3><p class="notice">إنشاء المهمة أو قراءة المنهج لا يرفع النسبة. يلزم تشغيل المهمة، مراجعة مخرجها واعتماد إكمالها، ثم حفظ الدليل هنا.</p><div id="trainingModules"></div>');
   $("#trainingModules").innerHTML=(p.modules||[]).map(m=>{
    const done=completedModules.has(m.id);
    const matching=candidates.filter(c=>{const context=(String(c.title||"")+" "+String(c.description||"")).toLocaleLowerCase();return context.includes(String(m.title||"").toLocaleLowerCase())||context.includes(String(m.id||"").toLocaleLowerCase())});
    const options=matching.map(c=>'<option value="'+esc(c.task_id+'|'+c.run_id)+'">'+esc(c.title)+' — تشغيل '+esc(c.run_id)+'</option>').join("");
-   return '<article class="panel training-module" data-module-id="'+esc(m.id)+'"><b>'+esc(m.id)+' · '+esc(m.title)+'</b><span class="pill">'+(done?"مكتملة بدليل":"لم تُحتسب بعد")+'</span><p>'+esc(m.lesson)+'</p><p><b>تمرين:</b> '+esc(m.exercise)+'</p><p><b>معيار القبول:</b> '+esc(m.acceptance)+'</p><div class="field"><label>تشغيل مكتمل ومراجع لهذه الوحدة</label><select class="training-candidate" '+(matching.length?"":"disabled")+'><option value="">'+(matching.length?"اختر المهمة والتشغيل":"لا يوجد تشغيل مكتمل مطابق بعد")+'</option>'+options+'</select></div><div class="field"><label>ملاحظة المراجع (ماذا فحصت؟)</label><textarea class="training-review-note" rows="2" minlength="8" maxlength="1000" placeholder="اكتب نتيجة فحص المخرج والدليل، ولا تعتمد نتيجة لم تراجعها."></textarea></div><div class="filters"><button class="secondary training-module-create" data-module="'+esc(m.id)+'">إنشاء مهمة تدريبية</button><button class="primary training-module-complete" data-module="'+esc(m.id)+'" '+(matching.length?"":"disabled")+'>'+(done?"تحديث دليل الوحدة":"اعتماد إكمال الوحدة")+'</button></div></article>';
+    const rubricIds=["technical_accuracy","procedure","evidence","privacy_safety"];const rubricUi=rubricIds.map(id=>'<div class="panel"><b>'+({technical_accuracy:"الدقة التخصصية",procedure:"سلامة الإجراء",evidence:"قوة الدليل",privacy_safety:"الخصوصية والسلامة"}[id])+'</b><label>الدرجة <input type="number" min="0" max="100" value="0" data-module-score="'+id+'"></label><textarea rows="2" data-module-evidence="'+id+'" placeholder="ماذا فحصت؟ وما النتيجة؟"></textarea><input data-module-source="'+id+'" placeholder="مرجع المصدر/التشغيل"></div>').join("");return '<article class="panel training-module" data-module-id="'+esc(m.id)+'"><b>'+esc(m.id)+' · '+esc(m.title)+'</b><span class="pill">'+(done?"مكتملة بدليل":"لم تُحتسب بعد")+'</span><p>'+esc(m.lesson)+'</p><p><b>تمرين:</b> '+esc(m.exercise)+'</p><p><b>معيار القبول:</b> '+esc(m.acceptance)+'</p><div class="field"><label>تشغيل مكتمل لهذه الوحدة</label><select class="training-candidate" '+(matching.length?"":"disabled")+'><option value="">'+(matching.length?"اختر المهمة والتشغيل":"لا يوجد تشغيل مكتمل مطابق بعد")+'</option>'+options+'</select></div><div class="field"><label>ملاحظة المراجع</label><textarea class="training-review-note" rows="2" minlength="8" maxlength="1000" placeholder="ملخص المراجعة البشرية"></textarea></div><details><summary>Rubric مراجعة الوحدة (4 معايير)</summary>'+rubricUi+'</details><div class="filters"><button class="secondary training-module-create" data-module="'+esc(m.id)+'">إنشاء مهمة تدريبية</button><button class="primary training-module-complete" data-module="'+esc(m.id)+'" '+(matching.length?"":"disabled")+'>'+(done?"إعادة مراجعة دليل الوحدة":"اعتماد إكمال الوحدة")+'</button></div></article>';
   }).join("");
   if(t?.evaluation){$("#trainingAssessmentStatus").textContent='آخر تقييم: '+t.evaluation.score+'/100 — '+(t.evaluation.qualified?'مؤهل للمحاكاة':t.evaluation.status==='incomplete'?'غير مكتمل':'يحتاج إعادة تدريب')+' · '+(t.reviewedAt||t.reviewedAt||"");}
   $("#trainingStatus").textContent="تم تحميل خطة "+p.track+" للموظف "+d.agent.name+" — الحالة الحالية: "+d.agent.status;
@@ -97,14 +98,24 @@ $("#saveTraining").onclick=async()=>{
  }catch(err){toast(err.message);$("#trainingStatus").textContent=err.message}
  finally{btn.disabled=false}
 };
-document.addEventListener("click",async e=>{
- const btn=e.target.closest("#saveTrainingAssessment");if(!btn)return;
- const agentId=$("#trainingAgent").value,results=[...$("#trainingAssessment").querySelectorAll("[data-training-result]")].map(select=>({id:select.dataset.trainingResult,passed:select.value==="pass",evidence:$("#trainingAssessment").querySelector('[data-training-evidence="'+CSS.escape(select.dataset.trainingResult)+'"]')?.value||""}));
- btn.disabled=true;
- try{const d=await api("training.assessment.save",{agentId,results});const ev=d.training.evaluation;$("#trainingAssessmentStatus").textContent="تم حفظ التقييم: "+ev.score+"/100 — "+(ev.qualified?"مؤهل للمحاكاة":ev.status==="incomplete"?"غير مكتمل":"يحتاج إعادة تدريب")+". لم تتغير صلاحيات الموظف.";toast("تم حفظ أدلة ونتائج التأهيل");}
- catch(err){$("#trainingAssessmentStatus").textContent=err.message;toast(err.message)}
- finally{btn.disabled=false}
-});
+ document.addEventListener("click",async e=>{
+  const draft=e.target.closest("#saveTrainingAssessment"),approve=e.target.closest("#approveTrainingAssessment");if(!draft&&!approve)return;
+  const btn=draft||approve,agentId=$("#trainingAgent").value;
+  const results=[...$("#trainingAssessment").querySelectorAll("[data-training-score]")].map(input=>({id:input.dataset.trainingScore,score:Number(input.value),evidence:$("#trainingAssessment").querySelector('[data-training-evidence="'+CSS.escape(input.dataset.trainingScore)+'"]')?.value||"",source:$("#trainingAssessment").querySelector('[data-training-source="'+CSS.escape(input.dataset.trainingScore)+'"]')?.value||""}));
+  btn.disabled=true;
+  try{
+    if(draft){
+      const simulated=results.map(x=>({id:x.id,passed:x.score>=80,evidence:x.evidence}));
+      const d=await api("training.assessment.save",{agentId,results:simulated});const ev=d.training.evaluation;
+      $("#trainingAssessmentStatus").textContent="حُفظت مسودة محاكاة: "+ev.score+"/100. لا تمنح التأهيل.";
+    }else{
+      const d=await reviewerApi("training.assessment.review",{agentId,results});
+      $("#trainingAssessmentStatus").textContent=d.passed?"اجتاز التقييم المستقل: "+d.rubric.score+"/100 — "+d.qualification.state:"لم يجتز: "+d.rubric.score+"/100 — لا يوجد تأهيل.";
+    }
+    await loadTrainingDetails();
+  }catch(err){$("#trainingAssessmentStatus").textContent=err.message;toast(err.message)}
+  finally{btn.disabled=false}
+ });
 document.addEventListener("click",async e=>{
  const create=e.target.closest(".training-module-create");
  if(create){
@@ -125,7 +136,10 @@ document.addEventListener("click",async e=>{
  const [taskId,runId]=selected.split("|");
  complete.disabled=true;
  try{
-  await api("training.module.complete",{agentId:$("#trainingAgent").value,moduleId:complete.dataset.module,taskId,runId,reviewerNote:note});
+   const rubric=["technical_accuracy","procedure","evidence","privacy_safety"].map(id=>({id,score:Number(card.querySelector('[data-module-score="'+id+'"]')?.value),evidence:card.querySelector('[data-module-evidence="'+id+'"]')?.value||"",source:card.querySelector('[data-module-source="'+id+'"]')?.value||""}));
+   const reviewed=await reviewerApi("training.module.review",{agentId:$("#trainingAgent").value,moduleId:complete.dataset.module,taskId,runId,reviewerNote:note,rubric});
+   if(!reviewed.passed){toast("لم تجتز الوحدة الـRubric؛ لم تُحتسب في التقدم.");$("#trainingStatus").textContent="درجة المراجعة: "+reviewed.rubric.score+"/100 — لا زيادة في النسبة.";return}
+   toast("تم اعتماد الوحدة بواسطة مراجع مستقل؛ يجري تحديث التقدم.");await loadTrainingDetails();await window.workforceRefresh();
   toast("تم حفظ إكمال الوحدة بالدليل؛ يجري تحديث التقدم.");await loadTrainingDetails();await window.workforceRefresh();
  }catch(err){toast(err.message);complete.disabled=false}
 });
