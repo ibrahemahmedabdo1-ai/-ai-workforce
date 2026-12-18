@@ -24,7 +24,7 @@
     screen.remove();
     const path=location.pathname.toLowerCase();const files=document.querySelector(".app-shell")?["app.js","office.js","agent.js","hr.js"]:path.endsWith("/team.html")?["team.js"]:path.endsWith("/sara.html")?["sara.js"]:[];
     if(path.endsWith("/sara.html"))files.unshift("image-chat.js");if(files.length&&(document.querySelector(".app-shell")||path.endsWith("/team.html")||path.endsWith("/sara.html")))files.unshift("avatar.js");
-    for(const file of files){const s=document.createElement("script");s.src=file+"?v=20261217-photos-1";s.async=false;document.body.appendChild(s);}
+    for(const file of files){const s=document.createElement("script");s.src=file+"?v=20261218-reviewer-2";s.async=false;document.body.appendChild(s);}
   }
   async function unlock(pin){
     if(!/^\d{4}$/.test(pin)){error.textContent="أدخل 4 أرقام.";return;}
@@ -33,10 +33,10 @@
       await verify(pin);localStorage.setItem(KEY,pin);
       if(reviewerEmail.value.trim()||reviewerPassword.value){
         if(!reviewerEmail.value.trim()||!reviewerPassword.value)throw new Error("أدخل بريد المراجع وكلمة مروره معًا.");
-        const r=await fetch("/api/reviewer",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"reviewer.login",email:reviewerEmail.value.trim(),password:reviewerPassword.value})});
+        const r=await fetch("/api/reviewer",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({action:"reviewer.login",email:reviewerEmail.value.trim(),password:reviewerPassword.value})});
         const d=await r.json().catch(()=>({}));
         if(!r.ok)throw new Error(d.message||d.error||"تعذر تسجيل دخول المراجع.");
-        localStorage.setItem("aw_reviewer_session",d.sessionToken);localStorage.setItem("aw_reviewer_email",d.reviewer.email);
+        localStorage.setItem("aw_reviewer_email",d.reviewer.email);
       }
       loadApp();
     }
