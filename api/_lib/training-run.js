@@ -5,7 +5,7 @@ import { normalizeTrainingOutput } from "./training-output.js";
 // Measured on Preview (2026-12-18): with 5 modules started at once, four model calls each consumed the whole old
 // 16 s budget (8 s per call x 2 models) and failed MODEL_TIMEOUT, while the one call that got through took 2.1 s.
 // The function limit is 60 s (vercel.json), so the budget below leaves ~10 s for database work and the response.
-export const TRAINING_RUN_LIMITS = Object.freeze({ requestTimeoutMs: 20000, totalBudgetMs: 46000, maxAttempts: 3, backoffBaseMs: 600, minRemainingMs: 6000, maxKnowledgeChars: 16000, maxOutputTokens: 1800 });
+export const TRAINING_RUN_LIMITS = Object.freeze({ requestTimeoutMs: 12000, totalBudgetMs: 46000, maxAttempts: 3, backoffBaseMs: 1200, minRemainingMs: 6000, maxKnowledgeChars: 16000, maxOutputTokens: 1800 });
 
 const TRANSIENT_MODEL = new Set(["timeout", "busy", "quota", "empty", "error"]);
 const CORRECTABLE_OUTPUT = new Set(["TRAINING_OUTPUT_INVALID_JSON", "TRAINING_OUTPUT_TOO_SHORT", "TRAINING_UNKNOWNS_REQUIRED", "TRAINING_NO_VERIFIED_FACTS", "TRAINING_FACT_EVIDENCE_REQUIRED", "TRAINING_SOURCE_QUOTE_NOT_VERIFIED", "TRAINING_CASES_INCOMPLETE"]);
@@ -53,8 +53,10 @@ export async function runTrainingGeneration({ generate, buildPrompt, sources, mo
       lastError = "MODEL_" + String(gen.kind).toUpperCase();
       attempts.push({ n, outcome: "model_error", error: lastError, model: selectedModel || undefined, ms: now() - t0 });
       if (!TRANSIENT_MODEL.has(gen.kind)) break;
-      const delay = Math.round(limits.backoffBaseMs * 2 ** (n - 1));
-      if (n < limits.maxAttempts && left() - delay > limits.minRemainingMs) await sleep(delay);
+      // Quota is commonly model-specific: rotate to the next configured model immediately.
+      // Busy/timeout conditions receive exponential backoff to avoid amplifying provider load.
+      const delay = gen.kind === "quota" ? 0 : Math.round(limits.backoffBaseMs * 2 ** (n - 1));
+      if (n < limits.maxAttempts && delay > 0 && left() - delay > limits.minRemainingMs) await sleep(delay);
       continue;
     }
     const norm = normalizeTrainingOutput(gen.answer, sources, { dropUnsupported: true, requiredCaseIds });
