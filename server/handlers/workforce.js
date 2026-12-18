@@ -192,7 +192,8 @@ export default async function handler(req,res){
    const rows=await sql`SELECT a.id,a.name,a.role,a.department,a.status,a.instructions,p.profile_json FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.id=${agentId} AND a.company_id=${company} LIMIT 1`;
    if(!rows.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
    const agent=rows[0],profile=agent.profile_json||{};
-   return res.status(200).json({ok:true,agent:{id:agent.id,name:agent.name,role:agent.role,department:agent.department,status:agent.status,instructions:agent.instructions},plan:buildTrainingPlan(agent),training:profile.training||null,qualification:deriveQualification(profile.training)});
+   const plan=buildTrainingPlan(agent);
+   return res.status(200).json({ok:true,agent:{id:agent.id,name:agent.name,role:agent.role,department:agent.department,status:agent.status,instructions:agent.instructions},plan,training:profile.training||null,qualification:deriveQualification(profile.training),progress:getTrainingProgress(profile.training||{},plan)});
   }
   if(b.action==="training.assessment.save"){
    const agentId=String(b.agentId||""),results=Array.isArray(b.results)?b.results.slice(0,5):[];
