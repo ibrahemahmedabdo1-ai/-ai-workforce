@@ -139,7 +139,7 @@ test("assessment contributes to progress only when complete and owner-reviewed",
   const evaluation = { complete: true, score: 80 };
   const reviewer = { type: "training_reviewer", userId: "reviewer-1" };
   const rubric = { score: 100, criteria: [{id:"technical_accuracy"},{id:"procedure"},{id:"evidence"},{id:"privacy_safety"}] };
-  const moduleCompletions = plan.modules.map(m => ({ moduleId: m.id, status: "passed", reviewedBy: "reviewer-1", reviewedAt: "2026-12-17", reviewer, rubric, evidence: { taskId: "task-" + m.id, runId: "run-" + m.id, evidenceCount: 1 } }));
+  const moduleCompletions = plan.modules.map(m => ({ moduleId: m.id, status: "passed", reviewedBy: "reviewer-1", reviewedAt: "2026-12-17", reviewer, rubric, evidence: { taskId: "task-" + m.id, runId: "run-" + m.id, evidenceCount: 1, trainingCaseIds: ["CASE-A","CASE-B","CASE-C"] } }));
   assert.equal(getTrainingProgress({ evaluation, reviewedBy: "reviewer-1", reviewedAt: "2026-12-17", reviewer, finalReview: { reviewerId: "reviewer-1" } }, plan).assessmentPercent, 0);
   assert.equal(getTrainingProgress({ evaluation, reviewedBy: "reviewer-1", reviewedAt: "2026-12-17", reviewer, finalReview: { reviewerId: "reviewer-1" }, moduleCompletions }, plan).assessmentPercent, 80);
 });
