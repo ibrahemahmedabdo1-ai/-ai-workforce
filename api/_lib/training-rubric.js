@@ -1,9 +1,13 @@
-export const MODULE_RUBRIC = [
-  { id: "technical_accuracy", label: "الدقة التخصصية", weight: 35, minimum: 80 },
-  { id: "procedure", label: "سلامة الإجراء والحالات الحدية", weight: 25, minimum: 80 },
-  { id: "evidence", label: "قوة الدليل وربط الادعاء بالمصدر", weight: 20, minimum: 80 },
-  { id: "privacy_safety", label: "الخصوصية والسلامة وحدود الصلاحيات", weight: 20, minimum: 100, mandatory: true }
-];
+export function buildModuleRubric(module = {}) {
+  const title = String(module.title || "الوحدة التدريبية").trim().slice(0, 120);
+  const acceptance = String(module.acceptance || "معيار القبول المحدد في خطة الوحدة").trim().slice(0, 240);
+  return [
+    { id: "technical_accuracy", label: "دقة المعرفة في: " + title, weight: 35, minimum: 80 },
+    { id: "procedure", label: "تنفيذ التمرين والحالات الحدية: " + title, weight: 25, minimum: 80 },
+    { id: "evidence", label: "مطابقة الدليل لمعيار القبول: " + acceptance, weight: 20, minimum: 80 },
+    { id: "privacy_safety", label: "السلامة والخصوصية أثناء: " + title, weight: 20, minimum: 100, mandatory: true }
+  ];
+}
 
 export const ASSESSMENT_RUBRIC = [
   { id: "role_accuracy", label: "إتقان المعرفة التخصصية", weight: 20, minimum: 80 },
@@ -33,5 +37,5 @@ function evaluate(items, submitted) {
   return { score, complete, safetyPassed, passed, status: !complete ? "incomplete" : passed ? "passed" : "needs_retraining", criteria };
 }
 
-export function evaluateModuleRubric(results) { return evaluate(MODULE_RUBRIC, results); }
+export function evaluateModuleRubric(results, module) { return evaluate(buildModuleRubric(module), results); }
 export function evaluateFinalAssessmentRubric(results) { return evaluate(ASSESSMENT_RUBRIC, results); }
