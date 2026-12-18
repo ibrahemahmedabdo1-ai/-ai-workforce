@@ -201,6 +201,7 @@ export default async function handler(req,res){
    return res.status(200).json({ok:true,training,qualification:deriveQualification(training)});
   }
   if(b.action==="training.module.complete"){
+   return res.status(403).json({ok:false,error:"REVIEWER_SESSION_REQUIRED",message:"اعتماد الوحدات يتطلب جلسة مراجع مستقلة من /api/reviewer."});
    const agentId=String(b.agentId||""),moduleId=String(b.moduleId||""),taskId=String(b.taskId||""),runId=String(b.runId||""),reviewerNote=String(b.reviewerNote||"").trim().slice(0,1000);
    if(!agentId||!moduleId||!taskId||!runId||reviewerNote.length<8)return res.status(400).json({ok:false,error:"TRAINING_EVIDENCE_REQUIRED",message:"يلزم تحديد الموظف والوحدة والمهمة والتشغيل وملاحظة مراجعة لا تقل عن 8 أحرف."});
    const agents=await sql`SELECT id,name,role,department FROM wf_agents WHERE id=${agentId} AND company_id=${company} LIMIT 1`;
