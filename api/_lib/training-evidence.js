@@ -17,6 +17,12 @@ export function validateTrainingEvidence({task={},run={},module={}}={}) {
  const output=run.output&&typeof run.output==="object"&&!Array.isArray(run.output)?run.output:null;
  if(!output)failures.push("OUTPUT_NOT_STRUCTURED");
  if(output){
+  const moduleMatch=String(task.title||"").match(/M\\d{2}/i);
+  if(moduleMatch){
+   const moduleId=moduleMatch[0].toUpperCase();
+   const caseIds=Array.isArray(output.trainingCaseIds)?output.trainingCaseIds.map(x=>clean(x)):[];
+   if(output.trainingModuleId!==moduleId||caseIds.length!==3||caseIds.some(id=>!id||!clean(output.answer).includes(id)))failures.push("TRAINING_CASE_COVERAGE_INCOMPLETE");
+  }
   let bytes=0;try{bytes=Buffer.byteLength(JSON.stringify(output),"utf8")}catch{}
   if(bytes>MAX_OUTPUT_BYTES)failures.push("OUTPUT_TOO_LARGE");
   if(clean(output.execution)!=="analysis_only")failures.push("EXECUTION_MODE_NOT_ALLOWED");
