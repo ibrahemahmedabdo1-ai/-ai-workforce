@@ -145,6 +145,35 @@ document.addEventListener("click",async e=>{
   toast("تم حفظ إكمال الوحدة بالدليل؛ يجري تحديث التقدم.");await loadTrainingDetails();await window.workforceRefresh();
  }catch(err){toast(err.message);complete.disabled=false}
 });
+document.addEventListener("click",async e=>{
+ const review=e.target.closest(".training-module-ai-review");
+ if(review){
+  const card=review.closest(".training-module"),selected=card.querySelector(".training-candidate")?.value;
+  if(!selected){toast("شغّل المهمة التدريبية أولاً واختر التشغيل المكتمل.");return}
+  const [taskId,runId]=selected.split("|");review.disabled=true;
+  try{
+   const d=await aiReviewerApi("training.module.review",{agentId:$("#trainingAgent").value,moduleId:review.dataset.module,taskId,runId});
+   if(!d.passed){$("#trainingStatus").textContent="لم تجتز الوحدة مراجعة AI: "+d.rubric.score+"/100 — لم تُحتسب.";toast("لم تجتز الوحدة؛ لم تُحتسب في التقدم.");}
+   else {$("#trainingStatus").textContent="اجتازت الوحدة مراجعة AI: "+d.rubric.score+"/100.";toast("تم تسجيل مراجعة AI بالأدلة المصدرية.");}
+   await loadTrainingDetails();await window.workforceRefresh();
+  }catch(err){toast(err.message);review.disabled=false}
+  return;
+ }
+ const runFinal=e.target.closest("#runAiFinalAssessment"),approve=e.target.closest("#ownerApproveAiQualification");
+ if(!runFinal&&!approve)return;
+ const btn=runFinal||approve,agentId=$("#trainingAgent").value;btn.disabled=true;
+ try{
+  if(runFinal){
+   const d=await aiReviewerApi("training.assessment.review",{agentId});
+   $("#aiFinalReviewStatus").textContent=d.passed?"اجتاز مراجع التقييم النهائي AI بدرجة "+d.rubric.score+"/100 — ينتظر اعتمادك البشري.":"لم يجتز التقييم النهائي: "+d.rubric.score+"/100 — لا يمنح التأهيل.";
+  }else{
+   const d=await aiReviewerApi("training.owner.approve",{agentId});
+   $("#aiFinalReviewStatus").textContent="تم اعتماد المالك. حالة التأهيل: "+d.qualification.state;
+  }
+  await loadTrainingDetails();await window.workforceRefresh();
+ }catch(err){$("#aiFinalReviewStatus").textContent=err.message;toast(err.message)}
+ finally{btn.disabled=false}
+});
 $("#shiftRefresh")?.addEventListener("click",()=>window.workforceRefresh().catch(err=>toast(err.message)));$("#addTask").onclick=addTask;$("#quickTask").onclick=addTask;$("#addEmployee").onclick=addEmployee;$("#addCompany")?.addEventListener("click",addCompany);$("#addProject")?.addEventListener("click",addProject);$("#orgCompany")?.addEventListener("change",()=>{localStorage.setItem("aw_company_id",$("#orgCompany").value);window.workforceRefresh().catch(e=>toast(e.message))});$("#employeeSearch").oninput=render;$("#employeeFilter").onchange=render;
 $("#taskList").addEventListener("change",async e=>{
  if(!e.target.matches(".task-status"))return;
