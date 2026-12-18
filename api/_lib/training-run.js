@@ -8,7 +8,7 @@ import { normalizeTrainingOutput } from "./training-output.js";
 export const TRAINING_RUN_LIMITS = Object.freeze({ requestTimeoutMs: 20000, totalBudgetMs: 46000, maxAttempts: 3, backoffBaseMs: 600, minRemainingMs: 6000, maxKnowledgeChars: 16000, maxOutputTokens: 1800 });
 
 const TRANSIENT_MODEL = new Set(["timeout", "busy", "quota", "empty", "error"]);
-const CORRECTABLE_OUTPUT = new Set(["TRAINING_OUTPUT_INVALID_JSON", "TRAINING_OUTPUT_TOO_SHORT", "TRAINING_UNKNOWNS_REQUIRED", "TRAINING_NO_VERIFIED_FACTS", "TRAINING_FACT_EVIDENCE_REQUIRED", "TRAINING_SOURCE_QUOTE_NOT_VERIFIED"]);
+const CORRECTABLE_OUTPUT = new Set(["TRAINING_OUTPUT_INVALID_JSON", "TRAINING_OUTPUT_TOO_SHORT", "TRAINING_UNKNOWNS_REQUIRED", "TRAINING_NO_VERIFIED_FACTS", "TRAINING_FACT_EVIDENCE_REQUIRED", "TRAINING_SOURCE_QUOTE_NOT_VERIFIED", "TRAINING_CASES_INCOMPLETE"]);
 
 /** Keeps the context small without dropping relevant material: files sharing words with the task come first, total capped. */
 export function selectKnowledge(files, { task = "", maxChars = TRAINING_RUN_LIMITS.maxKnowledgeChars } = {}) {
@@ -35,7 +35,7 @@ export function knowledgeBlock(sources) { return sources.map(s => "\n\n--- مل�
  * @param buildPrompt (correction:string) => string
  * Returns { ok, output, evidence, model, attempts } or { ok:false, error, attempts }. `attempts` never contains prompts, answers or secrets.
  */
-export async function runTrainingGeneration({ generate, buildPrompt, sources, models, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, limits = TRAINING_RUN_LIMITS }) {
+export async function runTrainingGeneration({ generate, buildPrompt, sources, models, requiredCaseIds = [], sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, limits = TRAINING_RUN_LIMITS }) {
   const started = now(), attempts = [];
   const left = () => limits.totalBudgetMs - (now() - started);
   let correction = "", lastError = "MODEL_ERROR", best = null;
@@ -57,12 +57,12 @@ export async function runTrainingGeneration({ generate, buildPrompt, sources, mo
       if (n < limits.maxAttempts && left() - delay > limits.minRemainingMs) await sleep(delay);
       continue;
     }
-    const norm = normalizeTrainingOutput(gen.answer, sources, { dropUnsupported: true });
+    const norm = normalizeTrainingOutput(gen.answer, sources, { dropUnsupported: true, requiredCaseIds });
     if (!norm.ok) {
       lastError = norm.error;
       attempts.push({ n, outcome: "output_rejected", error: norm.error, model: gen.model || selectedModel, ms: now() - t0, rejected: (norm.rejectedClaims || []).length });
       if (!CORRECTABLE_OUTPUT.has(norm.error)) break;
-      correction = "المحاولة السابقة رُفضت بسبب: " + norm.error + ". أعد الإخراج بـ JSON صالح فقط، وكل quote اقتباس حرفي متصل من ملف المعرفة (20 حرفًا فأكثر) واسم الملف في source حرفيًا. ضع أي معلومة غير مدعومة في unknowns.";
+      correction = "المحاولة السابقة رُفضت بسبب: " + norm.error + (norm.missingCaseIds?.length ? "؛ يجب الإجابة صراحة عن الحالات: " + norm.missingCaseIds.join(", ") : "") + ". أعد الإخراج بـ JSON صالح فقط، وكل quote اقتباس حرفي متصل من ملف المعرفة (20 حرفًا فأكثر) واسم الملف في source حرفيًا. ضع أي معلومة غير مدعومة في unknowns.";
       continue;
     }
     attempts.push({ n, outcome: norm.rejectedClaims.length ? "accepted_with_rejections" : "accepted", model: gen.model, ms: now() - t0, rejected: norm.rejectedClaims.length });
