@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b1220"><meta name="description" content="منصة إدارة وتشغيل موظفي الذكاء الاصطناعي">
-<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="agent.css">
+<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="agent.css"><link rel="stylesheet" href="live-office.css">
 <title>AI Workforce | مركز القيادة</title>
 </head>
 <body>
@@ -14,6 +14,7 @@
   <button class="nav active" data-view="overview">▦ <span>نظرة عامة</span></button>
   <button class="nav" data-view="companies">🏢 <span>الشركات والمشروعات</span></button>
   <button class="nav" data-view="office">▣ <span>المكتب</span><em id="officeCount">0</em></button>
+  <button class="nav" data-view="live-office">◈ <span>متابعة العمل اللحظية</span></button>
   <button class="nav" data-view="hr">♙ <span>الموارد البشرية</span><em id="hrCount">0</em></button>
   <button class="nav" data-view="employees">♙ <span>الموظفون</span><em id="employeeCount">0</em></button>
   <button class="nav" data-view="tasks">✓ <span>المهام</span></button>
@@ -47,6 +48,12 @@
  <div class="office-legend"><span><i class="working"></i> يعمل الآن</span><span><i class="waiting"></i> بانتظار مهمة</span><span><i class="paused"></i> متوقف</span><span><i class="attention"></i> يحتاج تدخلاً</span></div>
  <div class="office-grid" id="officeGrid"><div class="panel empty">جارٍ تحميل حالة الفريق...</div></div>
  <dialog id="employeeProfileDialog" class="profile-dialog"><div id="employeeProfileContent"></div><button class="secondary" id="closeEmployeeProfile">إغلاق</button></dialog>
+</section>
+<section id="view-live-office" class="view">
+ <div class="toolbar"><div><h2>المقرات ومتابعة العمل اللحظية</h2><p>مقر مستقل لكل قسم، وحالة الموظفين من سجل التشغيل الفعلي.</p></div><div><span id="liveSync" class="live-sync">جارٍ الاتصال…</span> <button class="secondary" id="liveRefresh">تحديث الآن</button></div></div>
+ <div class="live-office-shell"><div class="live-office-main"><div id="liveStats" class="live-stats"></div><div id="liveOfficeGrid" class="live-office-grid"><div class="panel empty">جارٍ تحميل المقرات…</div></div></div>
+ <aside id="liveEmployee" class="live-employee-panel"><div class="empty">اختر موظفاً من أحد المكاتب لعرض نشاطه ومحادثته.</div></aside></div>
+ <div class="notice">تتحدث الحالة كل 5 ثوانٍ أثناء فتح الصفحة. تعرض اللوحة أحداث التدقيق والتشغيل المسجلة فقط؛ لا تعرض شاشة جهاز أو تفكير النموذج الداخلي، ولا تعتبر الحالة الجاهزة دليلاً على تنفيذ مهمة.</div>
 </section>
 <section id="view-employees" class="view">
  <div class="toolbar"><div><h2>الموظفون</h2><p>أدوار مستقلة قابلة للتوسع حسب احتياج كل شركة.</p></div><button class="primary" id="addEmployee">＋ إضافة موظف</button></div>
