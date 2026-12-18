@@ -53,7 +53,7 @@ test("suspension overrides qualification; reinstate restores only what the asses
 });
 test("reusing one task/run pair cannot complete multiple modules or inflate progress", () => {
   const t=reviewed(ev(all));
-  t.moduleCompletions=plan.modules.map(m=>({moduleId:m.id,status:"passed",reviewedBy:"reviewer-1",reviewedAt:"2026-12-16T00:00:00Z",reviewer,rubric:moduleRubric,evidence:{taskId:"same-task",runId:"same-run",evidenceCount:1}}));
+  t.moduleCompletions=plan.modules.map(m=>({moduleId:m.id,status:"passed",reviewedBy:"reviewer-1",reviewedAt:"2026-12-16T00:00:00Z",reviewer,rubric:moduleRubric,evidence:{taskId:"same-task",runId:"same-run",evidenceCount:1,trainingCaseIds:["CASE-A","CASE-B","CASE-C"]}}));
   assert.equal(getTrainingProgress(t,plan).completedModules,1);
   assert.equal(deriveQualification(t).state,"TRAINING");
 });
