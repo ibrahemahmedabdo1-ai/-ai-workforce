@@ -29,8 +29,8 @@ process.env.WORKFORCE_DATABASE_URL="postgres://preview/fake";
 process.env.WORKFORCE_ACCESS_CODE=ACCESS;
 const {default:handler}=await import("../server/handlers/reviewer.js");
 function call(body,{code="",token="",method="POST"}={}){
- const res={statusCode:200,body:null,setHeader(){},status(n){this.statusCode=n;return this;},json(x){this.body=x;return this;},end(){return this;}};
- return Promise.resolve(handler({method,headers:{"x-workforce-access-code":code,"x-workforce-session":token},body},res)).then(()=>res);
+ const res={statusCode:200,body:null,headers:{},setHeader(k,v){this.headers[k]=v;},status(n){this.statusCode=n;return this;},json(x){this.body=x;return this;},end(){return this;}};
+ return Promise.resolve(handler({method,headers:{"x-workforce-access-code":code,cookie:token},body},res)).then(()=>res);
 }
 test("reviewer account creation is owner-gated, scoped, and stores a scrypt hash",async()=>{
  calls=[];user=null;session=null;
@@ -43,9 +43,10 @@ test("reviewer account creation is owner-gated, scoped, and stores a scrypt hash
 });
 test("reviewer login issues an opaque hashed 12-hour session",async()=>{
  const r=await call({action:"reviewer.login",email:"reviewer@example.test",password:"LongStrongPassword#2026"});
- assert.equal(r.statusCode,200);assert.match(r.body.sessionToken,/^[A-Za-z0-9_-]{40,60}$/);
- assert.equal(session.token_hash,createHash("sha256").update(r.body.sessionToken).digest("hex"));
- assert.notEqual(session.token_hash,r.body.sessionToken);
+ assert.equal(r.statusCode,200);const token=decodeURIComponent(r.headers["Set-Cookie"].split(";")[0].split("=")[1]);
+ assert.match(token,/^[A-Za-z0-9_-]{40,60}$/);
+ assert.equal(session.token_hash,createHash("sha256").update(token).digest("hex"));
+ assert.notEqual(session.token_hash,token);assert.match(r.headers["Set-Cookie"],/HttpOnly; Secure; SameSite=Strict/);
  assert.deepEqual(r.body.reviewer.companyIds,["co-a"]);
 });
 test("invalid password is rejected without creating a session",async()=>{
@@ -55,7 +56,7 @@ test("invalid password is rejected without creating a session",async()=>{
 });
 test("reviewer cannot act outside the explicitly granted company scope",async()=>{
  allowScope=false;
- const r=await call({action:"reviewer.me",companyId:"co-b"},{token:"a".repeat(43)});
+ const r=await call({action:"reviewer.me",companyId:"co-b"},{token:"aw_reviewer_session="+"a".repeat(43)});
  assert.equal(r.statusCode,403);assert.equal(r.body.error,"REVIEWER_COMPANY_SCOPE_DENIED");
  allowScope=true;
 });
