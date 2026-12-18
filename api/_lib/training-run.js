@@ -42,11 +42,16 @@ export async function runTrainingGeneration({ generate, buildPrompt, sources, mo
   for (let n = 1; n <= limits.maxAttempts; n++) {
     if (n > 1 && left() < limits.minRemainingMs) break;
     const t0 = now();
+    // Run exactly one model per outer attempt. Previously the shared Gemini client
+    // could spend 20s on model A + 20s on model B inside one attempt, leaving no
+    // budget for explicit retries or corrective feedback before Vercel's 60s limit.
+    // Rotating the fallback chain here makes each provider call bounded and auditable.
+    const selectedModel = models[Math.min(n - 1, Math.max(0, models.length - 1))];
     const gen = await generate({ contents: [{ role: "user", parts: [{ text: buildPrompt(correction) }] }], generationConfig: { temperature: n === 1 ? 0.1 : 0, maxOutputTokens: limits.maxOutputTokens, responseMimeType: "application/json" } },
-      { models, attemptsPerModel: 1, requestTimeoutMs: Math.min(limits.requestTimeoutMs, Math.max(4000, left() - 1500)), totalBudgetMs: Math.max(4000, left()) });
+      { models: selectedModel ? [selectedModel] : models, attemptsPerModel: 1, requestTimeoutMs: Math.min(limits.requestTimeoutMs, 15000, Math.max(4000, left() - 1500)), totalBudgetMs: Math.max(4000, left()) });
     if (!gen.ok) {
       lastError = "MODEL_" + String(gen.kind).toUpperCase();
-      attempts.push({ n, outcome: "model_error", error: lastError, ms: now() - t0 });
+      attempts.push({ n, outcome: "model_error", error: lastError, model: selectedModel || undefined, ms: now() - t0 });
       if (!TRANSIENT_MODEL.has(gen.kind)) break;
       const delay = Math.round(limits.backoffBaseMs * 2 ** (n - 1));
       if (n < limits.maxAttempts && left() - delay > limits.minRemainingMs) await sleep(delay);
@@ -55,7 +60,7 @@ export async function runTrainingGeneration({ generate, buildPrompt, sources, mo
     const norm = normalizeTrainingOutput(gen.answer, sources, { dropUnsupported: true });
     if (!norm.ok) {
       lastError = norm.error;
-      attempts.push({ n, outcome: "output_rejected", error: norm.error, model: gen.model, ms: now() - t0, rejected: (norm.rejectedClaims || []).length });
+      attempts.push({ n, outcome: "output_rejected", error: norm.error, model: gen.model || selectedModel, ms: now() - t0, rejected: (norm.rejectedClaims || []).length });
       if (!CORRECTABLE_OUTPUT.has(norm.error)) break;
       correction = "المحاولة السابقة رُفضت بسبب: " + norm.error + ". أعد الإخراج بـ JSON صالح فقط، وكل quote اقتباس حرفي متصل من ملف المعرفة (20 حرفًا فأكثر) واسم الملف في source حرفيًا. ضع أي معلومة غير مدعومة في unknowns.";
       continue;
