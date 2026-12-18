@@ -64,14 +64,16 @@ test("model timeout on every attempt: run is FAILED with attempts recorded, task
   assert.ok(!calls.some((c) => /UPDATE wf_runs SET status='completed'/.test(c.text)));
   assert.ok(!calls.some((c) => /UPDATE wf_tasks SET status=\?/.test(c.text) && c.values.includes("completed")));
 });
-test("a transient 503 on all models then success: one retry with backoff, run completes, both attempts are recorded", async () => {
+test("transient 503s rotate through bounded fallback models, then success is recorded", async () => {
   script = base(); calls = []; let n = 0;
-  await withFetch(async () => (++n <= 3 ? jsonRes(503, { error: { message: "The model is overloaded" } }) : jsonRes(200, geminiBody(okAnswer))), async () => {
+  await withFetch(async () => (++n <= 2 ? jsonRes(503, { error: { message: "The model is overloaded" } }) : jsonRes(200, geminiBody(okAnswer))), async () => {
     const r = await call({ action: "task.run", companyId: "code-empire", id: "t1" });
     assert.equal(r.statusCode, 200, JSON.stringify(r.body));
   });
   const done = calls.find((c) => /UPDATE wf_runs SET status='completed'/.test(c.text)); const out = JSON.parse(done.values.find((v) => typeof v === "string" && v.includes("attempts")));
-  assert.equal(out.attempts.length, 2); assert.equal(out.attempts[0].outcome, "model_error"); assert.equal(out.attempts[1].outcome, "accepted");
+  assert.equal(out.attempts.length, 3);
+  assert.deepEqual(out.attempts.map(x => x.outcome), ["model_error", "model_error", "accepted"]);
+  assert.deepEqual(out.attempts.map(x => x.model), ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]);
 });
 test("TRAINING_FACT_EVIDENCE_REQUIRED on every attempt: failed run, blocked task, reason reported", async () => {
   script = base(); calls = [];
