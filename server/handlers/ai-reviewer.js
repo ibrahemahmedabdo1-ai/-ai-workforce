@@ -52,6 +52,7 @@ export default async function handler(req, res) {
   const action = String(body.action || "");
   const company = String(body.companyId || "code-empire");
   const agentId = String(body.agentId || "");
+  if (agentId === PRACTICAL || agentId === FINAL) return response(res, 403, { ok: false, error: "REVIEWER_CANNOT_BE_REVIEWED", message: "المراجع AI لا يخضع للتدريب ولا يراجع نفسه." });
   try {
     const owners = await sql`SELECT id FROM wf_users WHERE role='owner' AND status='active' ORDER BY created_at LIMIT 2`;
     if (owners.length !== 1) return response(res, 503, { ok: false, error: "OWNER_MAPPING_INVALID" });
@@ -124,7 +125,7 @@ export default async function handler(req, res) {
       const rubric = evaluateModuleRubric;
       const { buildModuleRubric } = await import("../../api/_lib/training-rubric.js");
       const prompt = rubricPrompt({ reviewerName:reviewer.name, reviewerRole:reviewer.role, agent:employee, module, evidence, rubric:buildModuleRubric(module) });
-      const generated = await generate({ contents:[{role:"user",parts:[{text:prompt}]}], generationConfig:{temperature:0,maxOutputTokens:1400,responseMimeType:"application/json"} }, { models:modelChain(), attemptsPerModel:1, requestTimeoutMs:9000, totalBudgetMs:18000 });
+      const generated = await generate({ contents:[{role:"user",parts:[{text:prompt}]}], generationConfig:{temperature:0,maxOutputTokens:1400,responseMimeType:"application/json"} }, { models:modelChain(), attemptsPerModel:1, requestTimeoutMs:20000,totalBudgetMs:40000 });
       if (!generated.ok) return response(res, 502, { ok:false,error:"AI_REVIEW_UNAVAILABLE",kind:generated.kind,retryable:generated.retryable });
       const result = parseJson(generated.answer);
       const canonical = JSON.stringify(evidence);
@@ -183,7 +184,7 @@ export default async function handler(req, res) {
     const payload = { [source]: evidence };
     const { ASSESSMENT_RUBRIC } = await import("../../api/_lib/training-rubric.js");
     const prompt = rubricPrompt({reviewerName:reviewer.name,reviewerRole:reviewer.role,agent:employee,evidence:payload,rubric:ASSESSMENT_RUBRIC});
-    const generated = await generate({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0,maxOutputTokens:1600,responseMimeType:"application/json"}},{models:modelChain(),attemptsPerModel:1,requestTimeoutMs:9000,totalBudgetMs:18000});
+    const generated = await generate({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0,maxOutputTokens:1600,responseMimeType:"application/json"}},{models:modelChain(),attemptsPerModel:1,requestTimeoutMs:20000,totalBudgetMs:40000});
     if(!generated.ok)return response(res,502,{ok:false,error:"AI_FINAL_REVIEW_UNAVAILABLE",kind:generated.kind,retryable:generated.retryable});
     const result = parseJson(generated.answer);
     const canonical = JSON.stringify(payload);

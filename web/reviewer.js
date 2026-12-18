@@ -40,7 +40,7 @@
  }
  function render(){
   const p=snapshot.plan,t=snapshot.training||{},progress=snapshot.progress||{};
-  $("#summary").innerHTML='<h2>'+esc(snapshot.agent.name)+' — '+esc(snapshot.agent.role)+'</h2><p>'+esc(p.track)+' · الحالة: '+esc(snapshot.qualification.state)+' · التقدم المسجل: '+Number(progress.overallPercent||0)+'%</p><p>الوحدات المجتازة: '+Number(progress.completedModules||0)+' / '+Number(progress.totalModules||p.modules.length)+'</p><p class="muted">لا تحتسب أي نسبة إلا بعد تشغيل فعلي ودليل ومراجعة ناجحة.</p>';
+  $("#summary").innerHTML='<h2>'+esc(snapshot.agent.name)+' — '+esc(snapshot.agent.role)+'</h2><p>'+esc(p.track)+' · الحالة: '+esc(snapshot.qualification.state)+' · التدريب العملي المعتمد: '+Number(progress.practicalPercent??progress.learningPercent??0)+'%</p><p>الوحدات المجتازة: '+Number(progress.completedModules||0)+' / '+Number(progress.totalModules||p.modules.length)+'</p><p class="muted">لا تحتسب أي نسبة إلا بعد تشغيل فعلي ودليل ومراجعة ناجحة.</p>';
   const done=new Set((t.moduleCompletions||[]).filter(validCompletion).map(x=>x.moduleId));
   $("#modules").innerHTML='<h2>الوحدات العملية ومراجعتها</h2>'+p.modules.map(m=>{
    const matches=candidates.filter(c=>{const text=(String(c.title||"")+" "+String(c.description||"")).toLowerCase();return text.includes(String(m.title||"").toLowerCase())||text.includes(String(m.id||"").toLowerCase())});

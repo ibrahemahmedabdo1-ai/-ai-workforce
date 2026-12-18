@@ -167,6 +167,7 @@ export function getTrainingProgress(training = {}, plan = null) {
  }
  const completed=verified.size;
  const learningPercent=total?Math.round(completed/total*100):0;
+ const practicalPercent=total?Math.round(completed/total*10000)/100:0;
  const evaluation=training.evaluation||null;
  const reviewed=Boolean(training.reviewedBy&&training.reviewedAt&&((training.reviewer?.type==="training_reviewer"&&String(training.reviewer.userId||"")===String(training.reviewedBy)&&training.finalReview?.reviewerId===training.reviewedBy)||(training.reviewer?.type==="ai_final_assessor"&&String(training.reviewer.agentId||"")===String(training.reviewedBy)&&training.finalReview?.reviewerAgentId===training.reviewedBy&&training.ownerApproval?.approvedBy)));
  const realAssessment=training.qualificationIsSimulationOnly!==true;
@@ -174,7 +175,7 @@ export function getTrainingProgress(training = {}, plan = null) {
  const assessmentPercent=evaluation&&evaluation.complete===true&&reviewed&&realAssessment&&allModulesCompleted?Math.max(0,Math.min(100,Number(evaluation.score)||0)):0;
  const assessmentWeight=evaluation&&evaluation.complete===true&&reviewed&&realAssessment&&allModulesCompleted?40:0;
  const overallPercent=Math.round(learningPercent*0.6+assessmentPercent*assessmentWeight/100);
- return {learningPercent,assessmentPercent,overallPercent,completedModules:completed,totalModules:total,attempts:Array.isArray(training.attempts)?training.attempts.length:0};
+ return {learningPercent,practicalPercent,assessmentPercent,overallPercent,completedModules:completed,totalModules:total,attempts:Array.isArray(training.attempts)?training.attempts.length:0};
 }
 
 export function evaluateTrainingAssessment(results = []) {

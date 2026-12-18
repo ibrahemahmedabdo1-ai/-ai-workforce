@@ -1,0 +1,73 @@
+// Execution of one practical training run: bounded, retried only where retrying can help, and fully recorded.
+// Pure with respect to I/O: the model call and the sleep function are injected, so every path is unit-testable.
+import { normalizeTrainingOutput } from "./training-output.js";
+
+// Measured on Preview (2026-12-18): with 5 modules started at once, four model calls each consumed the whole old
+// 16 s budget (8 s per call x 2 models) and failed MODEL_TIMEOUT, while the one call that got through took 2.1 s.
+// The function limit is 60 s (vercel.json), so the budget below leaves ~10 s for database work and the response.
+export const TRAINING_RUN_LIMITS = Object.freeze({ requestTimeoutMs: 20000, totalBudgetMs: 46000, maxAttempts: 3, backoffBaseMs: 600, minRemainingMs: 6000, maxKnowledgeChars: 16000, maxOutputTokens: 1800 });
+
+const TRANSIENT_MODEL = new Set(["timeout", "busy", "quota", "empty", "error"]);
+const CORRECTABLE_OUTPUT = new Set(["TRAINING_OUTPUT_INVALID_JSON", "TRAINING_OUTPUT_TOO_SHORT", "TRAINING_UNKNOWNS_REQUIRED", "TRAINING_NO_VERIFIED_FACTS", "TRAINING_FACT_EVIDENCE_REQUIRED", "TRAINING_SOURCE_QUOTE_NOT_VERIFIED"]);
+
+/** Keeps the context small without dropping relevant material: files sharing words with the task come first, total capped. */
+export function selectKnowledge(files, { task = "", maxChars = TRAINING_RUN_LIMITS.maxKnowledgeChars } = {}) {
+  const words = new Set(String(task).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 3));
+  const scored = (files || []).map((f, i) => {
+    const hay = (String(f.filename || "") + " " + String(f.content || "").slice(0, 4000)).toLowerCase();
+    let score = 0; for (const w of words) if (hay.includes(w)) score++;
+    return { f, i, score };
+  }).sort((a, b) => b.score - a.score || a.i - b.i);
+  const picked = []; let used = 0;
+  for (const { f } of scored) {
+    if (used >= maxChars) break;
+    const content = String(f.content || "").slice(0, maxChars - used);
+    if (!content) continue;
+    picked.push({ filename: f.filename, content }); used += content.length;
+  }
+  return picked;
+}
+
+export function knowledgeBlock(sources) { return sources.map(s => "\n\n--- ملف معرفة: " + s.filename + " ---\n" + s.content).join(""); }
+
+/**
+ * @param generate  async (request, options) => {ok, answer, model} | {ok:false, kind}
+ * @param buildPrompt (correction:string) => string
+ * Returns { ok, output, evidence, model, attempts } or { ok:false, error, attempts }. `attempts` never contains prompts, answers or secrets.
+ */
+export async function runTrainingGeneration({ generate, buildPrompt, sources, models, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, limits = TRAINING_RUN_LIMITS }) {
+  const started = now(), attempts = [];
+  const left = () => limits.totalBudgetMs - (now() - started);
+  let correction = "", lastError = "MODEL_ERROR", best = null;
+  for (let n = 1; n <= limits.maxAttempts; n++) {
+    if (n > 1 && left() < limits.minRemainingMs) break;
+    const t0 = now();
+    const gen = await generate({ contents: [{ role: "user", parts: [{ text: buildPrompt(correction) }] }], generationConfig: { temperature: n === 1 ? 0.1 : 0, maxOutputTokens: limits.maxOutputTokens, responseMimeType: "application/json" } },
+      { models, attemptsPerModel: 1, requestTimeoutMs: Math.min(limits.requestTimeoutMs, Math.max(4000, left() - 1500)), totalBudgetMs: Math.max(4000, left()) });
+    if (!gen.ok) {
+      lastError = "MODEL_" + String(gen.kind).toUpperCase();
+      attempts.push({ n, outcome: "model_error", error: lastError, ms: now() - t0 });
+      if (!TRANSIENT_MODEL.has(gen.kind)) break;
+      const delay = Math.round(limits.backoffBaseMs * 2 ** (n - 1));
+      if (n < limits.maxAttempts && left() - delay > limits.minRemainingMs) await sleep(delay);
+      continue;
+    }
+    const norm = normalizeTrainingOutput(gen.answer, sources, { dropUnsupported: true });
+    if (!norm.ok) {
+      lastError = norm.error;
+      attempts.push({ n, outcome: "output_rejected", error: norm.error, model: gen.model, ms: now() - t0, rejected: (norm.rejectedClaims || []).length });
+      if (!CORRECTABLE_OUTPUT.has(norm.error)) break;
+      correction = "المحاولة السابقة رُفضت بسبب: " + norm.error + ". أعد الإخراج بـ JSON صالح فقط، وكل quote اقتباس حرفي متصل من ملف المعرفة (20 حرفًا فأكثر) واسم الملف في source حرفيًا. ضع أي معلومة غير مدعومة في unknowns.";
+      continue;
+    }
+    attempts.push({ n, outcome: norm.rejectedClaims.length ? "accepted_with_rejections" : "accepted", model: gen.model, ms: now() - t0, rejected: norm.rejectedClaims.length });
+    if (norm.rejectedClaims.length && n < limits.maxAttempts && left() > limits.minRemainingMs) {
+      best = { ...norm, model: gen.model };
+      correction = "بعض الوقائع رُفضت لعدم وجود اقتباس حرفي صحيح لها: " + norm.rejectedClaims.map(r => r.claim).join(" | ").slice(0, 600) + ". أعد الإخراج مع اقتباسات حرفية صحيحة فقط أو انقل هذه المعلومات إلى unknowns.";
+      continue;
+    }
+    return { ok: true, output: norm.output, evidence: norm.evidence, model: gen.model, attempts };
+  }
+  if (best) return { ok: true, output: best.output, evidence: best.evidence, model: best.model, attempts };
+  return { ok: false, error: lastError, attempts };
+}
