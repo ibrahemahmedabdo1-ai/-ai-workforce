@@ -68,7 +68,7 @@ async function loadTrainingDetails(){
 }
 function renderTraining(){
  const select=$("#trainingAgent");if(!select)return;
- const people=state.employees.filter(e=>!e.personal),old=select.value;
+ const people=state.employees.filter(e=>!e.personal&&!["ai-reviewer-practical","ai-reviewer-final"].includes(e.id)),old=select.value;
  select.innerHTML=people.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+' — '+esc(e.role)+'</option>').join("");
  if(people.some(e=>e.id===old))select.value=old;
  const chosen=people.find(e=>e.id===select.value);
