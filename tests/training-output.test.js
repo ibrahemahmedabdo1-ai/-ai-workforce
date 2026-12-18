@@ -1,0 +1,22 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { normalizeTrainingOutput } from "../api/_lib/training-output.js";
+
+const sources=[{filename:"OTPProvider_Playbook.md",content:"The customer must receive a verified delivery receipt before the request is marked delivered. Accepted status alone does not prove delivery."}];
+const quote="The customer must receive a verified delivery receipt before the request is marked delivered.";
+test("training output accepts exact source-backed quotes only",()=>{
+ const raw=JSON.stringify({answer:"A verified receipt is required before delivery can be confirmed. Accepted alone is insufficient, so the request must remain unconfirmed until the receipt is checked.",verifiedFacts:[{claim:"Delivery requires a verified receipt.",evidence:[{source:"OTPProvider_Playbook.md",quote}]}],unknowns:["Current live request status is unknown."]});
+ const result=normalizeTrainingOutput(raw,sources);
+ assert.equal(result.ok,true);
+ assert.equal(result.output.execution,"analysis_only");
+ assert.equal(result.output.liveOtpProviderDataConnected,false);
+ assert.equal(result.evidence[0].type,"knowledge_file_quote");
+});
+test("training output rejects invented or altered source quotes",()=>{
+ const raw=JSON.stringify({answer:"A sufficiently detailed response that discusses the evidence and its limitations without claiming any unverified external state.",verifiedFacts:[{claim:"Delivery is guaranteed immediately.",evidence:[{source:"OTPProvider_Playbook.md",quote:"Delivery is always instant and guaranteed."}]}],unknowns:[]});
+ assert.equal(normalizeTrainingOutput(raw,sources).error,"TRAINING_SOURCE_QUOTE_NOT_VERIFIED");
+});
+test("training output rejects missing source facts",()=>{
+ const raw=JSON.stringify({answer:"A sufficiently detailed response that discusses the evidence and its limitations without claiming any unverified external state.",verifiedFacts:[],unknowns:["No source evidence"]});
+ assert.equal(normalizeTrainingOutput(raw,sources).error,"TRAINING_NO_VERIFIED_FACTS");
+});
