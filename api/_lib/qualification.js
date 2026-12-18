@@ -36,7 +36,7 @@ export function deriveQualification(training) {
         ((item?.reviewer?.type === "training_reviewer" && String(item?.reviewer?.userId || "") === String(item?.reviewedBy)) ||
          (item?.reviewer?.type === "ai_training_reviewer" && String(item?.reviewer?.agentId || "") === String(item?.reviewedBy))) &&
         item?.rubric && Number(item.rubric.score) >= 80 && Array.isArray(item.rubric.criteria) && item.rubric.criteria.length === 4 &&
-        taskId && runId && Number(evidence.evidenceCount) > 0 && !usedTasks.has(taskId) && !usedRuns.has(runId)) {
+        taskId && runId && Number(evidence.evidenceCount) > 0 && Array.isArray(evidence.trainingCaseIds) && evidence.trainingCaseIds.length === 3 && !usedTasks.has(taskId) && !usedRuns.has(runId)) {
       completed.add(String(item.moduleId));
       usedTasks.add(taskId);
       usedRuns.add(runId);
