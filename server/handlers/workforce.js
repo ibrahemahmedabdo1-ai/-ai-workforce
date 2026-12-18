@@ -5,6 +5,7 @@ import { createTaskAtomic, normalizeTaskInput, InputError, classifyDbError, logS
 import { validateTaskCompletionVerification } from "../../api/_lib/task-completion.js";
 import { buildTrainingPlan, evaluateTrainingAssessment, getTrainingProgress } from "../../api/_lib/training.js";
 import { buildAlerts } from "../../api/_lib/alerts.js";
+import { validateTrainingEvidence } from "../../api/_lib/training-evidence.js";
 import { buildShiftReport } from "../../api/_lib/shift-report.js";
 import { canTransition, DB_STATUSES, missionStatus } from "../../api/_lib/task-states.js";
 import { deriveQualification, assignmentGate, suspend as suspendTraining, reinstate as reinstateTraining, recordAttempt } from "../../api/_lib/qualification.js";
@@ -206,7 +207,7 @@ export default async function handler(req,res){
    if(!agents.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
    const plan=buildTrainingPlan(agents[0]),module=plan.modules.find(m=>m.id===moduleId);
    if(!module)return res.status(400).json({ok:false,error:"INVALID_TRAINING_MODULE"});
-   const proof=await sql`SELECT t.id task_id,t.status task_status,t.title task_title,t.description task_description,r.id run_id,r.status run_status,r.evidence,r.output
+   const proof=await sql`SELECT t.id task_id,t.company_id task_company_id,t.agent_id task_agent_id,t.status task_status,t.title task_title,t.description task_description,r.id run_id,r.company_id run_company_id,r.agent_id run_agent_id,r.status run_status,r.evidence,r.output
     FROM wf_tasks t JOIN wf_runs r ON r.task_id=t.id AND r.company_id=t.company_id AND r.agent_id=t.agent_id
     WHERE t.id=${taskId} AND r.id=${runId} AND t.company_id=${company} AND t.agent_id=${agentId}
      AND r.agent_id=${agentId} AND t.status='completed' AND r.status='completed' LIMIT 1`;
@@ -214,6 +215,12 @@ export default async function handler(req,res){
    const taskContext=(String(proof[0].task_title||"")+" "+String(proof[0].task_description||"")).toLocaleLowerCase();
    if(!taskContext.includes(String(module.title||"").toLocaleLowerCase())&&!taskContext.includes(moduleId.toLocaleLowerCase()))
     return res.status(409).json({ok:false,error:"TRAINING_TASK_NOT_MODULE_SPECIFIC",message:"المهمة لا تشير بوضوح إلى الوحدة التدريبية المطلوب احتسابها."});
+   const evidenceCheck=validateTrainingEvidence({
+    task:{id:proof[0].task_id,company_id:proof[0].task_company_id,agent_id:proof[0].task_agent_id,status:proof[0].task_status,title:proof[0].task_title,description:proof[0].task_description},
+    run:{id:proof[0].run_id,company_id:proof[0].run_company_id,agent_id:proof[0].run_agent_id,status:proof[0].run_status,evidence:proof[0].evidence,output:proof[0].output},
+    module
+   });
+   if(!evidenceCheck.ok)return res.status(409).json({ok:false,error:"TRAINING_EVIDENCE_QUALITY_FAILED",message:"الدليل لا يجتاز فحوص المصدر والبنية والسلامة. لم يتم احتساب الوحدة.",checks:evidenceCheck.checks,failures:evidenceCheck.failures});
    const evidence=proof[0].evidence,output=proof[0].output;
    const evidenceCount=Array.isArray(evidence)?evidence.length:(evidence&&typeof evidence==="object"?Object.keys(evidence).length:0);
    const hasOutput=Boolean(output&&typeof output==="object"&&!Array.isArray(output)&&Object.keys(output).length>0);
