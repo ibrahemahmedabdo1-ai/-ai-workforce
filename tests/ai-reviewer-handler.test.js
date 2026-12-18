@@ -20,7 +20,7 @@ const fakeSql = async (strings, ...values) => {
   if (/SELECT a\.id,a\.name,a\.role,a\.department,p\.profile_json FROM wf_agents a/.test(q)) return [{ ...employee, profile_json: { training: profile } }];
   if (/FROM wf_tasks t JOIN wf_runs r/.test(q)) return proofRows;
   if (/UPDATE wf_agent_profiles/.test(q)) { if (updateRows) return updateRows; const m = /moduleCompletions/.test(q); return [{ profile_json: { training: { ...profile, ...(m ? { moduleCompletions: [...(profile.moduleCompletions || []), JSON.parse(values.find((v) => typeof v === "string" && v.includes('"moduleId"')) || "{}")] } : JSON.parse(values.find((v) => typeof v === "string" && v.startsWith('{"plan"')) || "{}")) } } }]; }
-  if (/jsonb_array_elements\(COALESCE\(p\.profile_json/.test(q)) return (profile.moduleCompletions || []).map((c) => ({ module_id: c.moduleId, rubric: c.rubric, evidence: c.evidence, reviewer_agent_id: c.reviewer?.agentId, task_title: "t", task_description: "d", run_output: {}, run_evidence: [], task_status: "completed", run_status: "completed" }));
+  if (/jsonb_array_elements\(COALESCE\(p\.profile_json/.test(q)) return (profile.moduleCompletions || []).map((c) => ({ module_id: c.moduleId, rubric: c.rubric, evidence: c.evidence, reviewer_agent_id: c.reviewer?.agentId, task_title: "t", task_description: "d", run_output: { answer: "نتيجة الموظف الفعلية: جميع الوحدات العملية محفوظة." }, run_evidence: [], task_status: "completed", run_status: "completed" }));
   if (/INSERT INTO wf_audit_events/.test(q)) return [];
   throw new Error("unexpected SQL: " + q.slice(0, 120));
 };
