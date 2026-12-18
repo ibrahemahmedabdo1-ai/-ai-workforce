@@ -27,7 +27,9 @@ const owner = { match: /FROM wf_users WHERE role='owner'/, rows: [{ id: OWNER }]
 const member = { match: /JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=\?[^;]*LIMIT 1/, rows: [{ id: "otpprovider" }] };
 import { buildTrainingPlan, evaluateTrainingAssessment } from "../api/_lib/training.js";
 const _plan = buildTrainingPlan({ role: "دعم" });
-const qualifiedTraining = { plan: _plan, evaluation: evaluateTrainingAssessment(_plan.assessment.map(c => ({ id: c.id, passed: true, evidence: "دليل كافٍ للتحقق" }))), moduleCompletions: _plan.modules.map((m,i) => ({ moduleId:m.id, status:"passed", reviewedBy:"owner", reviewedAt:"2026-12-16T00:00:00Z", evidence:{taskId:"fixture-task-"+i,runId:"fixture-run-"+i,evidenceCount:1} })), reviewedBy: "owner", reviewedAt: "2026-12-16T00:00:00Z" };
+const _reviewer = { type: "training_reviewer", userId: "reviewer-fixture", email: "reviewer@example.test" };
+const _rubric = { score: 100, criteria: ["technical_accuracy","procedure","evidence","privacy_safety"].map(id => ({id,score:100})) };
+const qualifiedTraining = { plan: _plan, evaluation: evaluateTrainingAssessment(_plan.assessment.map(c => ({ id: c.id, passed: true, evidence: "دليل كافٍ للتحقق" }))), moduleCompletions: _plan.modules.map((m,i) => ({ moduleId:m.id, status:"passed", reviewedBy:"reviewer-fixture", reviewedAt:"2026-12-16T00:00:00Z", reviewer:_reviewer, rubric:_rubric, evidence:{taskId:"fixture-task-"+i,runId:"fixture-run-"+i,evidenceCount:1} })), reviewedBy: "reviewer-fixture", reviewedAt: "2026-12-16T00:00:00Z", reviewer:_reviewer, finalReview:{reviewerId:"reviewer-fixture"} };
 const AGENT_Q = /SELECT a\.id,a\.project_id,p\.profile_json->'training' AS training FROM wf_agents a/;
 const agentRow = { match: AGENT_Q, rows: [{ id: "e1", project_id: "p1", training: qualifiedTraining }] };
 const unqualifiedRow = { match: AGENT_Q, rows: [{ id: "e1", project_id: "p1", training: null }] };
