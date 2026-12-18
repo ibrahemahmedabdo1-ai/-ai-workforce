@@ -1,6 +1,6 @@
 const MIN_QUOTE_LENGTH=20;
 const MAX_OUTPUT_BYTES=64*1024;
-const SENSITIVE=/(?:otp\\s*(?:code|pin)\\s*[:=]?\\s*\\d{4,8}|password\\s*[:=]|api[_ -]?key\\s*[:=]|secret\\s*[:=]|bearer\\s)/i;
+const SENSITIVE=/(?:otp\s*(?:code|pin)\s*[:=]?\s*\d{4,8}|password\s*[:=]|api[_ -]?key\s*[:=]|secret\s*[:=]|bearer\s)/i;
 const clean=value=>typeof value==="string"?value.trim():"";
 
 /**
