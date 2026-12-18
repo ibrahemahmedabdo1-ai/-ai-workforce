@@ -70,7 +70,7 @@ test("AI practical reviewer evidence counts, but AI final assessment waits for o
   const practical = { type:"ai_training_reviewer", agentId:"ai-reviewer-practical", name:"مراجع الوحدات العملية AI" };
   const aiModules = plan.modules.map((m,i) => ({
     moduleId:m.id,status:"passed",reviewedBy:"ai-reviewer-practical",reviewedAt:"2026-12-18T10:00:00Z",
-    reviewer:practical,evidence:{taskId:"ai-task-"+i,runId:"ai-run-"+i,evidenceCount:1},rubric:moduleRubric
+    reviewer:practical,evidence:{taskId:"ai-task-"+i,runId:"ai-run-"+i,evidenceCount:1,trainingCaseIds:["CASE-A","CASE-B","CASE-C"]},rubric:moduleRubric
   }));
   const aiFinal = {
     plan,evaluation:ev(all),moduleCompletions:aiModules,reviewedBy:"ai-reviewer-final",
