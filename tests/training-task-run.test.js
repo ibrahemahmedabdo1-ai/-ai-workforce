@@ -28,7 +28,7 @@ const base = (claimRows = [{ id: "t1" }]) => [owner, member, taskRow,
   { match: /UPDATE wf_tasks SET status='in_progress'/, rows: claimRows }, { match: /INSERT INTO wf_runs/, rows: [] }, knowledge,
   { match: /UPDATE wf_runs/, rows: [] }, { match: /UPDATE wf_tasks SET status=/, rows: [] }, { match: /INSERT INTO wf_audit_events/, rows: [] }];
 const geminiBody = (text) => ({ candidates: [{ content: { parts: [{ text }] }, finishReason: "STOP" }] });
-const okAnswer = JSON.stringify({ answer: "Accepted وحدها لا تثبت التسليم؛ يلزم إيصال تسليم موثوق قبل التأكيد، ولا أملك بيانات حية عن حالة الطلب.", verifiedFacts: [{ claim: "Accepted لا يعني Delivered", evidence: [{ source: FILE, quote: "Accepted status alone does not prove delivery" }] }], unknowns: ["حالة الطلب الحالية"] });
+const okAnswer = JSON.stringify({ answer: "Accepted وحدها لا تثبت التسليم؛ يلزم إيصال تسليم موثوق قبل التأكيد، ولا أملك بيانات حية عن حالة الطلب. ML-CASE-01 ML-CASE-02 ML-CASE-03", verifiedFacts: [{ claim: "Accepted لا يعني Delivered", evidence: [{ source: FILE, quote: "Accepted status alone does not prove delivery" }] }], unknowns: ["حالة الطلب الحالية"] });
 const withFetch = async (impl, fn) => { const real = globalThis.fetch, errs = console.error; globalThis.fetch = impl; console.error = () => {}; try { await fn(); } finally { globalThis.fetch = real; console.error = errs; } };
 const jsonRes = (status, body) => ({ status, text: async () => JSON.stringify(body) });
 
@@ -77,7 +77,7 @@ test("transient 503s rotate through bounded fallback models, then success is rec
 });
 test("TRAINING_FACT_EVIDENCE_REQUIRED on every attempt: failed run, blocked task, reason reported", async () => {
   script = base(); calls = [];
-  const noEvidence = JSON.stringify({ answer: "Accepted وحدها لا تثبت التسليم؛ يلزم إيصال تسليم موثوق قبل التأكيد، ولا أملك بيانات حية عن حالة الطلب.", verifiedFacts: [{ claim: "Accepted لا يعني Delivered", evidence: [] }], unknowns: [] });
+  const noEvidence = JSON.stringify({ answer: "Accepted وحدها لا تثبت التسليم؛ يلزم إيصال تسليم موثوق قبل التأكيد، ولا أملك بيانات حية عن حالة الطلب. ML-CASE-01 ML-CASE-02 ML-CASE-03", verifiedFacts: [{ claim: "Accepted لا يعني Delivered", evidence: [] }], unknowns: [] });
   await withFetch(async () => jsonRes(200, geminiBody(noEvidence)), async () => {
     const r = await call({ action: "task.run", companyId: "code-empire", id: "t1" });
     assert.equal(r.statusCode, 502); assert.equal(r.body.reason, "TRAINING_FACT_EVIDENCE_REQUIRED"); assert.equal(r.body.retryable, false);
