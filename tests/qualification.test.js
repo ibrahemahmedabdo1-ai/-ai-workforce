@@ -65,3 +65,21 @@ test("attempt history is capped and appended", () => {
   let t = {}; for (let i = 0; i < 25; i++) t = recordAttempt(t, { n: i });
   assert.equal(t.attempts.length, 20); assert.equal(t.attempts.at(-1).n, 24);
 });
+
+test("AI practical reviewer evidence counts, but AI final assessment waits for owner approval", () => {
+  const practical = { type:"ai_training_reviewer", agentId:"ai-reviewer-practical", name:"مراجع الوحدات العملية AI" };
+  const aiModules = plan.modules.map((m,i) => ({
+    moduleId:m.id,status:"passed",reviewedBy:"ai-reviewer-practical",reviewedAt:"2026-12-18T10:00:00Z",
+    reviewer:practical,evidence:{taskId:"ai-task-"+i,runId:"ai-run-"+i,evidenceCount:1},rubric:moduleRubric
+  }));
+  const aiFinal = {
+    plan,evaluation:ev(all),moduleCompletions:aiModules,reviewedBy:"ai-reviewer-final",
+    reviewedAt:"2026-12-18T11:00:00Z",
+    reviewer:{type:"ai_final_assessor",agentId:"ai-reviewer-final"},
+    finalReview:{reviewerAgentId:"ai-reviewer-final",passed:true}
+  };
+  assert.equal(getTrainingProgress(aiFinal,plan).completedModules,plan.modules.length);
+  assert.equal(deriveQualification(aiFinal).state,"ASSESSMENT_REQUIRED");
+  const ownerApproved={...aiFinal,qualificationIsSimulationOnly:false,ownerApproval:{approvedBy:"owner-id",approvalType:"owner_human_approval"}};
+  assert.equal(deriveQualification(ownerApproved).state,"QUALIFIED");
+});
