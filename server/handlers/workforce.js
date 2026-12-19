@@ -7,7 +7,7 @@ import { buildTrainingPlan, buildTrainingCases, OTP_PROVIDER_TRAINING_REFERENCE,
 import { buildAlerts } from "../../api/_lib/alerts.js";
 import { validateTrainingEvidence } from "../../api/_lib/training-evidence.js";
 import { nextStep } from "../../api/_lib/training-orchestrator.js";
-import { loadQueueInput, acquireLease, holdsLease, releaseLease, setPaused, requeueTask } from "../../api/_lib/training-queue-db.js";
+import { monitorRows, loadQueueInput, acquireLease, holdsLease, releaseLease, setPaused, requeueTask } from "../../api/_lib/training-queue-db.js";
 import { runTrainingGeneration, selectKnowledge, knowledgeBlock } from "../../api/_lib/training-run.js";
 import { buildShiftReport } from "../../api/_lib/shift-report.js";
 import { canTransition, DB_STATUSES, missionStatus } from "../../api/_lib/task-states.js";
@@ -196,6 +196,7 @@ export default async function handler(req,res){
    const holder=String(b.holder||"").slice(0,64);
    const compute=async()=>{const q=await loadQueueInput(sql,{company,projectId});const r=nextStep({employees:q.employees,tasks:q.tasks,runs:q.runs,failedReviewRunIds:q.failedReviewRunIds,paused:q.state?.paused===true});return {q,...r};};
    const view=(r)=>({step:r.step,summary:r.summary,paused:r.q.state?.paused===true,lease:r.q.state?.lease||null});
+   if(b.action==="training.queue.monitor"){const r=await compute();return res.status(200).json({ok:true,...view(r),rows:monitorRows({summary:r.summary,employees:r.q.employees,tasks:r.q.tasks,runs:r.q.runs}),at:new Date().toISOString()});}
    if(b.action==="training.queue.status"){const r=await compute();return res.status(200).json({ok:true,...view(r)});}
    if(b.action==="training.queue.pause"||b.action==="training.queue.resume"){
     await setPaused(sql,{company,projectId,paused:b.action==="training.queue.pause",by:owner,owner});

@@ -171,3 +171,16 @@ test("queue: report only accepts runs of this project; the owner-approve step is
   assert.equal((await call({ action: "training.queue.report", projectId: "pa", holder: H1, runId: "nope", outcome: "review_failed" })).statusCode, 404);
   assert.equal(run("SELECT count(*)::int n FROM wf_audit_events WHERE event_type='training.owner.approved'")[0].n, 0);
 });
+
+test("queue: monitor returns only persisted facts per employee (model, evidence, failure reason) and no secrets", { skip: !PG }, async () => {
+  run("DELETE FROM wf_runs; DELETE FROM wf_tasks WHERE status<>'queue_state'");
+  run(`INSERT INTO wf_tasks(id,company_id,project_id,agent_id,title,status,created_by) VALUES('mt1','co-a','pa','a1','تدريب M01 — فهم الطلب والتحقق','blocked','11111111-1111-4111-8111-111111111111')`);
+  run(`INSERT INTO wf_runs(id,company_id,task_id,agent_id,status,error,output,evidence,started_at,finished_at) VALUES('mr1','co-a','mt1','a1','failed','MODEL_TIMEOUT','{"failed":true,"attempts":[{"n":1,"model":"m-x"}]}','[]',now()-interval '5 minutes',now()-interval '4 minutes')`);
+  const r = await call({ action: "training.queue.monitor", projectId: "pa" });
+  assert.equal(r.statusCode, 200);
+  const row = r.body.rows.find(x => x.agentId === "a1");
+  assert.deepEqual([row.runsTotal, row.runsFailed, row.lastRun.error, row.lastRun.model, row.lastRun.evidenceCount], [1, 1, "MODEL_TIMEOUT", "m-x", 0]);
+  assert.equal(row.completedModules, 0); assert.equal(row.practicalPercent, 0);
+  assert.ok(!JSON.stringify(r.body).includes("ops-code"));
+  assert.equal((await call({ companyId: "co-b", action: "training.queue.monitor", projectId: "pa" })).statusCode, 403);
+});

@@ -302,3 +302,19 @@ async function loadShiftReport(){
 $("#loadShiftReport").addEventListener("click",loadShiftReport);
 $("#modalForm").addEventListener("click",e=>{if(e.target.id==="modalSave"){}});
 render();renderTraining();if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+
+// Live training monitor: renders only persisted facts returned by training.queue.monitor, refreshed every 6 s while the training view is open.
+const monitorLabels={pending:"بانتظار الدور",final_review:"بانتظار التقييم النهائي",await_owner:"ينتظر اعتماد المالك",qualified:"مؤهل (باعتماد المالك)",suspended:"موقوف"};
+const fmtT=v=>v?new Date(v).toLocaleTimeString("ar-EG"):"—";
+async function refreshTrainingMonitor(){
+ const box=$("#trainingMonitor");if(!box||!code()||!$("#view-training")?.classList.contains("active"))return;
+ try{
+  const d=await api("training.queue.monitor",{projectId:"proj-otpprovider"});
+  const head='<p class="notice">الطابور: '+(d.paused?"متوقف مؤقتاً":(d.lease?"يعمل (جلسة نشطة)":"غير مشغّل"))+' · النسب مأخوذة من الوحدات المعتمدة فقط · آخر تحديث '+fmtT(d.at)+'</p>';
+  const rows=(d.rows||[]).map(r=>{const l=r.lastRun;const fail=l&&l.status==="failed"?'<br><small>سبب الفشل: '+esc(l.error||"غير مسجل")+'</small>':"";
+   const rv=(r.reviews||[]).map(x=>esc(x.moduleId)+": "+(x.score==null?"—":Number(x.score)+"/100")).join(" · ")||"لا مراجعات";
+   return '<div class="task-row"><div><b>'+esc(r.name)+'</b><small>'+esc(monitorLabels[r.state]||r.state)+(r.currentModule?' · الوحدة الحالية '+esc(r.currentModule):'')+'</small><br><small>المعتمد '+Number(r.completedModules)+'/'+Number(r.totalModules)+' · النسبة الحقيقية '+Number(r.practicalPercent||0)+'% · تشغيلات '+r.runsTotal+' (فاشلة '+r.runsFailed+')</small><br><small>آخر تشغيل: '+(l?esc(l.status)+' · نموذج '+esc(l.model||"غير مسجل")+' · بدأ '+fmtT(l.startedAt)+' · انتهى '+fmtT(l.finishedAt)+' · أدلة '+l.evidenceCount:"لا يوجد")+'</small>'+fail+'<br><small>المراجعات: '+rv+'</small></div></div>';}).join("");
+  box.className="panel";box.innerHTML=head+rows;
+ }catch(err){box.className="panel empty";box.textContent="تعذر تحديث المتابعة: "+err.message;}
+}
+setInterval(refreshTrainingMonitor,6000);setTimeout(refreshTrainingMonitor,1500);
