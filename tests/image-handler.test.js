@@ -1,3 +1,4 @@
+import "./helpers/ensure-module-mocks.js";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 

@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { neon } from "@neondatabase/serverless";
+import { neon } from "../../api/_lib/neon-timed.js";
 import { generateImage } from "../../api/_lib/image.js";
 
 export const config = { maxDuration: 60 };

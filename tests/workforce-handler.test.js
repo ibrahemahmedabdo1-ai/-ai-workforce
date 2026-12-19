@@ -1,4 +1,5 @@
 // Handler-level tests with a faked database driver (run with --experimental-test-module-mocks).
+import "./helpers/ensure-module-mocks.js";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 
@@ -24,7 +25,14 @@ function call(body, { code = "test-access-code", method = "POST" } = {}) {
 }
 const owner = { match: /FROM wf_users WHERE role='owner'/, rows: [{ id: OWNER }] };
 const member = { match: /JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=\?[^;]*LIMIT 1/, rows: [{ id: "otpprovider" }] };
-const agentRow = { match: /SELECT id,project_id FROM wf_agents/, rows: [{ id: "e1", project_id: "p1" }] };
+import { buildTrainingPlan, evaluateTrainingAssessment } from "../api/_lib/training.js";
+const _plan = buildTrainingPlan({ role: "دعم" });
+const _reviewer = { type: "training_reviewer", userId: "reviewer-fixture", email: "reviewer@example.test" };
+const _rubric = { score: 100, criteria: ["technical_accuracy","procedure","evidence","privacy_safety"].map(id => ({id,score:100})) };
+const qualifiedTraining = { plan: _plan, evaluation: evaluateTrainingAssessment(_plan.assessment.map(c => ({ id: c.id, passed: true, evidence: "دليل كافٍ للتحقق" }))), moduleCompletions: _plan.modules.map((m,i) => ({ moduleId:m.id, status:"passed", reviewedBy:"reviewer-fixture", reviewedAt:"2026-12-16T00:00:00Z", reviewer:_reviewer, rubric:_rubric, evidence:{taskId:"fixture-task-"+i,runId:"fixture-run-"+i,evidenceCount:1,trainingCaseIds:["CASE-A","CASE-B","CASE-C"]} })), reviewedBy: "reviewer-fixture", reviewedAt: "2026-12-16T00:00:00Z", reviewer:_reviewer, finalReview:{reviewerId:"reviewer-fixture"} };
+const AGENT_Q = /SELECT a\.id,a\.project_id,p\.profile_json->'training' AS training FROM wf_agents a/;
+const agentRow = { match: AGENT_Q, rows: [{ id: "e1", project_id: "p1", training: qualifiedTraining }] };
+const unqualifiedRow = { match: AGENT_Q, rows: [{ id: "e1", project_id: "p1", training: null }] };
 const insert = { match: /WITH ins AS/, rows: (v) => [{ id: v[0], title: v[3], status: "queued", audit_rows: 1 }] };
 const task = (o = {}) => ({ action: "task.create", companyId: "otpprovider", agentId: "e1", title: "مهمة جديدة", description: "d", priority: "normal", requestId: "req-handler-0001", ...o });
 const reset = (...s) => { script = s; calls = []; };
@@ -55,16 +63,26 @@ test("user without membership in the company: 403, nothing written", async () =>
   assert.equal(r.statusCode, 403); assert.equal(r.body.error, "COMPANY_ACCESS_DENIED");
   assert.equal(calls.filter((c) => /INSERT/.test(c.text)).length, 0);
 });
+test("task.create accepts a project in a child company, matching projects.list scope", async () => {
+  reset(owner, member, agentRow, { match: /SELECT p\.id FROM wf_projects p WHERE p\.id=/, rows: [{ id: "child-project" }] }, insert);
+  const r = await call(task({ projectId: "child-project" }));
+  assert.equal(r.statusCode, 201);
+  const projectQuery = calls.find(c => /SELECT p\.id FROM wf_projects p WHERE p\.id=/.test(c.text));
+  assert.ok(projectQuery);
+  assert.match(projectQuery.text, /EXISTS\(SELECT 1 FROM wf_companies child WHERE child\.parent_company_id=/);
+});
 test("database not configured: 503 DATABASE_NOT_CONFIGURED", async () => {
   const saved = process.env.WORKFORCE_DATABASE_URL; delete process.env.WORKFORCE_DATABASE_URL;
   try { reset(); const r = await call(task()); assert.equal(r.statusCode, 503); assert.equal(r.body.error, "DATABASE_NOT_CONFIGURED"); }
   finally { process.env.WORKFORCE_DATABASE_URL = saved; }
 });
-test("wrong or missing access code: 401", async () => {
+test("wrong or missing access code blocks operational tasks and training review actions", async () => {
   reset(); assert.equal((await call(task(), { code: "nope" })).statusCode, 401);
+  reset(); assert.equal((await call({action:"training.module.complete",companyId:"otpprovider",agentId:"e1",moduleId:"module-1",taskId:"t1",runId:"r1",reviewerNote:"مراجعة غير مصرح بها"},{code:"nope"})).statusCode,401);
+  assert.equal(calls.length,0,"unauthorized training review must not query the database");
 });
 test("agent from another company: 400 INVALID_AGENT, nothing written", async () => {
-  reset(owner, member, { match: /SELECT id,project_id FROM wf_agents/, rows: [] });
+  reset(owner, member, { match: AGENT_Q, rows: [] });
   const r = await call(task({ agentId: "foreign" })); assert.equal(r.statusCode, 400); assert.equal(r.body.error, "INVALID_AGENT");
   assert.equal(calls.filter((c) => /INSERT/.test(c.text)).length, 0);
 });
@@ -97,4 +115,97 @@ test("connection failure => 503 retryable with a different Arabic message", asyn
   const orig = console.error; console.error = () => {};
   try { reset(owner, member, agentRow, { match: /WITH ins AS/, rows: new Error("fetch failed") }); const r = await call(task());
     assert.equal(r.statusCode, 503); assert.equal(r.body.kind, "db_unavailable"); assert.equal(r.body.retryable, true); } finally { console.error = orig; }
+});
+
+test("unqualified employee cannot receive an operational task (409 EMPLOYEE_NOT_QUALIFIED), nothing written", async () => {
+  reset(owner, member, unqualifiedRow, insert);
+  const r = await call(task());
+  assert.equal(r.statusCode, 409); assert.equal(r.body.error, "EMPLOYEE_NOT_QUALIFIED"); assert.equal(r.body.qualification.state, "NOT_TRAINED");
+  assert.equal(calls.filter((c) => /INSERT/.test(c.text)).length, 0);
+});
+test("practice task may go to an unqualified employee", async () => {
+  reset(owner, member, unqualifiedRow, insert);
+  const r = await call(task({ practice: true })); assert.equal(r.statusCode, 201);
+});
+test("training.overview reports each employee's derived state", async () => {
+  reset(owner, member, { match: /FROM wf_agents a LEFT JOIN wf_agent_profiles p[^;]*ORDER BY a\.name/, rows: [{ id: "e1", name: "أ", role: "دعم", department: "x", training: qualifiedTraining }, { id: "e2", name: "ب", role: "دعم", department: "x", training: null }] });
+  const r = await call({ action: "training.overview", companyId: "otpprovider" });
+  assert.equal(r.statusCode, 200); assert.deepEqual(r.body.counts, { QUALIFIED: 1, NOT_TRAINED: 1 });
+});
+test("suspend requires a reason and writes an audit event", async () => {
+  reset(owner, member, { match: /SELECT p\.profile_json FROM wf_agents a/, rows: [{ profile_json: { training: qualifiedTraining } }] }, { match: /INSERT INTO wf_agent_profiles/, rows: [{ agent_id: "e1" }] }, { match: /INSERT INTO wf_audit_events/, rows: [{}] });
+  assert.equal((await call({ action: "training.suspend", companyId: "otpprovider", agentId: "e1", reason: "" })).statusCode, 400);
+  const r = await call({ action: "training.suspend", companyId: "otpprovider", agentId: "e1", reason: "رد غير مطابق للسياسة" });
+  assert.equal(r.statusCode, 200); assert.equal(r.body.qualification.state, "SUSPENDED");
+});
+
+test("task.update rejects an illegal transition (queued -> completed) before writing anything", async () => {
+  reset(owner, member, { match: /SELECT status FROM wf_tasks/, rows: [{ status: "queued" }] }, { match: /UPDATE wf_tasks/, rows: [{ id: "t1" }] });
+  const r = await call({ action: "task.update", companyId: "otpprovider", id: "t1", status: "completed", verification: { verified: true, evidence: "دليل كافٍ للتحقق من النتيجة", source: "owner" } });
+  assert.equal(r.statusCode, 409); assert.equal(r.body.error, "INVALID_TRANSITION");
+  assert.equal(calls.filter((c) => /UPDATE wf_tasks/.test(c.text)).length, 0);
+});
+test("task.update: review -> completed still requires verified evidence", async () => {
+  reset(owner, member, { match: /SELECT status FROM wf_tasks/, rows: [{ status: "review" }] }, { match: /UPDATE wf_tasks/, rows: [{ id: "t1", status: "completed" }] }, { match: /INSERT INTO wf_audit_events/, rows: [{}] });
+  assert.equal((await call({ action: "task.update", companyId: "otpprovider", id: "t1", status: "completed" })).statusCode, 409);
+  const ok = await call({ action: "task.update", companyId: "otpprovider", id: "t1", status: "completed", verification: { verified: true, evidence: "راجعت المخرجات وطابقتها مع المصدر", source: "owner" } });
+  assert.equal(ok.statusCode, 200);
+});
+test("task.run rechecks qualification and blocks an unqualified active employee before creating a run", async () => {
+  const saved = process.env.GEMINI_API_KEY; process.env.GEMINI_API_KEY = "test-key";
+  const orig = console.error; console.error = () => {};
+  try {
+    reset(owner, member, { match: /SELECT t/, rows: [{ id: "t1", status: "queued", agent_id: "e1", agent_status: "active", agent_profile: { training: null }, task_practice: "false", title: "test" }] });
+    const r = await call({ action: "task.run", companyId: "otpprovider", id: "t1" });
+    assert.equal(r.statusCode, 409); assert.equal(r.body.error, "EMPLOYEE_NOT_QUALIFIED");
+    assert.equal(calls.filter(x => /INSERT INTO wf_runs/.test(x.text)).length, 0);
+  } finally { console.error = orig; if (saved === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = saved; }
+});
+
+test("practice-task marker is honored for unqualified employees but still requires queued state", async () => {
+  const saved = process.env.GEMINI_API_KEY; process.env.GEMINI_API_KEY = "test-key";
+  const orig = console.error; console.error = () => {};
+  try {
+    reset(owner, member, { match: /SELECT t/, rows: [{ id: "t1", status: "in_progress", agent_id: "e1", agent_status: "active", agent_profile: { training: null }, task_practice: "true", title: "practice" }] });
+    const r = await call({ action: "task.run", companyId: "otpprovider", id: "t1" });
+    assert.equal(r.statusCode, 409); assert.equal(r.body.error, "TASK_NOT_QUEUED");
+    assert.equal(calls.filter(x => /INSERT INTO wf_runs/.test(x.text)).length, 0);
+  } finally { console.error = orig; if (saved === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = saved; }
+});
+
+test("training.evidence.candidates returns only completed task/run evidence scoped to the selected employee and company", async () => {
+  reset(owner, member,
+    { match: /SELECT id FROM wf_agents WHERE id=/, rows: [{ id: "e1" }] },
+    { match: /FROM wf_tasks t JOIN wf_runs r/, rows: [{ task_id: "t1", run_id: "r1", task_status: "completed", run_status: "completed", evidence: [{ type: "test" }], output: { summary: "verified" } }] });
+  const r = await call({ action: "training.evidence.candidates", companyId: "otpprovider", agentId: "e1" });
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.body.candidates.length, 1);
+  assert.equal(r.body.candidates[0].run_id, "r1");
+  const query = calls.find(c => /FROM wf_tasks t JOIN wf_runs r/.test(c.text));
+  assert.ok(query);
+  assert.ok(query.values.includes("otpprovider"));
+  assert.ok(query.values.includes("e1"));
+  assert.match(query.text, /t\.status='completed'/);
+  assert.match(query.text, /r\.status='completed'/);
+});
+test("training.evidence.candidates cannot read another company's employee", async () => {
+  reset(owner, member, { match: /SELECT id FROM wf_agents WHERE id=/, rows: [] });
+  const r = await call({ action: "training.evidence.candidates", companyId: "otpprovider", agentId: "foreign" });
+  assert.equal(r.statusCode, 404);
+  assert.equal(r.body.error, "AGENT_NOT_FOUND");
+  assert.equal(calls.length, 3);
+  assert.equal(calls.some(c => /FROM wf_tasks t JOIN wf_runs r/.test(c.text)), false);
+});
+test("report.shift for an agent of another company is 404 and reads nothing else", async () => {
+  reset(owner, member, { match: /SELECT id,name FROM wf_agents/, rows: [] });
+  const r = await call({ action: "report.shift", companyId: "otpprovider", agentId: "ghost" });
+  assert.equal(r.statusCode, 404); assert.equal(calls.filter((c) => /wf_tasks|wf_runs/.test(c.text)).length, 0);
+});
+
+test("alerts.list is computed from the company's own rows (all four queries scoped by company)", async () => {
+  reset(owner, member, { match: /FROM wf_tasks WHERE company_id=/, rows: [] }, { match: /FROM wf_runs WHERE company_id=/, rows: [] }, { match: /FROM wf_approvals WHERE company_id=/, rows: [] }, { match: /FROM wf_agents a LEFT JOIN wf_agent_profiles p[^;]*WHERE a\.company_id=/, rows: [{ id: "e1", name: "أ", training: null }] });
+  const r = await call({ action: "alerts.list", companyId: "otpprovider" });
+  assert.equal(r.statusCode, 200); assert.deepEqual(r.body.counts, { high: 0, medium: 0, info: 0 });
+  const reads = calls.filter((c) => /wf_tasks|wf_runs|wf_approvals|wf_agents a/.test(c.text) && !/memberships/.test(c.text));
+  assert.equal(reads.length, 4); assert.ok(reads.every((c) => c.values.includes("otpprovider")));
 });
