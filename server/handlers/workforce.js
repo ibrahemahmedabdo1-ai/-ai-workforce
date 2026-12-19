@@ -6,6 +6,8 @@ import { validateTaskCompletionVerification } from "../../api/_lib/task-completi
 import { buildTrainingPlan, buildTrainingCases, OTP_PROVIDER_TRAINING_REFERENCE, evaluateTrainingAssessment, getTrainingProgress } from "../../api/_lib/training.js";
 import { buildAlerts } from "../../api/_lib/alerts.js";
 import { validateTrainingEvidence } from "../../api/_lib/training-evidence.js";
+import { nextStep } from "../../api/_lib/training-orchestrator.js";
+import { loadQueueInput, acquireLease, holdsLease, releaseLease, setPaused, requeueTask } from "../../api/_lib/training-queue-db.js";
 import { runTrainingGeneration, selectKnowledge, knowledgeBlock } from "../../api/_lib/training-run.js";
 import { buildShiftReport } from "../../api/_lib/shift-report.js";
 import { canTransition, DB_STATUSES, missionStatus } from "../../api/_lib/task-states.js";
@@ -138,7 +140,7 @@ export default async function handler(req,res){
    const [companyRows,agents,tasks,approvals,runs,audit,files,shifts,projects]=await Promise.all([
     sql`SELECT id,name,status FROM wf_companies WHERE id=${company}`,
     sql`SELECT a.id,a.name,a.role,a.department,a.status,a.autonomy_level,a.instructions,a.project_id,p.name AS project_name,pr.profile_json - 'photoUrl' AS profile_json FROM wf_agents a LEFT JOIN wf_projects p ON p.id=a.project_id LEFT JOIN wf_agent_profiles pr ON pr.agent_id=a.id AND pr.company_id=a.company_id WHERE a.company_id=${company} ORDER BY a.id`,
-    sql`SELECT * FROM wf_tasks WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
+    sql`SELECT * FROM wf_tasks WHERE company_id=${company} AND status<>'queue_state' ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT * FROM wf_approvals WHERE company_id=${company} AND action_type<>'sara.proposal' ORDER BY created_at DESC LIMIT 100`,
     sql`SELECT id,task_id,agent_id,status,created_at,finished_at FROM wf_runs WHERE company_id=${company} ORDER BY created_at DESC LIMIT 30`,
     sql`SELECT id,event_type,resource_type,resource_id,details,created_at FROM wf_audit_events WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`,
@@ -185,6 +187,45 @@ export default async function handler(req,res){
    if(!rows.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
    await sendAudit(sql,company,owner,"agent.training.updated","agent",agentId,{characters:instructions.length});
    return res.status(200).json({ok:true,agent:rows[0]});
+  }
+  if(typeof b.action==="string"&&b.action.startsWith("training.queue.")){
+   const projectId=String(b.projectId||"");
+   if(!projectId)return res.status(400).json({ok:false,error:"PROJECT_REQUIRED"});
+   const proj=await sql`SELECT id FROM wf_projects WHERE id=${projectId} AND company_id=${company} LIMIT 1`;
+   if(!proj.length)return res.status(404).json({ok:false,error:"PROJECT_NOT_FOUND"});
+   const holder=String(b.holder||"").slice(0,64);
+   const compute=async()=>{const q=await loadQueueInput(sql,{company,projectId});const r=nextStep({employees:q.employees,tasks:q.tasks,runs:q.runs,failedReviewRunIds:q.failedReviewRunIds,paused:q.state?.paused===true});return {q,...r};};
+   const view=(r)=>({step:r.step,summary:r.summary,paused:r.q.state?.paused===true,lease:r.q.state?.lease||null});
+   if(b.action==="training.queue.status"){const r=await compute();return res.status(200).json({ok:true,...view(r)});}
+   if(b.action==="training.queue.pause"||b.action==="training.queue.resume"){
+    await setPaused(sql,{company,projectId,paused:b.action==="training.queue.pause",by:owner,owner});
+    await sendAudit(sql,company,owner,b.action==="training.queue.pause"?"training.queue.paused":"training.queue.resumed","project",projectId,{});
+    const r=await compute();return res.status(200).json({ok:true,...view(r)});
+   }
+   if(!holder||holder.length<8)return res.status(400).json({ok:false,error:"HOLDER_REQUIRED"});
+   if(b.action==="training.queue.release"){await releaseLease(sql,{company,projectId,holder});return res.status(200).json({ok:true});}
+   if(b.action==="training.queue.next"){
+    const lease=await acquireLease(sql,{company,projectId,holder,owner});
+    if(!lease)return res.status(200).json({ok:true,step:{action:"lease_busy",retryAfterMs:10000,reason:"طابور التدريب يعمل في جلسة أخرى"}});
+    const r=await compute();
+    if(["idle","halted","await_owner","paused"].includes(r.step.action))await releaseLease(sql,{company,projectId,holder});
+    return res.status(200).json({ok:true,...view(r),leaseExpiresAt:lease.expiresAt});
+   }
+   if(!(await holdsLease(sql,{company,projectId,holder})))return res.status(409).json({ok:false,error:"LEASE_NOT_HELD",message:"لا تملك دور تشغيل الطابور الحالي."});
+   if(b.action==="training.queue.requeue"){
+    const done=await requeueTask(sql,{company,projectId,taskId:String(b.taskId||"")});
+    if(!done.length)return res.status(409).json({ok:false,error:"REQUEUE_REFUSED",message:"المهمة ليست متوقفة أو لها تشغيل نشط."});
+    await sendAudit(sql,company,owner,"training.queue.requeued","task",String(b.taskId),{reason:String(b.reason||"").slice(0,80)});
+    return res.status(200).json({ok:true});
+   }
+   if(b.action==="training.queue.report"){
+    const runId=String(b.runId||"");const ok=await sql`SELECT r.id FROM wf_runs r JOIN wf_tasks t ON t.id=r.task_id AND t.company_id=r.company_id WHERE r.id=${runId} AND r.company_id=${company} AND t.project_id=${projectId} LIMIT 1`;
+    if(!ok.length)return res.status(404).json({ok:false,error:"RUN_NOT_FOUND"});
+    if(b.outcome!=="review_failed")return res.status(400).json({ok:false,error:"OUTCOME_UNSUPPORTED"});
+    await sendAudit(sql,company,owner,"training.queue.review_failed","run",runId,{agentId:String(b.agentId||"").slice(0,80),moduleId:String(b.moduleId||"").slice(0,20),score:Number.isFinite(Number(b.score))?Number(b.score):null});
+    return res.status(200).json({ok:true});
+   }
+   return res.status(400).json({ok:false,error:"UNKNOWN_QUEUE_ACTION"});
   }
   if(b.action==="training.snapshot"){
    const agentId=String(b.agentId||"");
@@ -286,7 +327,7 @@ export default async function handler(req,res){
   }
   if(b.action==="alerts.list"){
    const [tasks,runs,approvals,agents]=await Promise.all([
-    sql`SELECT id,agent_id,title,status,priority,due_at,updated_at FROM wf_tasks WHERE company_id=${company} AND status NOT IN ('completed','cancelled','failed') ORDER BY updated_at DESC LIMIT 500`,
+    sql`SELECT id,agent_id,title,status,priority,due_at,updated_at FROM wf_tasks WHERE company_id=${company} AND status NOT IN ('completed','cancelled','failed','queue_state') ORDER BY updated_at DESC LIMIT 500`,
     sql`SELECT id,agent_id,status,error,created_at FROM wf_runs WHERE company_id=${company} AND created_at>now()-interval '48 hours' ORDER BY created_at DESC LIMIT 500`,
     sql`SELECT id,action_type,status,created_at FROM wf_approvals WHERE company_id=${company} AND status='pending' AND action_type<>'sara.proposal' LIMIT 200`,
     sql`SELECT a.id,a.name,p.profile_json->'training' AS training FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.company_id=${company} AND a.status='active' LIMIT 200`

@@ -15,76 +15,76 @@ async function aiReviewerApi(action,payload={}){if(!code())throw new Error("أد
 
 let trainingBatchRunning=false;
 const trainingBatchWait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const trainingQueueHolder=(()=>{try{let h=sessionStorage.getItem("aw_queue_holder");if(!h){h="h-"+crypto.randomUUID();sessionStorage.setItem("aw_queue_holder",h);}return h;}catch{return "h-"+crypto.randomUUID();}})();
+const trainingStopRequested={value:false};
+// Thin client over the server-side Training Orchestrator: the server decides the next step (one employee at a time,
+// resume from the last unapproved module, deterministic request ids). The browser only executes that one step.
+// Owner approval is NEVER issued from here; it stays an explicit separate button.
 async function runOtpProviderTrainingBatch(){
  const button=$("#startTrainingBatch"),status=$("#trainingBatchStatus");
  if(trainingBatchRunning)return;
  if(!code()){toast("سجّل دخول المالك أولاً من قسم تشغيل الموظفين.");return;}
- const people=state.employees.filter(e=>!e.personal&&e.status==="active"&&e.project_id==="proj-otpprovider");
- if(!people.length){toast("لم يتم تحميل موظفي مشروع OTPProvider النشطين.");return;}
- trainingBatchRunning=true;if(button)button.disabled=true;
- let passedModules=0,failedModules=0,qualifiedEmployees=0,consecutiveFailures=0;
+ const projectId="proj-otpprovider";
+ trainingBatchRunning=true;trainingStopRequested.value=false;if(button)button.disabled=true;
  const report=message=>{if(status)status.textContent=message;};
+ const queue=(action,extra={})=>api("training."+action,{projectId,holder:trainingQueueHolder,...extra});
+ let passedModules=0,steps=0;
  try{
-  report("بدأت الدفعة: "+people.length+" موظفاً. التنفيذ متسلسل وقابل للاستئناف.");
-  for(let index=0;index<people.length;index++){
-   const person=people[index];
-   report("الموظف "+(index+1)+"/"+people.length+": "+person.name+" — تحميل خطة التدريب...");
-   const snapshot=await api("training.snapshot",{agentId:person.id});
-   const plan=snapshot.plan||{},modules=Array.isArray(plan.modules)?plan.modules:[];
-   const done=new Set((snapshot.training?.moduleCompletions||[]).filter(x=>x.status==="passed"&&x.reviewer?.type==="ai_training_reviewer"&&x.reviewer?.agentId==="ai-reviewer-practical"&&x.rubric?.score>=80&&Array.isArray(x.evidence?.trainingCaseIds)&&x.evidence.trainingCaseIds.length===3).map(x=>x.moduleId));
-   for(const module of modules){
-    if(done.has(module.id))continue;
-    let passed=false,lastError="";
-    for(let attempt=1;attempt<=2&&!passed;attempt++){
-     try{
-      const created=await api("task.create",{requestId:crypto.randomUUID(),agentId:person.id,projectId:person.project_id,title:"تدريب "+module.id+" — "+module.title,description:module.exercise+"\n\nمعيار القبول: "+module.acceptance,priority:"normal",practice:true});
-      const taskId=created.task?.id;
-      if(!taskId)throw new Error("لم يتم إنشاء مهمة التدريب.");
-      report(person.name+" · "+module.id+" · تشغيل المحاولة "+attempt+"/2...");
-      const run=await api("task.run",{id:taskId});
-      if(!run.runId)throw new Error("لم يُسجل تشغيل فعلي للمهمة.");
-      const review=await aiReviewerApi("training.module.review",{agentId:person.id,moduleId:module.id,taskId,runId:run.runId});
-      if(review.passed){passed=true;done.add(module.id);passedModules++;consecutiveFailures=0;}
-      else lastError="لم تجتز المراجعة: "+Number(review.rubric?.score||0)+"/100";
-     }catch(error){lastError=String(error?.message||error);}
-     if(!passed&&attempt<2)await trainingBatchWait(2500);
-    }
-    if(!passed){
-     failedModules++;consecutiveFailures++;
-     report(person.name+" · "+module.id+" لم تجتز بعد محاولتين: "+lastError);
-     if(consecutiveFailures>=3)throw new Error("توقفت الدفعة لحماية حصة Gemini بعد 3 وحدات متتالية لم تجتز. أعد تشغيل الدفعة لاحقاً؛ الوحدات الناجحة محفوظة.");
-    }else{
-     report(person.name+" · "+module.id+" اجتازت المراجعة. الإجمالي: "+passedModules);
-     await trainingBatchWait(1200);
-    }
-   }
-   const latest=await api("training.snapshot",{agentId:person.id});
-   const progress=latest.progress||{};
-   if(progress.totalModules>0&&progress.completedModules===progress.totalModules){
-    let finalPassed=latest.training?.finalReview?.passed===true;
-    if(!finalPassed){
-     report(person.name+" · جميع الوحدات اجتازت؛ تشغيل التقييم النهائي المستقل...");
-     const finalReview=await aiReviewerApi("training.assessment.review",{agentId:person.id});
-     finalPassed=finalReview.passed===true;
-    }
-    if(finalPassed&&latest.qualification?.state!=="QUALIFIED"){
-     report(person.name+" · التقييم النهائي اجتاز؛ تسجيل اعتماد المالك...");
-     const approval=await aiReviewerApi("training.owner.approve",{agentId:person.id});
-     if(approval.qualification?.state==="QUALIFIED")qualifiedEmployees++;
-    }else if(latest.qualification?.state==="QUALIFIED")qualifiedEmployees++;
-   }
+  report("بدأ الطابور على الخادم: موظف واحد في كل لحظة، ويستكمل من آخر وحدة غير معتمدة.");
+  for(;;){
+   if(trainingStopRequested.value){report("تم الإيقاف بأمان. الوحدات المعتمدة محفوظة ويمكن الاستكمال.");break;}
+   if(++steps>400)throw new Error("تجاوزت الدفعة الحد الأقصى للخطوات في جلسة واحدة؛ أعد التشغيل للاستكمال.");
+   const next=await queue("queue.next");const step=next.step||{};
+   if(step.action==="lease_busy"||step.action==="wait"){report((step.reason||"الطابور مشغول")+" — انتظار...");await trainingBatchWait(step.retryAfterMs||5000);continue;}
+   if(step.action==="paused"){report("الطابور متوقف مؤقتاً. اضغط استكمال.");break;}
+   if(step.action==="idle"){report("لا توجد خطوات متبقية. وحدات اجتازت في هذه الجلسة: "+passedModules+".");break;}
+   if(step.action==="await_owner"){report("اجتاز التقييم النهائي لـ "+(step.agentIds||[]).length+" موظف وينتظرون اعتماد المالك اليدوي من شاشة التدريب.");break;}
+   if(step.action==="halted"){report("توقف الطابور لحماية الحصة بعد فشل متكرر لموظف/وحدة. راجع السبب ثم أعد التشغيل.");break;}
+   const who=step.name||step.agentId;
+   if(step.action==="create_task"){
+    report(who+" · "+step.moduleId+" · إنشاء مهمة التدريب (محاولة "+step.attempt+")...");
+    const snap=await api("training.snapshot",{agentId:step.agentId});
+    const module=(snap.plan?.modules||[]).find(m=>m.id===step.moduleId);
+    if(!module)throw new Error("وحدة التدريب غير موجودة في الخطة: "+step.moduleId);
+    await api("task.create",{requestId:step.requestId,agentId:step.agentId,projectId,title:"تدريب "+module.id+" — "+module.title,description:module.exercise+"\n\nمعيار القبول: "+module.acceptance,priority:"normal",practice:true});
+   }else if(step.action==="run"){
+    report(who+" · "+step.moduleId+" · تشغيل التدريب...");
+    try{await api("task.run",{id:step.taskId});}catch(error){report(who+" · "+step.moduleId+" فشل التشغيل: "+String(error?.message||error)+" — سيعيد الخادم المحاولة بعد مهلة.");await trainingBatchWait(4000);}
+   }else if(step.action==="requeue"){
+    report(who+" · "+step.moduleId+" · إعادة المهمة المتوقفة إلى الطابور ("+(step.reason||"")+")...");
+    await queue("queue.requeue",{taskId:step.taskId,reason:step.reason});
+   }else if(step.action==="review"){
+    report(who+" · "+step.moduleId+" · مراجعة عملية مستقلة...");
+    const review=await aiReviewerApi("training.module.review",{agentId:step.agentId,moduleId:step.moduleId,taskId:step.taskId,runId:step.runId});
+    if(review.passed)passedModules++;
+    else await queue("queue.report",{outcome:"review_failed",runId:step.runId,agentId:step.agentId,moduleId:step.moduleId,score:review.rubric?.score});
+   }else if(step.action==="final_review"){
+    report(who+" · تقييم نهائي مستقل...");
+    await aiReviewerApi("training.assessment.review",{agentId:step.agentId});
+   }else throw new Error("خطوة غير معروفة من الخادم: "+step.action);
+   await trainingBatchWait(600);
   }
-  report("انتهت الدفعة. وحدات اجتازت: "+passedModules+" · وحدات لم تجتز: "+failedModules+" · موظفون مؤهلون بعد المراجعة النهائية واعتماد المالك: "+qualifiedEmployees+"/"+people.length+".");
-  toast("انتهت دفعة تدريب OTPProvider؛ راجع تقرير الحالة.");
+  await queue("queue.release").catch(()=>{});
   await window.workforceRefresh?.();
   if($("#trainingAgent")?.value)await loadTrainingDetails();
  }catch(error){
-  report("توقفت الدفعة بأمان: "+String(error?.message||error)+" · الوحدات المجتازة محفوظة ويمكن استئنافها.");
-  toast("توقفت دفعة التدريب؛ لم تُحتسب الوحدات غير المجتازة.");
+  await queue("queue.release").catch(()=>{});
+  report("توقف الطابور بأمان: "+String(error?.message||error)+" · الوحدات المعتمدة محفوظة ويمكن الاستكمال.");
+  toast("توقف طابور التدريب؛ لم تُحتسب الوحدات غير المعتمدة.");
  }finally{
   trainingBatchRunning=false;if(button)button.disabled=false;
  }
 }
+document.addEventListener("click",async event=>{
+ const pause=event.target.closest("#pauseTrainingBatch"),resume=event.target.closest("#resumeTrainingBatch");
+ if(!pause&&!resume)return;
+ const status=$("#trainingBatchStatus");
+ try{
+  if(pause)trainingStopRequested.value=true;
+  const r=await api(pause?"training.queue.pause":"training.queue.resume",{projectId:"proj-otpprovider"});
+  if(status)status.textContent=pause?"تم إيقاف الطابور مؤقتاً (محفوظ على الخادم).":"تم الاستكمال. اضغط بدء/استكمال الدفعة لتشغيل الخطوة التالية: "+(r.step?.action||"");
+ }catch(error){if(status)status.textContent="تعذر التنفيذ: "+String(error?.message||error);}
+});
 document.addEventListener("click",event=>{
  const button=event.target.closest("#startTrainingBatch");
  if(!button)return;

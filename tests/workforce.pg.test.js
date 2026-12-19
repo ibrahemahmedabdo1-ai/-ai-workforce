@@ -120,3 +120,54 @@ test("ops: alerts reflect real rows — an overdue task and an unqualified emplo
   assert.ok(r.body.alerts.some(a => a.type === "unqualified_with_tasks" && a.ref === "a2"));
   assert.ok(!r.body.alerts.some(a => a.ref === "b1"), "no data from company B");
 });
+
+// ---------- training queue: lease, pause/resume, isolation (real SQL) ----------
+const H1 = "holder-aaaaaaaa", H2 = "holder-bbbbbbbb";
+test("queue: only one holder gets the lease; a second session is told to wait", { skip: !PG }, async () => {
+  run("DELETE FROM wf_tasks WHERE status='queue_state'");
+  const a = await call({ action: "training.queue.next", projectId: "pa", holder: H1 });
+  assert.equal(a.statusCode, 200); assert.ok(a.body.leaseExpiresAt); assert.notEqual(a.body.step.action, "lease_busy");
+  const b = await call({ action: "training.queue.next", projectId: "pa", holder: H2 });
+  assert.equal(b.body.step.action, "lease_busy");
+  // the same holder renews instead of being locked out
+  assert.ok((await call({ action: "training.queue.next", projectId: "pa", holder: H1 })).body.leaseExpiresAt);
+  assert.equal(run("SELECT count(*)::int n FROM wf_tasks WHERE status='queue_state'")[0].n, 1);
+});
+test("queue: mutating actions require the lease", { skip: !PG }, async () => {
+  const r = await call({ action: "training.queue.requeue", projectId: "pa", holder: H2, taskId: "x" });
+  assert.equal(r.statusCode, 409); assert.equal(r.body.error, "LEASE_NOT_HELD");
+});
+test("queue: an expired lease can be taken over, a released one immediately", { skip: !PG }, async () => {
+  run("UPDATE wf_tasks SET due_at=now()-interval '1 minute' WHERE status='queue_state'");
+  assert.notEqual((await call({ action: "training.queue.next", projectId: "pa", holder: H2 })).body.step.action, "lease_busy");
+  assert.equal((await call({ action: "training.queue.release", projectId: "pa", holder: H2 })).statusCode, 200);
+  assert.notEqual((await call({ action: "training.queue.next", projectId: "pa", holder: H1 })).body.step.action, "lease_busy");
+});
+test("queue: next step for an untrained team is creating a deterministic module task (no duplicate requestId)", { skip: !PG }, async () => {
+  const r = await call({ action: "training.queue.status", projectId: "pa" });
+  assert.equal(r.statusCode, 200); assert.equal(r.body.step.action, "create_task");
+  assert.match(r.body.step.requestId, /^train:[a-z0-9_-]+:M01:1$/i);
+  const again = await call({ action: "training.queue.status", projectId: "pa" });
+  assert.equal(again.body.step.requestId, r.body.step.requestId);
+});
+test("queue: pause stops the queue, resume continues from the same step, both audited", { skip: !PG }, async () => {
+  const before = (await call({ action: "training.queue.status", projectId: "pa" })).body.step;
+  const p = await call({ action: "training.queue.pause", projectId: "pa" });
+  assert.equal(p.body.paused, true); assert.equal(p.body.step.action, "paused");
+  const n = await call({ action: "training.queue.next", projectId: "pa", holder: H1 });
+  assert.equal(n.body.step.action, "paused");
+  const r = await call({ action: "training.queue.resume", projectId: "pa" });
+  assert.equal(r.body.paused, false); assert.deepEqual([r.body.step.action, r.body.step.requestId], [before.action, before.requestId]);
+  assert.deepEqual(run("SELECT event_type FROM wf_audit_events WHERE event_type LIKE 'training.queue.%' ORDER BY id").map(e => e.event_type), ["training.queue.paused", "training.queue.resumed"]);
+});
+test("queue: other company's project is invisible; state rows never show up in task lists", { skip: !PG }, async () => {
+  assert.equal((await call({ action: "training.queue.status", projectId: "pb" })).statusCode, 404);
+  assert.equal((await call({ companyId: "co-b", action: "training.queue.status", projectId: "pa" })).statusCode, 403);
+  const rows = (await call({ action: "task.list" })).body;
+  assert.ok(!JSON.stringify(rows).includes("queue_state"));
+});
+test("queue: report only accepts runs of this project; the owner-approve step is never auto-issued", { skip: !PG }, async () => {
+  await call({ action: "training.queue.next", projectId: "pa", holder: H1 });
+  assert.equal((await call({ action: "training.queue.report", projectId: "pa", holder: H1, runId: "nope", outcome: "review_failed" })).statusCode, 404);
+  assert.equal(run("SELECT count(*)::int n FROM wf_audit_events WHERE event_type='training.owner.approved'")[0].n, 0);
+});
