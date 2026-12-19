@@ -184,3 +184,41 @@ test("queue: monitor returns only persisted facts per employee (model, evidence,
   assert.ok(!JSON.stringify(r.body).includes("ops-code"));
   assert.equal((await call({ companyId: "co-b", action: "training.queue.monitor", projectId: "pa" })).statusCode, 403);
 });
+
+// ---------- automated worker: owner authorization, replay guard, DB identity (real SQL) ----------
+const qdb = await import("../api/_lib/training-queue-db.js");
+test("worker: not authorized by default; only the owner can authorize/revoke, both audited", { skip: !PG }, async () => {
+  run("DELETE FROM wf_audit_events");
+  const m0 = await call({ action: "training.queue.monitor", projectId: "pa" });
+  assert.equal(m0.body.autoTraining.active, false);
+  const on = await call({ action: "training.queue.authorize", projectId: "pa", hours: 1 });
+  assert.equal(on.statusCode, 200); assert.equal(on.body.autoTraining.enabled, true);
+  assert.equal((await call({ action: "training.queue.monitor", projectId: "pa" })).body.autoTraining.active, true);
+  await call({ action: "training.queue.revoke", projectId: "pa" });
+  assert.equal((await call({ action: "training.queue.monitor", projectId: "pa" })).body.autoTraining.active, false);
+  assert.deepEqual(run("SELECT event_type FROM wf_audit_events WHERE event_type LIKE 'training.worker.%' ORDER BY id").map(e => e.event_type), ["training.worker.authorized", "training.worker.revoked"]);
+  assert.equal((await call({ companyId: "co-b", action: "training.queue.authorize", projectId: "pa" })).statusCode, 403);
+});
+test("worker: authorization expires by itself", { skip: !PG }, async () => {
+  await call({ action: "training.queue.authorize", projectId: "pa", hours: 1 });
+  run(`UPDATE wf_tasks SET description=jsonb_set(description::jsonb,'{autoTraining,expiresAt}',to_jsonb((now()-interval '1 minute')::text))::text WHERE status='queue_state'`);
+  assert.equal((await call({ action: "training.queue.monitor", projectId: "pa" })).body.autoTraining.active, false);
+});
+test("worker: sequence numbers only move forward per GitHub run (old requests cannot be replayed)", { skip: !PG }, async () => {
+  const a = { company: "co-a", projectId: "pa", runId: "run-1" };
+  assert.equal(await qdb.claimWorkerSeq(pgSql, { ...a, seq: 1 }), true);
+  assert.equal(await qdb.claimWorkerSeq(pgSql, { ...a, seq: 1 }), false);   // identical replay
+  assert.equal(await qdb.claimWorkerSeq(pgSql, { ...a, seq: 3 }), true);
+  assert.equal(await qdb.claimWorkerSeq(pgSql, { ...a, seq: 2 }), false);   // older than the last one
+  assert.equal(await qdb.claimWorkerSeq(pgSql, { ...a, runId: "run-2", seq: 1 }), true);
+  assert.equal(await qdb.claimWorkerSeq(pgSql, { company: "co-b", projectId: "pb", runId: "run-1", seq: 1 }), false); // no state row there
+});
+test("worker: DB identity check passes only for a database holding both Preview-enabled AI reviewers", { skip: !PG }, async () => {
+  assert.equal(await qdb.isPreviewDatabase(pgSql, "co-a"), false);
+  for (const id of ["ai-reviewer-practical", "ai-reviewer-final"]) {
+    run(`INSERT INTO wf_agents(id,company_id,name,role,department,status,created_by) VALUES('${id}','co-a','r','r','r','configured','11111111-1111-4111-8111-111111111111')`);
+    run(`INSERT INTO wf_agent_profiles(agent_id,company_id,profile_json) VALUES('${id}','co-a','{"authorization_state":"ai_review_enabled_preview"}')`);
+  }
+  assert.equal(await qdb.isPreviewDatabase(pgSql, "co-a"), true);
+  run("DELETE FROM wf_agent_profiles WHERE agent_id LIKE 'ai-reviewer-%'; DELETE FROM wf_agents WHERE id LIKE 'ai-reviewer-%'");
+});

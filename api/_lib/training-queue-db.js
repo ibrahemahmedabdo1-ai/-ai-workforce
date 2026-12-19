@@ -76,3 +76,34 @@ export function monitorRows({ summary, employees, tasks, runs }) {
     };
   });
 }
+
+// ---- owner authorization for the automated worker + replay protection (state lives in the same queue-state row) ----
+/** Owner grants (or revokes) permission for the automated worker for a bounded time. Nothing runs without this. */
+export async function setAutoTraining(sql, { company, projectId, owner, enabled, hours = 2, now = Date.now() }) {
+  const key = queueKey(company, projectId);
+  const h = Math.min(Math.max(Number(hours) || 2, 0.25), 6);
+  const auto = enabled ? { enabled: true, by: owner, at: new Date(now).toISOString(), expiresAt: new Date(now + h * 3600_000).toISOString() } : { enabled: false, by: owner, at: new Date(now).toISOString() };
+  const doc = JSON.stringify({ autoTraining: auto });
+  await sql`INSERT INTO wf_tasks(id,company_id,title,description,status,priority,created_by) VALUES(${key},${company},'training_queue_state',${doc},'queue_state','low',${owner})
+    ON CONFLICT (id) DO UPDATE SET description=(COALESCE(NULLIF(wf_tasks.description,'')::jsonb,'{}'::jsonb) || ${doc}::jsonb)::text, updated_at=now() WHERE wf_tasks.company_id=${company} AND wf_tasks.status='queue_state'`;
+  return auto;
+}
+export const autoTrainingActive = (state, now = Date.now()) => Boolean(state?.autoTraining?.enabled && Date.parse(state.autoTraining.expiresAt) > now);
+
+/** Accept a worker request only if (runId, seq) is strictly newer than the last one: a captured old request cannot be replayed. */
+export async function claimWorkerSeq(sql, { company, projectId, runId, seq }) {
+  const key = queueKey(company, projectId);
+  const doc = JSON.stringify({ worker: { runId, seq } });
+  const rows = await sql`UPDATE wf_tasks SET description=(COALESCE(NULLIF(description,'')::jsonb,'{}'::jsonb) || ${doc}::jsonb)::text, updated_at=now()
+    WHERE id=${key} AND company_id=${company} AND status='queue_state'
+      AND ( COALESCE(NULLIF(description,'')::jsonb,'{}'::jsonb)->'worker'->>'runId' IS DISTINCT FROM ${runId}
+         OR COALESCE((NULLIF(description,'')::jsonb->'worker'->>'seq')::int,0) < ${seq} )
+    RETURNING id`;
+  return rows.length > 0;
+}
+
+/** DB identity check: the Preview database is the one that holds the AI reviewers enabled for Preview (Production has none). */
+export async function isPreviewDatabase(sql, company) {
+  const rows = await sql`SELECT count(*)::int n FROM wf_agent_profiles WHERE company_id=${company} AND agent_id IN ('ai-reviewer-practical','ai-reviewer-final') AND profile_json->>'authorization_state'='ai_review_enabled_preview'`;
+  return Number(rows[0]?.n) === 2;
+}

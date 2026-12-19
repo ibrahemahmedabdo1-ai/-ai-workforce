@@ -12,6 +12,7 @@ const handlers = {
   "team": () => import("../server/handlers/team.js"),
   "trio": () => import("../server/handlers/trio.js"),
   "worker": () => import("../server/handlers/worker.js"),
+  "training-worker": () => import("../server/handlers/training-worker.js"),
   "workforce": () => import("../server/handlers/workforce.js"),
   "reviewer": () => import("../server/handlers/reviewer.js"),
   "ai-reviewer": () => import("../server/handlers/ai-reviewer.js"),

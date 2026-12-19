@@ -6,8 +6,9 @@ import { validateTaskCompletionVerification } from "../../api/_lib/task-completi
 import { buildTrainingPlan, buildTrainingCases, OTP_PROVIDER_TRAINING_REFERENCE, evaluateTrainingAssessment, getTrainingProgress } from "../../api/_lib/training.js";
 import { buildAlerts } from "../../api/_lib/alerts.js";
 import { validateTrainingEvidence } from "../../api/_lib/training-evidence.js";
+import { workerMayCall } from "../../api/_lib/training-worker-auth.js";
 import { nextStep } from "../../api/_lib/training-orchestrator.js";
-import { monitorRows, loadQueueInput, acquireLease, holdsLease, releaseLease, setPaused, requeueTask } from "../../api/_lib/training-queue-db.js";
+import { monitorRows, setAutoTraining, autoTrainingActive, loadQueueInput, acquireLease, holdsLease, releaseLease, setPaused, requeueTask } from "../../api/_lib/training-queue-db.js";
 import { runTrainingGeneration, selectKnowledge, knowledgeBlock } from "../../api/_lib/training-run.js";
 import { buildShiftReport } from "../../api/_lib/shift-report.js";
 import { canTransition, DB_STATUSES, missionStatus } from "../../api/_lib/task-states.js";
@@ -17,7 +18,7 @@ const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INT
 export default async function handler(req,res){
  res.setHeader("Cache-Control","no-store");
  if(req.method==="OPTIONS")return res.status(204).end();if(req.method!=="POST")return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
- const expectedCode=String(process.env.WORKFORCE_ACCESS_CODE||"");const code=String(req.headers["x-workforce-access-code"]||"");const valid=!!expectedCode&&code.length===expectedCode.length&&timingSafeEqual(createHash("sha256").update(code).digest(),createHash("sha256").update(expectedCode).digest());if(!valid)return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
+ const expectedCode=String(process.env.WORKFORCE_ACCESS_CODE||"");const code=String(req.headers["x-workforce-access-code"]||"");const valid=!!expectedCode&&code.length===expectedCode.length&&timingSafeEqual(createHash("sha256").update(code).digest(),createHash("sha256").update(expectedCode).digest());const workerOk=workerMayCall(req,String((req.body||{}).action||""),["training.snapshot","task.create","task.run","training.queue.next","training.queue.release","training.queue.requeue","training.queue.report"]);if(!valid&&!workerOk)return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
  if(!process.env.WORKFORCE_DATABASE_URL)return res.status(503).json({ok:false,error:"DATABASE_NOT_CONFIGURED"});
  const sql=neon(process.env.WORKFORCE_DATABASE_URL);const b=req.body||{};
  try{
@@ -196,7 +197,13 @@ export default async function handler(req,res){
    const holder=String(b.holder||"").slice(0,64);
    const compute=async()=>{const q=await loadQueueInput(sql,{company,projectId});const r=nextStep({employees:q.employees,tasks:q.tasks,runs:q.runs,failedReviewRunIds:q.failedReviewRunIds,paused:q.state?.paused===true});return {q,...r};};
    const view=(r)=>({step:r.step,summary:r.summary,paused:r.q.state?.paused===true,lease:r.q.state?.lease||null});
-   if(b.action==="training.queue.monitor"){const r=await compute();return res.status(200).json({ok:true,...view(r),rows:monitorRows({summary:r.summary,employees:r.q.employees,tasks:r.q.tasks,runs:r.q.runs}),at:new Date().toISOString()});}
+   if(b.action==="training.queue.authorize"||b.action==="training.queue.revoke"){
+    const on=b.action==="training.queue.authorize";
+    const auto=await setAutoTraining(sql,{company,projectId,owner,enabled:on,hours:b.hours});
+    await sendAudit(sql,company,owner,on?"training.worker.authorized":"training.worker.revoked","project",projectId,{expiresAt:auto.expiresAt||null});
+    return res.status(200).json({ok:true,autoTraining:auto});
+   }
+   if(b.action==="training.queue.monitor"){const r=await compute();const wk=await sql`SELECT event_type,details,created_at FROM wf_audit_events WHERE company_id=${company} AND actor_type='training_worker' ORDER BY id DESC LIMIT 8`;return res.status(200).json({ok:true,...view(r),autoTraining:{...(r.q.state?.autoTraining||{enabled:false}),active:autoTrainingActive(r.q.state)},workerEvents:wk,rows:monitorRows({summary:r.summary,employees:r.q.employees,tasks:r.q.tasks,runs:r.q.runs}),at:new Date().toISOString()});}
    if(b.action==="training.queue.status"){const r=await compute();return res.status(200).json({ok:true,...view(r)});}
    if(b.action==="training.queue.pause"||b.action==="training.queue.resume"){
     await setPaused(sql,{company,projectId,paused:b.action==="training.queue.pause",by:owner,owner});

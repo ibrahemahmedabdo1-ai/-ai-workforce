@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { workerMayCall } from "../../api/_lib/training-worker-auth.js";
 import { neon } from "../../api/_lib/neon-timed.js";
 import { generate, modelChain } from "../../api/_lib/gemini.js";
 import { buildTrainingPlan, buildTrainingCases, getTrainingProgress, evaluateTrainingAssessment } from "../../api/_lib/training.js";
@@ -48,7 +49,8 @@ export default async function handler(req, res) {
   if (!process.env.WORKFORCE_DATABASE_URL) return response(res, 503, { ok: false, error: "DATABASE_NOT_CONFIGURED" });
   const configured = String(process.env.WORKFORCE_ACCESS_CODE || "");
   const supplied = String(req.headers["x-workforce-access-code"] || "");
-  if (!configured || supplied.length !== configured.length || !timingSafeEqual(sha(supplied), sha(configured)))
+  const workerOk = workerMayCall(req, String((req.body || {}).action || ""), ["training.module.review", "training.assessment.review"]);
+  if (!workerOk && (!configured || supplied.length !== configured.length || !timingSafeEqual(sha(supplied), sha(configured))))
     return response(res, 401, { ok: false, error: "OWNER_AUTH_REQUIRED" });
   if (!process.env.GEMINI_API_KEY) return response(res, 503, { ok: false, error: "AI_NOT_CONFIGURED" });
 
