@@ -52,6 +52,7 @@ function fakeDb({ preview = true, auth = true, seqOk = [true] } = {}) {
     if (q.includes("FROM wf_agent_profiles") && q.includes("ai-reviewer-practical")) return Promise.resolve([{ n: preview ? 2 : 0 }]);
     if (q.includes("FROM wf_users")) return Promise.resolve([{ id: "11111111-1111-4111-8111-111111111111" }]);
     if (q.includes("SELECT description FROM wf_tasks")) return Promise.resolve([{ description: JSON.stringify(auth ? { autoTraining: { enabled: true, expiresAt: new Date(Date.now() + 3600_000).toISOString() } } : {}) }]);
+    if (q.includes("UPDATE wf_tasks SET description") && !q.includes("RETURNING")) return Promise.resolve([]);   // heartbeat
     if (q.includes("UPDATE wf_tasks SET description")) return Promise.resolve(seqOk.shift() ?? true ? [{ id: "q" }] : []);
     if (q.includes("INSERT INTO wf_audit_events")) { audits.push(v[2] ?? q); return Promise.resolve([]); }
     return Promise.resolve([]);

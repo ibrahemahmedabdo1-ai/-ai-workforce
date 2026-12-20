@@ -4,7 +4,7 @@
 // It never uses or receives the owner access code and can never call training.owner.approve.
 import { neon } from "../../api/_lib/neon-timed.js";
 import { TRAINING_WORKER, isPreviewRuntime, verifyTrainingWorkerToken } from "../../api/_lib/training-worker-auth.js";
-import { readState, claimWorkerSeq, autoTrainingActive, isPreviewDatabase } from "../../api/_lib/training-queue-db.js";
+import { readState, claimWorkerSeq, autoTrainingActive, isPreviewDatabase, touchWorkerHeartbeat } from "../../api/_lib/training-queue-db.js";
 
 export const config = { maxDuration: 60 };
 const T = TRAINING_WORKER;
@@ -37,6 +37,7 @@ export function createHandler({ invoke = realInvoke, verifyToken = verifyTrainin
     const actor = owners[0].id;
     const audit = (event, details) => sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'training_worker',${event},'project',${projectId},${JSON.stringify({ ghRun: identity.runId, seq, ...details })}::jsonb)`;
 
+    await touchWorkerHeartbeat(sql, { company, projectId, runId: identity.runId }).catch(() => {});
     const state = await readState(sql, { company, projectId });
     if (!autoTrainingActive(state)) return done(res, 200, { ok: true, step: { action: "await_owner_authorization", retryAfterMs: 30000, reason: "لم يفوّض المالك التدريب التلقائي (أو انتهت مدة التفويض)." } });
     if (!(await claimWorkerSeq(sql, { company, projectId, runId: identity.runId, seq }))) {

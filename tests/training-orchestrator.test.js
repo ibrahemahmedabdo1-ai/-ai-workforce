@@ -62,12 +62,12 @@ test("a failed independent review creates a NEW attempt (new idempotency key), n
   const r = step({ employees: [e], tasks: t, runs, failedReviewRunIds: new Set(["r-t1-completed"]) });
   assert.deepEqual([r.step.action, r.step.requestId, r.step.attempt], ["create_task", "train_e5_M01_2", 2]);
 });
-test("limits: 3 failed runs or 2 failed reviews halt that employee (owner decision) and the queue moves on", () => {
+test("limits: 3 failed runs or 3 failed reviews halt that employee (owner decision) and the queue moves on", () => {
   const e = emp("e5", "أحمد"), e2 = emp("e6", "مريم");
   const tasks = [1, 2, 3].map((i) => task("e5", M[0], "blocked", "t" + i, i)), runs = tasks.map((t) => run(t.id, "failed", { finished_at: iso(-100000) }));
   const r = step({ employees: [e, e2], tasks, runs });
   assert.equal(r.summary[0].state, "halted"); assert.equal(r.step.agentId, "e6"); assert.equal(r.step.action, "create_task");
-  const tasks2 = [1, 2].map((i) => task("e5", M[0], "completed", "c" + i, i)), runs2 = tasks2.map((t) => run(t.id, "completed"));
+  const tasks2 = [1, 2, 3].map((i) => task("e5", M[0], "completed", "c" + i, i)), runs2 = tasks2.map((t) => run(t.id, "completed"));
   const r2 = step({ employees: [e], tasks: tasks2, runs: runs2, failedReviewRunIds: new Set(runs2.map((x) => x.id)) });
   assert.equal(r2.summary[0].state, "halted"); assert.equal(r2.step.action, "halted");
 });
@@ -104,4 +104,15 @@ test("request ids pass the task-create validator for every employee id (regressi
     const r = requestIdFor(id, m, n);
     assert.doesNotThrow(() => normalizeTaskInput({ title: "تدريب", requestId: r }), r);
   }
+});
+
+test("retry budget is counted from the owner's latest authorization: old failures halt nothing, new failures still do", () => {
+  const e = emp("e5", "أحمد");
+  const tasks = [1, 2, 3].map((i) => task("e5", M[0], "blocked", "t" + i, i));
+  const mk = (day) => tasks.map((t, i) => run(t.id, "failed", { started_at: `${day}T10:0${i + 1}:00.000Z`, finished_at: `${day}T10:0${i + 1}:30.000Z` }));
+  const now = Date.parse("2026-12-20T20:00:00Z");
+  assert.equal(nextStep({ employees: [e], tasks, runs: mk("2026-12-18"), now }).step.action, "halted");   // historic budget exhausted
+  const fresh = nextStep({ employees: [e], tasks, runs: mk("2026-12-18"), now, windowStart: Date.parse("2026-12-20T19:00:00Z") });
+  assert.equal(fresh.step.action, "requeue");                                                              // owner decision => fresh, still bounded budget
+  assert.equal(nextStep({ employees: [e], tasks, runs: mk("2026-12-20"), now, windowStart: Date.parse("2026-12-20T09:00:00Z") }).step.action, "halted"); // 3 new failures halt again
 });

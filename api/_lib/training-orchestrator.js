@@ -22,8 +22,11 @@ export const requestIdFor = (agentId, moduleId, attempt) => `train_${agentId}_${
  * @param tasks     [{id,agent_id,title,status,created_at}]   (training tasks only)
  * @param runs      [{id,task_id,status,error,started_at,finished_at}]
  * @param failedReviewRunIds Set<string> of run ids whose independent review did NOT pass
+ * @param windowStart  ms timestamp of the owner's latest authorization/resume. The retry budget (3 failed runs / 3 failed
+ *                     reviews per module) is counted from there, so an explicit owner decision grants a fresh, still
+ *                     bounded budget. History is never hidden: attempts keep their numbering and nothing is deleted.
  */
-export function nextStep({ employees, tasks = [], runs = [], failedReviewRunIds = new Set(), paused = false, now = Date.now(), limits = QUEUE_LIMITS }) {
+export function nextStep({ employees, tasks = [], runs = [], failedReviewRunIds = new Set(), paused = false, now = Date.now(), limits = QUEUE_LIMITS, windowStart = null }) {
   const ordered = orderEmployees(employees);
   const summary = [];
   let step = null;
@@ -44,8 +47,9 @@ export function nextStep({ employees, tasks = [], runs = [], failedReviewRunIds 
     row.moduleId = mod.id;
     const mine = tasks.filter((t) => t.agent_id === e.id && t.title === moduleTaskTitle(mod)).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
     const runsOf = (t) => runs.filter((r) => r.task_id === t.id);
-    const failedRuns = mine.reduce((n, t) => n + runsOf(t).filter((r) => r.status === "failed").length, 0);
-    const failedReviews = mine.reduce((n, t) => n + runsOf(t).filter((r) => failedReviewRunIds.has(r.id)).length, 0);
+    const inWindow = (r) => windowStart == null || Date.parse(r.started_at) >= windowStart;
+    const failedRuns = mine.reduce((n, t) => n + runsOf(t).filter((r) => r.status === "failed" && inWindow(r)).length, 0);
+    const failedReviews = mine.reduce((n, t) => n + runsOf(t).filter((r) => failedReviewRunIds.has(r.id) && inWindow(r)).length, 0);
     const latest = mine[mine.length - 1] || null;
     const attempt = mine.length;
     let s = null;

@@ -47,7 +47,8 @@ jobs:
             echo "seq=$SEQ http=$CODE action=$ACTION did=$(jq -r '.step.did // ""' "$BODY" 2>/dev/null) agent=$(jq -r '.step.agentId // ""' "$BODY" 2>/dev/null) module=$(jq -r '.step.moduleId // ""' "$BODY" 2>/dev/null) passed=$(jq -r '.step.passed // ""' "$BODY" 2>/dev/null) err=$(jq -r '.step.error // .error // ""' "$BODY" 2>/dev/null)"
             case "$CODE:$ACTION" in
               403:*|401:*|400:*) echo "refused by server; stopping"; exit 1;;
-              *:idle|*:halted|*:await_owner|*:await_owner_authorization|*:paused) echo "queue finished or needs the owner: $ACTION"; exit 0;;
+              *:idle) echo "queue finished: $ACTION"; exit 0;;
+              *:halted|*:await_owner|*:await_owner_authorization|*:paused) echo "waiting for the owner: $ACTION"; sleep 60; continue;;
             esac
             if [ "$CODE" != "200" ]; then
               FAILS=$((FAILS+1)); echo "request failed: HTTP $CODE"
@@ -58,7 +59,5 @@ jobs:
             elif [ "$ACTION" = "error" ]; then FAILS=$((FAILS+1)); fi
             if [ "$FAILS" -ge 6 ]; then echo "six consecutive failing steps; stopping so the owner can inspect the cause"; exit 1; fi
             WAIT="$(jq -r '.step.retryAfterMs // 3000' "$BODY" 2>/dev/null || echo 3000)"
-            if [ "$ACTION" = "wait" ]; then IDLE=$((IDLE+1)); else IDLE=0; fi
-            if [ "$IDLE" -ge 12 ]; then echo "queue waiting; stopping without changing progress"; exit 0; fi
-            sleep $(( WAIT / 1000 + 1 ))
+                        sleep $(( WAIT / 1000 + 1 ))
           done

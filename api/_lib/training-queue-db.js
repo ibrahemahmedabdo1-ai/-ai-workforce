@@ -107,3 +107,16 @@ export async function isPreviewDatabase(sql, company) {
   const rows = await sql`SELECT count(*)::int n FROM wf_agent_profiles WHERE company_id=${company} AND agent_id IN ('ai-reviewer-practical','ai-reviewer-final') AND profile_json->>'authorization_state'='ai_review_enabled_preview'`;
   return Number(rows[0]?.n) === 2;
 }
+
+/** Start of the current retry window = the owner's latest authorization or resume. */
+export function retryWindowStart(state) {
+  const t = [state?.autoTraining?.enabled ? state.autoTraining.at : null, state?.resumedAt].map((x) => Date.parse(x || "")).filter(Number.isFinite);
+  return t.length ? Math.max(...t) : null;
+}
+
+/** Proof of life for the UI: the worker stamps every request, authorized or not (no-op until the state row exists). */
+export async function touchWorkerHeartbeat(sql, { company, projectId, runId }) {
+  const key = queueKey(company, projectId);
+  const doc = JSON.stringify({ workerSeenAt: new Date().toISOString(), workerRunId: runId });
+  await sql`UPDATE wf_tasks SET description=(COALESCE(NULLIF(description,'')::jsonb,'{}'::jsonb) || ${doc}::jsonb)::text WHERE id=${key} AND company_id=${company} AND status='queue_state'`;
+}
