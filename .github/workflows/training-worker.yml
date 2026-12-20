@@ -47,7 +47,7 @@ jobs:
             echo "seq=$SEQ http=$CODE action=$ACTION did=$(jq -r '.step.did // ""' "$BODY" 2>/dev/null) agent=$(jq -r '.step.agentId // ""' "$BODY" 2>/dev/null) module=$(jq -r '.step.moduleId // ""' "$BODY" 2>/dev/null) passed=$(jq -r '.step.passed // ""' "$BODY" 2>/dev/null) err=$(jq -r '.step.error // .error // ""' "$BODY" 2>/dev/null)"
             case "$CODE:$ACTION" in
               403:*|401:*|400:*) echo "refused by server; stopping"; exit 1;;
-              *:idle|*:halted|*:await_owner|*:paused) echo "queue finished or needs the owner: $ACTION"; exit 0;;
+              *:idle|*:halted|*:await_owner|*:await_owner_authorization|*:paused) echo "queue finished or needs the owner: $ACTION"; exit 0;;
             esac
             DSTATUS="$(jq -r '.step.status // 0' "$BODY" 2>/dev/null || echo 0)"
             if [ "$ACTION" = "done_step" ]; then
