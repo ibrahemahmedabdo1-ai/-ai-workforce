@@ -1,6 +1,6 @@
 // Execution of one practical training run: bounded, retried only where retrying can help, and fully recorded.
 // Pure with respect to I/O: the model call and the sleep function are injected, so every path is unit-testable.
-import { normalizeTrainingOutput } from "./training-output.js";
+import { normalizeTrainingOutput, buildTrainingEvidenceCandidates } from "./training-output.js";
 
 // Measured on Preview (2026-12-18): with 5 modules started at once, four model calls each consumed the whole old
 // 16 s budget (8 s per call x 2 models) and failed MODEL_TIMEOUT, while the one call that got through took 2.1 s.
@@ -37,6 +37,7 @@ export function knowledgeBlock(sources) { return sources.map(s => "\n\n--- مل�
  */
 export async function runTrainingGeneration({ generate, buildPrompt, sources, models, requiredCaseIds = [], sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, limits = TRAINING_RUN_LIMITS }) {
   const started = now(), attempts = [];
+  const allowedEvidence = buildTrainingEvidenceCandidates(sources);
   const left = () => limits.totalBudgetMs - (now() - started);
   let correction = "", lastError = "MODEL_ERROR", best = null;
   for (let n = 1; n <= limits.maxAttempts; n++) {
@@ -47,7 +48,7 @@ export async function runTrainingGeneration({ generate, buildPrompt, sources, mo
     // budget for explicit retries or corrective feedback before Vercel's 60s limit.
     // Rotating the fallback chain here makes each provider call bounded and auditable.
     const selectedModel = models[Math.min(n - 1, Math.max(0, models.length - 1))];
-    const gen = await generate({ contents: [{ role: "user", parts: [{ text: buildPrompt(correction) }] }], generationConfig: { temperature: n === 1 ? 0.1 : 0, maxOutputTokens: limits.maxOutputTokens, responseMimeType: "application/json" } },
+    const gen = await generate({ contents: [{ role: "user", parts: [{ text: [buildPrompt(correction), "مصادر الأدلة المسموح بها (اختر evidenceId فقط، ولا تنسخ أو تخترع quote):", JSON.stringify(allowedEvidence.map(({id,source,quote})=>({id,source,quote}))), "أخرج verifiedFacts بهذا الشكل: [{claim:string,evidence:[{evidenceId:string}]}]. يجب أن يختار كل دليل من القائمة أعلاه، ولا تضع evidence فارغة أو مصدرًا غير موجود."].join("\\n\\n") }] }], generationConfig: { temperature: n === 1 ? 0.1 : 0, maxOutputTokens: limits.maxOutputTokens, responseMimeType: "application/json" } },
       { models: selectedModel ? [selectedModel] : models, attemptsPerModel: 1, requestTimeoutMs: Math.min(limits.requestTimeoutMs, 14000, Math.max(4000, left() - 1500)), totalBudgetMs: Math.max(4000, left()) });
     if (!gen.ok) {
       lastError = "MODEL_" + String(gen.kind).toUpperCase();
@@ -64,13 +65,13 @@ export async function runTrainingGeneration({ generate, buildPrompt, sources, mo
       lastError = norm.error;
       attempts.push({ n, outcome: "output_rejected", error: norm.error, model: gen.model || selectedModel, ms: now() - t0, rejected: (norm.rejectedClaims || []).length });
       if (!CORRECTABLE_OUTPUT.has(norm.error)) break;
-      correction = "المحاولة السابقة رُفضت بسبب: " + norm.error + (norm.missingCaseIds?.length ? "؛ يجب الإجابة صراحة عن الحالات: " + norm.missingCaseIds.join(", ") : "") + ". أعد الإخراج بـ JSON صالح فقط، وكل quote اقتباس حرفي متصل من ملف المعرفة (20 حرفًا فأكثر) واسم الملف في source حرفيًا. ضع أي معلومة غير مدعومة في unknowns.";
+      correction = "المحاولة السابقة رُفضت بسبب: " + norm.error + (norm.missingCaseIds?.length ? "؛ يجب الإجابة صراحة عن الحالات: " + norm.missingCaseIds.join(", ") : "") + ". أعد الإخراج بـ JSON صالح فقط. لكل fact اختر evidenceId صحيحًا من قائمة الأدلة المسموح بها التي أرسلها النظام؛ لا تكتب quote ولا تخترع source. ضع أي معلومة لا يدعمها أي مقطع في unknowns ولا تضعها في verifiedFacts.";
       continue;
     }
     attempts.push({ n, outcome: norm.rejectedClaims.length ? "accepted_with_rejections" : "accepted", model: gen.model, ms: now() - t0, rejected: norm.rejectedClaims.length });
     if (norm.rejectedClaims.length && n < limits.maxAttempts && left() > limits.minRemainingMs) {
       best = { ...norm, model: gen.model };
-      correction = "بعض الوقائع رُفضت لعدم وجود اقتباس حرفي صحيح لها: " + norm.rejectedClaims.map(r => r.claim).join(" | ").slice(0, 600) + ". أعد الإخراج مع اقتباسات حرفية صحيحة فقط أو انقل هذه المعلومات إلى unknowns.";
+      correction = "بعض الوقائع رُفضت لعدم وجود اقتباس حرفي صحيح لها: " + norm.rejectedClaims.map(r => r.claim).join(" | ").slice(0, 600) + ". أعد الإخراج باختيار evidenceId من قائمة الأدلة المسموح بها فقط، أو انقل هذه المعلومات إلى unknowns.";
       continue;
     }
     return { ok: true, output: norm.output, evidence: norm.evidence, model: gen.model, attempts };
