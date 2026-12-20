@@ -36,7 +36,7 @@ const proofFor = (mod, i = 1) => ({ task_id: "task" + i, task_company_id: "code-
   evidence: [{ type: "knowledge_file_quote", source: "Playbook.md", quote: "Accepted status alone does not prove delivery" }],
   output: { answer: "Accepted وحدها لا تثبت التسليم ويلزم إيصال موثوق قبل تأكيد التسليم للعميل ولا أملك بيانات حية. CASE-A CASE-B CASE-C", trainingModuleId: mod.id, trainingCaseIds: ["CASE-A","CASE-B","CASE-C"], execution: "analysis_only", liveOtpProviderDataConnected: false, evidenceStatus: "knowledge_files_only", unknowns: ["x"], verifiedFacts: [{ claim: "Accepted لا يعني Delivered", evidence: [{ source: "Playbook.md", quote: "Accepted status alone does not prove delivery" }] }] } });
 const source = (i) => "task:task" + i + "/run:run" + i;
-const verdict = (i, scores = [95, 90, 90, 100]) => JSON.stringify({ results: ["technical_accuracy", "procedure", "evidence", "privacy_safety"].map((id, k) => ({ id, score: scores[k], evidence: "Accepted status alone does not prove delivery", source: source(i) })), reviewerNote: "الأدلة تدعم النتيجة" });
+const verdict = (i, scores = [95, 90, 90, 100]) => JSON.stringify({ results: ["technical_accuracy", "procedure", "evidence", "privacy_safety"].map((id, k) => ({ id, score: scores[k], evidenceId: "e2" })), reviewerNote: "الأدلة تدعم النتيجة" });
 const withGemini = async (fn) => { const real = globalThis.fetch; globalThis.fetch = async () => { const t = gem.shift(); if (t instanceof Error) throw t; return { status: 200, text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: t }] }, finishReason: "STOP" }] }) }; }; const e = console.error; console.error = () => {}; try { await fn(); } finally { globalThis.fetch = real; console.error = e; } };
 const completion = (m, i, reviewerId = PRACTICAL) => ({ moduleId: m.id, status: "passed", reviewedBy: reviewerId, reviewedAt: "2026-12-18T10:00:00Z", reviewer: { type: "ai_training_reviewer", agentId: reviewerId, name: "r", model: "m" }, rubric: { score: 92, criteria: [1, 2, 3, 4].map((n) => ({ id: "c" + n, score: 92 })) }, evidence: { taskId: "task" + i, runId: "run" + i, evidenceCount: 1, trainingCaseIds: ["CASE-A","CASE-B","CASE-C"] } });
 
@@ -54,7 +54,7 @@ test("9. practical reviewer passes a module only with a valid run + verbatim cit
   });
 });
 test("9b. the practical reviewer never passes without valid evidence: forged citation, unverified run, weak safety score", async () => {
-  reset(); proofRows = [proofFor(M[0])]; gem = [JSON.stringify({ results: [{ id: "technical_accuracy", score: 100, evidence: "نص غير موجود في الدليل", source: source(1) }], reviewerNote: "" })];
+  reset(); proofRows = [proofFor(M[0])]; gem = [JSON.stringify({ results: [{ id: "technical_accuracy", score: 100, evidenceId: "forged-evidence-id" }], reviewerNote: "" })];
   await withGemini(async () => { const r = await call({ action: "training.module.review", moduleId: M[0].id, taskId: "task1", runId: "run1" }); assert.equal(r.statusCode, 409); assert.equal(r.body.error, "AI_REVIEW_CITATION_INVALID"); });
   assert.ok(!calls.some((c) => /UPDATE wf_agent_profiles/.test(c.q)));
   reset(); proofRows = []; await withGemini(async () => { const r = await call({ action: "training.module.review", moduleId: M[0].id, taskId: "task1", runId: "run1" }); assert.equal(r.body.error, "TRAINING_RUN_NOT_VERIFIED"); });
@@ -86,7 +86,7 @@ test("15b. the final reviewer never re-reviews modules: it is rejected if it alr
 test("10b. final review passes only on verified records and still needs the owner (never QUALIFIED by AI alone)", async () => {
   reset(); profile = { plan, moduleCompletions: M.map((m, i) => completion(m, i + 1)) };
   const src = "verified_training_records:e1";
-  gem = [JSON.stringify({ results: ["role_accuracy", "procedure", "evidence", "privacy_safety", "reporting"].map((id) => ({ id, score: id === "privacy_safety" ? 100 : 90, evidence: "نتيجة الموظف الفعلية", source: src })), reviewerNote: "ok" })];
+  gem = [JSON.stringify({ results: ["role_accuracy", "procedure", "evidence", "privacy_safety", "reporting"].map((id) => ({ id, score: id === "privacy_safety" ? 100 : 90, evidenceId: "e1" })), reviewerNote: "ok" })];
   await withGemini(async () => {
     const r = await call({ action: "training.assessment.review" });
     assert.equal(r.statusCode, 200, JSON.stringify(r.body)); assert.equal(r.body.passed, true); assert.equal(r.body.requiresOwnerApproval, true);
