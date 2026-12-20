@@ -49,12 +49,16 @@ jobs:
               403:*|401:*|400:*) echo "refused by server; stopping"; exit 1;;
               *:idle|*:halted|*:await_owner|*:await_owner_authorization|*:paused) echo "queue finished or needs the owner: $ACTION"; exit 0;;
             esac
+            if [ "$CODE" != "200" ]; then
+              FAILS=$((FAILS+1)); echo "request failed: HTTP $CODE"
+            fi
             DSTATUS="$(jq -r '.step.status // 0' "$BODY" 2>/dev/null || echo 0)"
             if [ "$ACTION" = "done_step" ]; then
               if [ "$DSTATUS" -ge 400 ] 2>/dev/null; then FAILS=$((FAILS+1)); else FAILS=0; fi
             elif [ "$ACTION" = "error" ]; then FAILS=$((FAILS+1)); fi
             if [ "$FAILS" -ge 6 ]; then echo "six consecutive failing steps; stopping so the owner can inspect the cause"; exit 1; fi
             WAIT="$(jq -r '.step.retryAfterMs // 3000' "$BODY" 2>/dev/null || echo 3000)"
-            if [ "$ACTION" = "await_owner_authorization" ]; then IDLE=$((IDLE+1)); else IDLE=0; fi
+            if [ "$ACTION" = "wait" ]; then IDLE=$((IDLE+1)); else IDLE=0; fi
+            if [ "$IDLE" -ge 12 ]; then echo "queue waiting; stopping without changing progress"; exit 0; fi
             sleep $(( WAIT / 1000 + 1 ))
           done
