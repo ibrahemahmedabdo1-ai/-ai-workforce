@@ -3,7 +3,7 @@
 // recomputed from the database. Exactly one step is handed out at a time, and only to the lease holder (see lease helpers).
 import { buildTrainingPlan, getTrainingProgress } from "./training.js";
 
-export const QUEUE_LIMITS = Object.freeze({ maxRunFailuresPerModule: 3, maxReviewFailuresPerModule: 2, retryCooldownMs: 20000, leaseTtlMs: 150000, runStaleMs: 180000 });
+export const QUEUE_LIMITS = Object.freeze({ maxRunFailuresPerModule: 3, maxReviewFailuresPerModule: 3, retryCooldownMs: 20000, leaseTtlMs: 150000, runStaleMs: 180000 });
 
 // Priority = operational criticality of OTPProvider roles. Ids are verified against the database before use; unknown ids sort last by name.
 export const PRIORITY_IDS = Object.freeze(["e0", "e5", "e6", "e7", "e1", "e2", "agent_otp_multilingual_support", "e4", "e8", "e9", "e11", "ce-backend", "e15"]);
