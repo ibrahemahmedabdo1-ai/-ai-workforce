@@ -66,7 +66,10 @@ export function createHandler({ invoke = realInvoke, verifyToken = verifyTrainin
         outcome = await call("workforce", { ...base, action: "training.queue.requeue", taskId: step.taskId, reason: step.reason });
       } else if (step.action === "review") {
         outcome = await call("ai-reviewer", { action: "training.module.review", agentId: step.agentId, moduleId: step.moduleId, taskId: step.taskId, runId: step.runId });
-        if (outcome.status === 200 && outcome.body?.passed === false) await call("workforce", { ...base, action: "training.queue.report", outcome: "review_failed", runId: step.runId, agentId: step.agentId, moduleId: step.moduleId, score: outcome.body?.rubric?.score });
+        // A review that cannot cite the evidence (409 AI_REVIEW_CITATION_INVALID, after the reviewer's own bounded repair) is a failed review
+        // attempt, not something to re-ask forever: it consumes the bounded budget and leads to a new attempt or a halt for the owner.
+        const citationInvalid = outcome.status === 409 && outcome.body?.error === "AI_REVIEW_CITATION_INVALID";
+        if ((outcome.status === 200 && outcome.body?.passed === false) || citationInvalid) await call("workforce", { ...base, action: "training.queue.report", outcome: "review_failed", runId: step.runId, agentId: step.agentId, moduleId: step.moduleId, score: outcome.body?.rubric?.score });
       } else {
         outcome = await call("ai-reviewer", { action: "training.assessment.review", agentId: step.agentId });
       }

@@ -112,3 +112,20 @@ test("real handlers: owner approval, authorization and unknown actions refuse a 
   assert.equal((await call(workforce, { action: "training.queue.next" }, {})).code, 401);
   assert.equal((await call(reviewer, { action: "training.module.review" }, { headers: { "x-workforce-access-code": "wrong" } })).code, 401);
 });
+
+test("handler: an unciteable AI review (409 AI_REVIEW_CITATION_INVALID) is recorded as a failed attempt instead of being re-asked forever", async () => {
+  const calls = [];
+  const invoke = async (n, b) => { calls.push(b.action);
+    if (b.action === "training.queue.next") return { status: 200, body: { step: { action: "review", agentId: "e9", moduleId: "M04", taskId: "t", runId: "r" } } };
+    if (b.action === "training.module.review") return { status: 409, body: { ok: false, error: "AI_REVIEW_CITATION_INVALID" } };
+    return { status: 200, body: { ok: true } }; };
+  await run({ invoke });
+  assert.ok(calls.includes("training.queue.report"));
+  const other = [];
+  const inv2 = async (n, b) => { other.push(b.action);
+    if (b.action === "training.queue.next") return { status: 200, body: { step: { action: "review", agentId: "e9", moduleId: "M04", taskId: "t", runId: "r" } } };
+    if (b.action === "training.module.review") return { status: 409, body: { ok: false, error: "TRAINING_RUN_NOT_VERIFIED" } };
+    return { status: 200, body: { ok: true } }; };
+  await run({ invoke: inv2 });
+  assert.ok(!other.includes("training.queue.report"));   // other 409s (e.g. evidence not verified) are not counted as review failures
+});
