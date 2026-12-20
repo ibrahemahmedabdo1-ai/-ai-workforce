@@ -2,24 +2,18 @@ const SENSITIVE=/(?:otp\s*(?:code|pin)\s*[:=]?\s*\d{4,8}|password\s*[:=]|api[_ -
 const clean=value=>typeof value==="string"?value.trim():"";
 export function buildTrainingEvidenceCandidates(sources = []) {
   const candidates = [];
+  const seen = new Set();
   for (const source of Array.isArray(sources) ? sources : []) {
     const filename = clean(source?.filename), content = String(source?.content || "");
     if (!filename || !content) continue;
-    const blocks = content.split(/\\n+/);
-    for (const block of blocks) {
-      const parts = block.match(/[^.!?。！？]+[.!?。！？]?/g) || [block];
-      let carry = "";
-      for (const part of parts) {
-        const piece = part.trim();
-        if (!piece) continue;
-        carry = carry ? carry + " " + piece : piece;
-        if (carry.length < 20) continue;
-        if (carry.length > 1200) carry = carry.slice(0, 1200);
-        if (!candidates.some(x => x.source === filename && x.quote === carry)) candidates.push({ id:"ev" + (candidates.length + 1), source:filename, quote:carry });
-        carry = "";
-        if (candidates.length >= 100) return candidates;
-      }
-      if (carry.length >= 20 && candidates.length < 100 && !candidates.some(x => x.source === filename && x.quote === carry)) candidates.push({ id:"ev" + (candidates.length + 1), source:filename, quote:carry });
+    const matches = content.matchAll(/[^.!?。！？]+[.!?。！？]?/g);
+    for (const match of matches) {
+      const quote = String(match[0] || "").trim().slice(0, 1200);
+      if (quote.length < 20 || SENSITIVE.test(quote)) continue;
+      const key = filename + "\\u0000" + quote;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      candidates.push({ id:"ev" + (candidates.length + 1), source:filename, quote });
       if (candidates.length >= 100) return candidates;
     }
   }
