@@ -19,7 +19,7 @@ test("order: priority list first, then by name; reviewers and inactive employees
 });
 test("fresh employee: first step creates M01's task with a deterministic idempotency key", () => {
   const r = step({ employees: [emp("e5", "أحمد")] });
-  assert.deepEqual({ ...r.step }, { action: "create_task", agentId: "e5", name: "أحمد", moduleId: "M01", requestId: "train:e5:M01:1", attempt: 1 });
+  assert.deepEqual({ ...r.step }, { action: "create_task", agentId: "e5", name: "أحمد", moduleId: "M01", requestId: "train_e5_M01_1", attempt: 1 });
   assert.equal(r.summary[0].practicalPercent, 0);
 });
 test("only ONE step is handed out even with many employees; it belongs to the first in priority order", () => {
@@ -60,7 +60,7 @@ test("failed run: cooldown first, then requeue; the failed run never counts as p
 test("a failed independent review creates a NEW attempt (new idempotency key), not a rerun of the same evidence", () => {
   const e = emp("e5", "أحمد"), t = [task("e5", M[0], "completed", "t1")], runs = [run("t1", "completed")];
   const r = step({ employees: [e], tasks: t, runs, failedReviewRunIds: new Set(["r-t1-completed"]) });
-  assert.deepEqual([r.step.action, r.step.requestId, r.step.attempt], ["create_task", "train:e5:M01:2", 2]);
+  assert.deepEqual([r.step.action, r.step.requestId, r.step.attempt], ["create_task", "train_e5_M01_2", 2]);
 });
 test("limits: 3 failed runs or 2 failed reviews halt that employee (owner decision) and the queue moves on", () => {
   const e = emp("e5", "أحمد"), e2 = emp("e6", "مريم");
@@ -95,5 +95,13 @@ test("lease: held by someone else until it expires; renewable by the same holder
   const st = { lease: { holder: "A", expiresAt: iso(60000) } };
   assert.equal(leaseHeld(st, "B", NOW), true); assert.equal(leaseHeld(st, "A", NOW), false);
   assert.equal(leaseHeld({ lease: { holder: "A", expiresAt: iso(-1) } }, "B", NOW), false); assert.equal(leaseHeld(null, "B", NOW), false);
-  assert.equal(queueKey("c", "p"), "__training_queue__:c:p"); assert.equal(requestIdFor("a", "M02", 3), "train:a:M02:3");
+  assert.equal(queueKey("c", "p"), "__training_queue__:c:p"); assert.equal(requestIdFor("a", "M02", 3), "train_a_M02_3");
+});
+
+import { normalizeTaskInput } from "../api/_lib/task-create.js";
+test("request ids pass the task-create validator for every employee id (regression: colons were rejected with INVALID_REQUEST_ID)", () => {
+  for (const id of [...PRIORITY_IDS, "agent_otp_multilingual_support", "ce-backend", "e1"]) for (const m of ["M01", "M07"]) for (const n of [1, 2, 3]) {
+    const r = requestIdFor(id, m, n);
+    assert.doesNotThrow(() => normalizeTaskInput({ title: "تدريب", requestId: r }), r);
+  }
 });

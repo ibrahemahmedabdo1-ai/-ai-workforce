@@ -33,7 +33,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          SEQ=0; END=$((SECONDS + 3000)); IDLE=0
+          SEQ=0; END=$((SECONDS + 3000)); IDLE=0; FAILS=0
           while [ "$SECONDS" -lt "$END" ]; do
             SEQ=$((SEQ+1))
             TOKEN="$(curl -fsSL -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
@@ -49,6 +49,11 @@ jobs:
               403:*|401:*|400:*) echo "refused by server; stopping"; exit 1;;
               *:idle|*:halted|*:await_owner|*:paused) echo "queue finished or needs the owner: $ACTION"; exit 0;;
             esac
+            DSTATUS="$(jq -r '.step.status // 0' "$BODY" 2>/dev/null || echo 0)"
+            if [ "$ACTION" = "done_step" ]; then
+              if [ "$DSTATUS" -ge 400 ] 2>/dev/null; then FAILS=$((FAILS+1)); else FAILS=0; fi
+            elif [ "$ACTION" = "error" ]; then FAILS=$((FAILS+1)); fi
+            if [ "$FAILS" -ge 6 ]; then echo "six consecutive failing steps; stopping so the owner can inspect the cause"; exit 1; fi
             WAIT="$(jq -r '.step.retryAfterMs // 3000' "$BODY" 2>/dev/null || echo 3000)"
             if [ "$ACTION" = "await_owner_authorization" ]; then IDLE=$((IDLE+1)); else IDLE=0; fi
             sleep $(( WAIT / 1000 + 1 ))

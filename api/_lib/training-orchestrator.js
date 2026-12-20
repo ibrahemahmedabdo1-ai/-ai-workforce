@@ -15,7 +15,7 @@ export function orderEmployees(employees = []) {
 }
 
 export const moduleTaskTitle = (m) => "تدريب " + m.id + " — " + m.title;
-export const requestIdFor = (agentId, moduleId, attempt) => `train:${agentId}:${moduleId}:${attempt}`;
+export const requestIdFor = (agentId, moduleId, attempt) => `train_${agentId}_${moduleId}_${attempt}`;
 
 /**
  * @param employees [{id,name,role,department,status,training}]

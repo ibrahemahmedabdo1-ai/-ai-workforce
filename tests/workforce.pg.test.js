@@ -146,7 +146,7 @@ test("queue: an expired lease can be taken over, a released one immediately", { 
 test("queue: next step for an untrained team is creating a deterministic module task (no duplicate requestId)", { skip: !PG }, async () => {
   const r = await call({ action: "training.queue.status", projectId: "pa" });
   assert.equal(r.statusCode, 200); assert.equal(r.body.step.action, "create_task");
-  assert.match(r.body.step.requestId, /^train:[a-z0-9_-]+:M01:1$/i);
+  assert.match(r.body.step.requestId, /^train_[a-z0-9_-]+_M01_1$/i);
   const again = await call({ action: "training.queue.status", projectId: "pa" });
   assert.equal(again.body.step.requestId, r.body.step.requestId);
 });
