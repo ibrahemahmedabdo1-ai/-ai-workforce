@@ -133,7 +133,7 @@ export default async function handler(req,res){
     profileDisclaimer:"شخصية افتراضية لوكيل ذكاء اصطناعي؛ ليست بيانات موظف بشري أو مؤهلات حقيقية."
    };
    const history=Number(previous[0].monthly_budget_usd)!==budget;
-   const rows=await sql`UPDATE wf_agent_profiles SET profile_json=${JSON.stringify(safeProfile)}::jsonb,experience_years=${years},grade=${grade},monthly_budget_usd=${budget},salary_history=CASE WHEN ${history} THEN salary_history || jsonb_build_array(jsonb_build_object('effectiveDate',CURRENT_DATE,'monthlyBudgetUSD',${budget},'previousBudgetUSD',monthly_budget_usd,'reason',${reason})) ELSE salary_history END,updated_at=now() WHERE agent_id=${agentId} AND company_id=${company} RETURNING agent_id,company_id,profile_type,profile_json,experience_years,grade,monthly_budget_usd,salary_history,performance_score`;
+   const rows=await sql`UPDATE wf_agent_profiles SET profile_json=${JSON.stringify(safeProfile)}::jsonb,experience_years=${years},grade=${grade},monthly_budget_usd=${budget},salary_history=CASE WHEN ${history} THEN salary_history || jsonb_build_array(jsonb_build_object('effectiveDate',CURRENT_DATE,'monthlyBudgetUSD',${budget}::numeric,'previousBudgetUSD',monthly_budget_usd,'reason',${reason}::text)) ELSE salary_history END,updated_at=now() WHERE agent_id=${agentId} AND company_id=${company} RETURNING agent_id,company_id,profile_type,profile_json,experience_years,grade,monthly_budget_usd,salary_history,performance_score`;
    await sendAudit(sql,company,owner,"hr.profile.updated","agent",agentId,{grade,experienceYears:years,monthlyBudgetUsd:budget,reason});
    return res.status(200).json({ok:true,profile:rows[0]});
   }
@@ -300,7 +300,7 @@ export default async function handler(req,res){
      '{training}',
      COALESCE(profile_json->'training','{}'::jsonb) || jsonb_build_object(
       'plan',${JSON.stringify(plan)}::jsonb,
-      'planVersion',${plan.version},
+      'planVersion',${plan.version}::text,
       'moduleCompletions',
       (SELECT COALESCE(jsonb_agg(c),'[]'::jsonb)
        FROM jsonb_array_elements(COALESCE(profile_json->'training'->'moduleCompletions','[]'::jsonb)) c

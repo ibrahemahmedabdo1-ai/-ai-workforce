@@ -155,7 +155,7 @@ export default async function handler(req, res) {
       const saved = await sql`UPDATE wf_agent_profiles SET profile_json=jsonb_set(
         COALESCE(profile_json,'{}'::jsonb),'{training}',
         COALESCE(profile_json->'training','{}'::jsonb) || jsonb_build_object(
-          'plan',${JSON.stringify(plan)}::jsonb,'planVersion',${plan.version},
+          'plan',${JSON.stringify(plan)}::jsonb,'planVersion',${plan.version}::text,
           'moduleCompletions',(SELECT COALESCE(jsonb_agg(c),'[]'::jsonb) FROM jsonb_array_elements(COALESCE(profile_json->'training'->'moduleCompletions','[]'::jsonb)) c
             WHERE c->>'moduleId'<>${moduleId}) || jsonb_build_array(${JSON.stringify(completion)}::jsonb)
         )),updated_at=now()
