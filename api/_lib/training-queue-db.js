@@ -47,7 +47,11 @@ export async function releaseLease(sql, { company, projectId, holder }) {
 
 export async function setPaused(sql, { company, projectId, paused, by, owner }) {
   const key = queueKey(company, projectId);
-  const doc = JSON.stringify({ paused, pausedBy: paused ? by : null, pausedAt: paused ? new Date().toISOString() : null });
+  const now = new Date().toISOString();
+  // An explicit owner resume opens a fresh bounded retry window; historical attempts remain intact.
+  const doc = JSON.stringify(paused
+    ? { paused: true, pausedBy: by, pausedAt: now }
+    : { paused: false, pausedBy: null, pausedAt: null, resumedAt: now });
   await sql`INSERT INTO wf_tasks(id,company_id,title,description,status,priority,created_by) VALUES(${key},${company},'training_queue_state',${doc},'queue_state','low',${owner})
     ON CONFLICT (id) DO UPDATE SET description=(COALESCE(NULLIF(wf_tasks.description,'')::jsonb,'{}'::jsonb) || ${doc}::jsonb)::text, updated_at=now() WHERE wf_tasks.company_id=${company} AND wf_tasks.status='queue_state'`;
 }
