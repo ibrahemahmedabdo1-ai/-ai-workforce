@@ -153,6 +153,7 @@ export default async function handler(req,res){
     return res.status(400).json({ok:false,error:"UNKNOWN_ACTION"});
   }catch(err){
     console.error("sara.request_failed",JSON.stringify({name:String(err?.name||"Error").slice(0,40),code:String(err?.code||"").slice(0,20)||null}));
+    if(err?.code==="42P01") return res.status(503).json({ok:false,error:"SARA_SCHEMA_MISSING",message:"جداول سارة غير موجودة في قاعدة هذه البيئة. أبلغ المالك بتهيئة قاعدة سارة؛ لم يتم تنفيذ أي إجراء."});
     return res.status(500).json({ok:false,error:"SARA_REQUEST_FAILED",message:"تعذر إكمال طلب سارة هذه المرة. راجع المحادثة وأعد المحاولة؛ لم يتم تأكيد أي إجراء."});
   }
 }
