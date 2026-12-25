@@ -12,6 +12,7 @@ import { retryWindowStart, monitorRows, setAutoTraining, autoTrainingActive, loa
 import { runTrainingGeneration, selectKnowledge, knowledgeBlock } from "../../api/_lib/training-run.js";
 import { buildShiftReport } from "../../api/_lib/shift-report.js";
 import { canTransition, DB_STATUSES, missionStatus } from "../../api/_lib/task-states.js";
+import { GRANTABLE_PERMISSIONS, grantedPermissions } from "../../api/_lib/otp-integration.js";
 import { deriveQualification, assignmentGate, suspend as suspendTraining, reinstate as reinstateTraining, recordAttempt } from "../../api/_lib/qualification.js";
 const sensitiveInput=/(api[_ -]?key|secret|password|bearer\s|authorization|cookie|private key|otp\s*(?:code|pin)|verification\s*code)/i;
 const sendAudit=(sql,company,actor,event,resource,id,details={})=>sql`INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) VALUES(${company},${actor},'owner',${event},${resource},${id},${JSON.stringify(details)}::jsonb)`;
@@ -369,6 +370,32 @@ export default async function handler(req,res){
    const saved=await sql`INSERT INTO wf_agent_profiles(agent_id,company_id,profile_type,profile_json) VALUES(${agentId},${company},'synthetic_ai_persona',${JSON.stringify({...profile,training})}::jsonb) ON CONFLICT (agent_id) DO UPDATE SET profile_json=${JSON.stringify({...profile,training})}::jsonb,updated_at=now() RETURNING agent_id`;
    await sendAudit(sql,company,owner,b.action==="training.suspend"?"agent.qualification.suspended":"agent.qualification.reinstated","agent",agentId,{reason:b.action==="training.suspend"?String(b.reason).slice(0,200):undefined});
    return res.status(200).json({ok:true,saved:saved.length===1,qualification:deriveQualification(training)});
+  }
+  if(b.action==="permissions.get"||b.action==="permissions.grant"||b.action==="permissions.revoke"){
+   // Owner-only, read-only permissions for QUALIFIED employees. Every change is audited with owner, time and reason.
+   const agentId=String(b.agentId||"");if(!agentId)return res.status(400).json({ok:false,error:"AGENT_REQUIRED"});
+   const rows=await sql`SELECT a.id,a.name,p.profile_json FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.id=${agentId} AND a.company_id=${company}`;
+   if(!rows.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
+   const profile=rows[0].profile_json||{};const qualification=deriveQualification(profile.training);
+   const stored=Array.isArray(profile.grants?.permissions)?profile.grants.permissions:[];
+   if(b.action==="permissions.get")return res.status(200).json({ok:true,catalog:GRANTABLE_PERMISSIONS,granted:stored.map(x=>({permission:x.permission,grantedAt:x.grantedAt,reason:x.reason})),effective:grantedPermissions(profile),qualification});
+   const permission=String(b.permission||""),reason=String(b.reason||"").trim();
+   if(!Object.hasOwn(GRANTABLE_PERMISSIONS,permission))return res.status(400).json({ok:false,error:"PERMISSION_NOT_GRANTABLE",message:"هذه الصلاحية غير قابلة للمنح من هنا."});
+   if(reason.length<10||reason.length>1000)return res.status(400).json({ok:false,error:"REASON_REQUIRED",message:"اكتب السبب (10 أحرف على الأقل)."});
+   const at=new Date().toISOString();let next;
+   if(b.action==="permissions.grant"){
+    if(qualification.state!=="QUALIFIED")return res.status(409).json({ok:false,error:"EMPLOYEE_NOT_QUALIFIED",message:"لا تُمنح صلاحية إلا لموظف معتمد (QUALIFIED)."});
+    if(stored.some(x=>x.permission===permission))return res.status(409).json({ok:false,error:"ALREADY_GRANTED"});
+    next=[...stored,{permission,grantedBy:owner,grantedAt:at,reason}];
+   }else{
+    if(!stored.some(x=>x.permission===permission))return res.status(409).json({ok:false,error:"NOT_GRANTED"});
+    next=stored.filter(x=>x.permission!==permission);
+   }
+   const history=[...(Array.isArray(profile.grants?.history)?profile.grants.history:[]),{action:b.action==="permissions.grant"?"grant":"revoke",permission,by:owner,at,reason}].slice(-50);
+   const grants={permissions:next,history};
+   await sql`UPDATE wf_agent_profiles SET profile_json=jsonb_set(COALESCE(profile_json,'{}'::jsonb),'{grants}',${JSON.stringify(grants)}::jsonb),updated_at=now() WHERE agent_id=${agentId} AND company_id=${company}`;
+   await sendAudit(sql,company,owner,b.action==="permissions.grant"?"agent.permission.granted":"agent.permission.revoked","agent",agentId,{permission,reason,at});
+   return res.status(200).json({ok:true,granted:next.map(x=>({permission:x.permission,grantedAt:x.grantedAt})),effective:grantedPermissions({...profile,grants})});
   }
   if(b.action==="knowledge.list"){
    const files=await sql`SELECT id,filename,mime_type,size_bytes,uploaded_by,created_at FROM wf_knowledge_files WHERE company_id=${company} ORDER BY created_at DESC LIMIT 100`;

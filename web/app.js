@@ -101,7 +101,7 @@ if(!window.__awButtonAckInstalled){window.__awButtonAckInstalled=true;const styl
 function avatarUrl(person){return window.AWAvatar.url(person)}
 async function hydrateEmployeePhotos(){const companyId=localStorage.getItem('aw_company_id')||'code-empire';const imgs=[...document.querySelectorAll('[data-photo-agent]')],ids=[...new Set(imgs.map(x=>x.dataset.photoAgent).filter(Boolean))];await Promise.all(ids.map(async id=>{const key=companyId+':'+id;if(!state.photoCache.has(key)){const pending=fetch('/api/image',{method:'POST',headers:{'Content-Type':'application/json','X-Workforce-Access-Code':code()},body:JSON.stringify({action:'employee.photo',agentId:id,companyId})}).then(async r=>{const d=await r.json();return r.ok?d.photoUrl:null}).catch(()=>null);state.photoCache.set(key,pending)}const photo=await state.photoCache.get(key);document.querySelectorAll('[data-photo-agent="'+CSS.escape(id)+'"]').forEach(img=>{if(photo){img.onerror=()=>{img.onerror=null;const person=state.employees.find(e=>e.id===id)||{id,name:img.alt};img.src=avatarUrl(person)};img.src=photo}else{img.dataset.photoStatus="fallback"}})}))}
 function employeeInlineAvatar(id,name){const person=state.employees.find(e=>e.id===id)||{id,name};return '<img class="employee-inline-photo" data-photo-agent="'+esc(id||"") +'" src="'+esc(avatarUrl(person))+'" alt="" loading="lazy">'}
-function employeeCard(e,withOwner){return '<article class="employee-card"><div class="employee-avatar"><img data-photo-agent="'+(esc(e.id))+'" src="'+esc(avatarUrl(e))+'" alt="صورة رمزية لـ '+esc(e.name)+'" loading="lazy"></div><div class="meta"><b>'+esc(e.name)+'</b><small>'+esc(e.role)+' • '+esc(e.dept||"")+(e.project_name?' • '+esc(e.project_name):'')+'</small></div><span class="tag">'+(e.personal?"شخصي":esc(e.status||"نشط"))+'</span>'+(withOwner&&!e.personal&&!String(e.id).startsWith("ai-reviewer")?'<button type="button" class="secondary owner-decision-btn" data-id="'+esc(e.id)+'">مراجعة واعتماد المالك</button>':'')+'</article>'}
+function employeeCard(e,withOwner){return '<article class="employee-card"><div class="employee-avatar"><img data-photo-agent="'+(esc(e.id))+'" src="'+esc(avatarUrl(e))+'" alt="صورة رمزية لـ '+esc(e.name)+'" loading="lazy"></div><div class="meta"><b>'+esc(e.name)+'</b><small>'+esc(e.role)+' • '+esc(e.dept||"")+(e.project_name?' • '+esc(e.project_name):'')+'</small></div><span class="tag">'+(e.personal?"شخصي":esc(e.status||"نشط"))+'</span>'+(withOwner&&!e.personal&&!String(e.id).startsWith("ai-reviewer")?'<button type="button" class="secondary owner-decision-btn" data-id="'+esc(e.id)+'">مراجعة واعتماد المالك</button><button type="button" class="secondary owner-perm-btn" data-id="'+esc(e.id)+'">الصلاحيات</button>':'')+'</article>'}
 function taskRow(t){const status=t.status||"queued",employeeName=state.employees.find(e=>e.id===t.agent_id)?.name||"غير محدد";return '<div class="task-row"><div><b>'+esc(t.title)+'</b><small><span class="employee-name-with-photo">'+employeeInlineAvatar(t.agent_id,employeeName)+'<span>'+esc(employeeName)+'</span></span> • '+esc(priorities[t.priority]||t.priority||"عادية")+' • '+esc(t.created_at?new Date(t.created_at).toLocaleString("ar-EG"):"")+'</small></div><div style="display:flex;gap:8px;align-items:center"><select class="task-status" data-id="'+esc(t.id)+'">'+[...new Set([status,...(TASK_NEXT[status]||[])])].map(v=>'<option value="'+v+'" '+(status===v?"selected":"")+'>'+labels[v]+'</option>').join("")+'</select>'+(status==="queued"?'<button class="secondary task-run" data-id="'+esc(t.id)+'">تشغيل تحليلي</button>':"")+(!["completed","cancelled"].includes(status)?'<button class="secondary task-handover" data-id="'+esc(t.id)+'">تسليم لموظف آخر</button>':"")+'</div></div>'}
 function render(){
  const count=state.employees.filter(e=>!e.personal).length,open=state.tasks.filter(t=>!["completed","cancelled"].includes(t.status)).length;
@@ -283,6 +283,26 @@ async function openOwnerDecision(agentId){
   };
  }catch(err){toast(err.message)}
 }
+async function openPermissions(agentId){
+ try{
+  const d=await api("permissions.get",{agentId});
+  const emp=state.employees.find(x=>x.id===agentId)||{name:agentId};
+  const granted=new Set((d.granted||[]).map(x=>x.permission));
+  const q=d.qualification?.state||"";
+  const rows=Object.entries(d.catalog||{}).map(([k,label])=>'<label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" class="perm-pick" value="'+esc(k)+'"'+(granted.has(k)?" checked":"")+(q!=="QUALIFIED"&&!granted.has(k)?" disabled":"")+'> <span><b>'+esc(k)+'</b><br><small>'+esc(label)+'</small></span></label>').join("");
+  openModal("صلاحيات "+emp.name,'<div class="notice">الحالة: '+esc(q)+(q==="QUALIFIED"?"":" — لا تُمنح صلاحية إلا لموظف معتمد.")+' الصلاحيات هنا للقراءة فقط؛ لا إرسال للعملاء ولا عمليات مالية. تسقط الصلاحية الفعلية تلقائيًا عند إيقاف الموظف.</div>'+rows+'<div class="field"><label>سبب التغيير (10 أحرف على الأقل)</label><textarea id="permReason" minlength="10" maxlength="1000" required></textarea></div>',async()=>{
+   const reason=String($("#permReason").value||"").trim();
+   if(reason.length<10){toast("اكتب السبب (10 أحرف على الأقل).");return false}
+   const want=new Set([...document.querySelectorAll(".perm-pick:checked")].map(x=>x.value));let changed=0;
+   for(const k of Object.keys(d.catalog||{})){
+    if(want.has(k)&&!granted.has(k)){await api("permissions.grant",{agentId,permission:k,reason});changed++}
+    else if(!want.has(k)&&granted.has(k)){await api("permissions.revoke",{agentId,permission:k,reason});changed++}
+   }
+   toast(changed?"تم حفظ الصلاحيات وتسجيلها":"لم يتغير شيء");return true;
+  });
+ }catch(err){toast(err.message)}
+}
+$("#employeeList").addEventListener("click",e=>{const b=e.target.closest(".owner-perm-btn");if(b)openPermissions(b.dataset.id)});
 $("#employeeList").addEventListener("click",e=>{const b=e.target.closest(".owner-decision-btn");if(!b)return;b.disabled=true;openOwnerDecision(b.dataset.id).finally(()=>{b.disabled=false})});
 async function openOwnerBatch(){
  const btn=$("#ownerBatchApprove");if(btn)btn.disabled=true;

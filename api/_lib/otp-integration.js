@@ -8,6 +8,7 @@
 // configured every call returns NOT_CONFIGURED; nothing is ever sent.
 import { createHmac, randomUUID } from "node:crypto";
 import { canExecute, requiresApproval, payloadHash } from "./approval-policy.js";
+import { deriveQualification } from "./qualification.js";
 
 // Operations that exist as approved, read-only aggregates. Anything else is rejected, not guessed.
 export const OPERATIONS = {
@@ -15,6 +16,15 @@ export const OPERATIONS = {
   "provider_health_latest.read": { readOnly: true, source: "workforce_bridge_read.provider_health_latest", permission: "otp.aggregate.read" },
   "ticket_status_summary.read": { readOnly: true, source: "workforce_bridge_read.ticket_status_summary", permission: "otp.aggregate.read" }
 };
+// Permissions the owner may grant: ONLY those of read-only operations. Sensitive actions (customer messages, money, config) are never grantable here.
+export const GRANTABLE_PERMISSIONS = Object.freeze(Object.fromEntries([...new Set(Object.values(OPERATIONS).filter(o => o.readOnly).map(o => o.permission))].map(k => [k, "قراءة إحصائيات OTPProvider المجمّعة (التسليم، صحة المزودين، ملخص التذاكر) — قراءة فقط"])));
+/** Effective grants of an employee profile: they count only while the employee is QUALIFIED (suspension/invalidations drop them). */
+export function grantedPermissions(profileJson) {
+  const q = deriveQualification(profileJson?.training);
+  if (q.state !== "QUALIFIED") return [];
+  const list = Array.isArray(profileJson?.grants?.permissions) ? profileJson.grants.permissions : [];
+  return list.map(x => String(x?.permission || "")).filter(k => Object.hasOwn(GRANTABLE_PERMISSIONS, k));
+}
 // Known-missing capabilities (documented, not faked).
 export const MISSING = [
   "HTTP endpoint for aggregate reads (only DB views exist; migration 0024 not applied to production)",

@@ -139,6 +139,24 @@ test("suspend requires a reason and writes an audit event", async () => {
   assert.equal(r.statusCode, 200); assert.equal(r.body.qualification.state, "SUSPENDED");
 });
 
+test("permissions: grant only read-only perms, only to a QUALIFIED employee, with a reason, audited; revoke works; unqualified refused", async () => {
+  const profRow = (profile) => ({ match: /SELECT a\.id,a\.name,p\.profile_json FROM wf_agents a/, rows: [{ id: "e1", name: "أ", profile_json: profile }] });
+  const upd = { match: /UPDATE wf_agent_profiles SET profile_json=jsonb_set/, rows: [{}] }, aud = { match: /INSERT INTO wf_audit_events/, rows: [{}] };
+  const P = (o) => ({ action: "permissions.grant", companyId: "otpprovider", agentId: "e1", permission: "otp.aggregate.read", reason: "قراءة إحصائيات التسليم للمتابعة", ...o });
+  reset(owner, member, profRow({ training: qualifiedTraining }), upd, aud);
+  assert.equal((await call(P({ permission: "customer.message_send" }))).body.error, "PERMISSION_NOT_GRANTABLE");
+  assert.equal((await call(P({ reason: "قصير" }))).body.error, "REASON_REQUIRED");
+  assert.equal(calls.filter((c) => /UPDATE wf_agent_profiles/.test(c.text)).length, 0);
+  let r = await call(P()); assert.equal(r.statusCode, 200, JSON.stringify(r.body)); assert.deepEqual(r.body.effective, ["otp.aggregate.read"]);
+  assert.equal(calls.filter((c) => /INSERT INTO wf_audit_events/.test(c.text)).length, 1);
+  reset(owner, member, profRow({ training: qualifiedTraining, grants: { permissions: [{ permission: "otp.aggregate.read" }] } }), upd, aud);
+  assert.equal((await call(P())).body.error, "ALREADY_GRANTED");
+  r = await call(P({ action: "permissions.revoke" })); assert.equal(r.statusCode, 200); assert.deepEqual(r.body.effective, []);
+  reset(owner, member, profRow({ training: null }), upd, aud);
+  assert.equal((await call(P())).body.error, "EMPLOYEE_NOT_QUALIFIED"); assert.equal(calls.filter((c) => /UPDATE wf_agent_profiles/.test(c.text)).length, 0);
+  reset(owner, member, profRow({ training: { ...qualifiedTraining, suspension: { active: true, reason: "x" } }, grants: { permissions: [{ permission: "otp.aggregate.read" }] } }));
+  assert.deepEqual((await call(P({ action: "permissions.get" }))).body.effective, [], "a suspended employee has no effective permission");
+});
 test("task.update rejects an illegal transition (queued -> completed) before writing anything", async () => {
   reset(owner, member, { match: /SELECT status FROM wf_tasks/, rows: [{ status: "queued" }] }, { match: /UPDATE wf_tasks/, rows: [{ id: "t1" }] });
   const r = await call({ action: "task.update", companyId: "otpprovider", id: "t1", status: "completed", verification: { verified: true, evidence: "دليل كافٍ للتحقق من النتيجة", source: "owner" } });
