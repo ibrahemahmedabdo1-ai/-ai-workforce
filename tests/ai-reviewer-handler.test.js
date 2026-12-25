@@ -21,6 +21,7 @@ const fakeSql = async (strings, ...values) => {
   if (/FROM wf_tasks t JOIN wf_runs r/.test(q)) return proofRows;
   if (/UPDATE wf_agent_profiles/.test(q)) { if (updateRows) return updateRows; const m = /moduleCompletions/.test(q); return [{ profile_json: { training: { ...profile, ...(m ? { moduleCompletions: [...(profile.moduleCompletions || []), JSON.parse(values.find((v) => typeof v === "string" && v.includes('"moduleId"') && v.includes('"status":"passed"')) || "{}")] } : JSON.parse(values.find((v) => typeof v === "string" && v.startsWith('{"plan"')) || "{}")) } } }]; }
   if (/jsonb_array_elements\(COALESCE\(p\.profile_json/.test(q)) return (profile.moduleCompletions || []).map((c) => ({ module_id: c.moduleId, rubric: c.rubric, evidence: c.evidence, reviewer_agent_id: c.reviewer?.agentId, task_title: "t", task_description: "d", run_output: { answer: "نتيجة الموظف الفعلية: جميع الوحدات العملية محفوظة." }, run_evidence: [], task_status: "completed", run_status: "completed" }));
+  if (/SELECT evidence FROM wf_runs WHERE id=/.test(q)) return [{ evidence: [{ type: "knowledge_file_quote", source: "Playbook.md", quote: "Never claim Delivered based on Accepted/server_ack alone." }] }];
   if (/INSERT INTO wf_audit_events/.test(q)) return [];
   throw new Error("unexpected SQL: " + q.slice(0, 120));
 };
@@ -99,7 +100,7 @@ test("11. owner approval: refused without a passed independent AI final review; 
   let r = await call({ action: "training.owner.approve" }); assert.equal(r.statusCode, 409); assert.equal(r.body.error, "AI_FINAL_REVIEW_NOT_PASSED");
   assert.equal((await call({ action: "training.owner.approve" }, "bad")).statusCode, 401);
   profile = { plan, moduleCompletions: M.map((m, i) => completion(m, i + 1)), finalReview: { passed: true }, reviewer: { type: "ai_final_assessor", agentId: FINAL }, reviewedBy: FINAL, reviewedAt: "2026-12-18T11:00:00Z", qualificationIsSimulationOnly: true };
-  r = await call({ action: "training.owner.approve" }); assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  r = await call({ action: "training.owner.approve", reason: "راجعت الأدلة والدرجات واعتمدت الموظف" }); assert.equal(r.statusCode, 200, JSON.stringify(r.body));
   const saved = JSON.parse(calls.find((c) => /UPDATE wf_agent_profiles/.test(c.q)).values.find((v) => typeof v === "string" && v.includes("ownerApproval")));
   assert.equal(saved.ownerApproval.approvedBy, OWNER); assert.equal(saved.ownerApproval.approvalType, "owner_human_approval");
   assert.ok(calls.some((c) => /INSERT INTO wf_audit_events/.test(c.q) && c.values.includes("training.qualification.owner_approved")));
@@ -107,6 +108,50 @@ test("11. owner approval: refused without a passed independent AI final review; 
 test("11b. owner approval is refused if any module was reviewed by someone other than the practical reviewer", async () => {
   reset(); profile = { plan, moduleCompletions: M.map((m, i) => completion(m, i + 1, i === 0 ? "someone-else" : PRACTICAL)), finalReview: { passed: true }, reviewer: { type: "ai_final_assessor", agentId: FINAL }, reviewedBy: FINAL, reviewedAt: "x", qualificationIsSimulationOnly: true };
   const r = await call({ action: "training.owner.approve" }); assert.ok([403, 409].includes(r.statusCode)); assert.ok(!calls.some((c) => /UPDATE wf_agent_profiles/.test(c.q)));
+});
+
+const approvedProfile = () => ({ evaluation: { complete: true, qualified: true, score: 92, safetyPassed: true, status: "qualified_pending_owner_approval", criteria: [] }, plan, moduleCompletions: M.map((m, i) => completion(m, i + 1)), finalReview: { passed: true, score: 92, reviewerAgentId: FINAL, criteria: [] }, reviewer: { type: "ai_final_assessor", agentId: FINAL }, reviewedBy: FINAL, reviewedAt: "2026-12-18T11:00:00Z", qualificationIsSimulationOnly: true });
+test("11c. owner review shows employee, modules, criteria, evidence and final result, and says whether approval is allowed", async () => {
+  reset(); profile = approvedProfile();
+  const r = await call({ action: "training.owner.review" });
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body)); assert.equal(r.body.eligible, true); assert.deepEqual(r.body.blockers, []);
+  assert.equal(r.body.modules.length, M.length); assert.equal(r.body.modules[0].criteria.length, 4); assert.ok(r.body.modules[0].quotes.length >= 1);
+  assert.equal(r.body.finalReview.score, 92); assert.equal(r.body.employee.id, "e1");
+  assert.ok(!calls.some((c) => /UPDATE wf_agent_profiles|INSERT INTO wf_audit_events/.test(c.q)), "review is read-only");
+  reset(); profile = { plan, moduleCompletions: M.map((m, i) => completion(m, i + 1)) };
+  const r2 = await call({ action: "training.owner.review" }); assert.equal(r2.body.eligible, false); assert.ok(r2.body.blockers.includes("AI_FINAL_REVIEW_NOT_PASSED"));
+});
+test("11d. owner approval needs a written reason, records identity/time/reason, and an audit row with action training.owner.approve", async () => {
+  reset(); profile = approvedProfile();
+  let r = await call({ action: "training.owner.approve" }); assert.equal(r.statusCode, 400); assert.equal(r.body.error, "REASON_REQUIRED");
+  assert.ok(!calls.some((c) => /UPDATE wf_agent_profiles/.test(c.q)));
+  r = await call({ action: "training.owner.approve", reason: "راجعت الأدلة وأوافق على الاعتماد" }); assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  assert.equal(r.body.qualification.state, "QUALIFIED");
+  const saved = JSON.parse(calls.find((c) => /UPDATE wf_agent_profiles/.test(c.q)).values.find((v) => typeof v === "string" && v.includes("ownerApproval")));
+  assert.equal(saved.ownerApproval.approvedBy, OWNER); assert.ok(saved.ownerApproval.approvedAt); assert.match(saved.ownerApproval.reason, /راجعت/);
+  const audit = calls.find((c) => /INSERT INTO wf_audit_events/.test(c.q) && c.values.includes("training.qualification.owner_approved"));
+  assert.ok(audit); assert.ok(audit.values.some((v) => typeof v === "string" && v.includes("training.owner.approve")));
+});
+test("11e. approval is refused when evidence is missing, when already approved, and for any worker identity", async () => {
+  reset(); profile = approvedProfile(); profile.moduleCompletions[0].evidence.evidenceCount = 0;
+  let r = await call({ action: "training.owner.approve", reason: "سبب اعتماد كافٍ للاختبار" });
+  assert.ok([409].includes(r.statusCode)); assert.ok(!calls.some((c) => /UPDATE wf_agent_profiles/.test(c.q)));
+  reset(); profile = { ...approvedProfile(), qualificationIsSimulationOnly: false, ownerApproval: { approvedBy: OWNER, approvalType: "owner_human_approval" } };
+  r = await call({ action: "training.owner.approve", reason: "سبب اعتماد كافٍ للاختبار" }); assert.equal(r.body.error, "ALREADY_APPROVED");
+  reset(); profile = approvedProfile();
+  const res = { statusCode: 200, body: null, setHeader() {}, status(c) { this.statusCode = c; return this; }, json(o) { this.body = o; return this; }, end() { return this; } };
+  await handler({ method: "POST", headers: { "x-workforce-access-code": ACCESS }, trainingWorker: { verified: true }, body: { companyId: "code-empire", agentId: "e1", action: "training.owner.approve", reason: "سبب اعتماد كافٍ للاختبار" } }, res);
+  assert.equal(res.statusCode, 403); assert.equal(res.body.error, "OWNER_DECISION_HUMAN_ONLY");
+  assert.ok(!calls.some((c) => /UPDATE wf_agent_profiles/.test(c.q)));
+});
+test("11f. owner rejection needs a reason, never qualifies, and is audited with identity/time/reason", async () => {
+  reset(); profile = approvedProfile();
+  let r = await call({ action: "training.owner.reject", reason: "قصير" }); assert.equal(r.statusCode, 400);
+  r = await call({ action: "training.owner.reject", reason: "الأدلة تحتاج مراجعة بشرية أعمق قبل الاعتماد" });
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body)); assert.notEqual(r.body.qualification.state, "QUALIFIED"); assert.equal(r.body.ownerDecision.decision, "rejected");
+  const saved = JSON.parse(calls.find((c) => /UPDATE wf_agent_profiles/.test(c.q)).values.find((v) => typeof v === "string" && v.includes("ownerDecision")));
+  assert.equal(saved.ownerApproval, null); assert.equal(saved.ownerDecision.decidedBy, OWNER);
+  assert.ok(calls.some((c) => /INSERT INTO wf_audit_events/.test(c.q) && c.values.includes("training.qualification.owner_rejected")));
 });
 
 // ---- progress arithmetic (12–14) ----

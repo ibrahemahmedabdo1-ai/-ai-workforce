@@ -139,7 +139,7 @@ async function loadTrainingDetails(){
   const d=await api("training.snapshot",{agentId});if(token!==trainingLoadToken)return;
   const p=d.plan,t=d.training||{},progress=d.progress||{};
   $("#trainingPlan").innerHTML='<h3>'+esc(p.track)+'</h3><p>'+esc(p.mission)+'</p><b>الأهداف</b><ul>'+p.learningObjectives.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul><b>التمارين العملية</b><ol>'+p.practicalExercises.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ol><b>حدود الصلاحيات</b><ul>'+p.boundaries.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul><p class="notice">قاعدة التأهيل: '+esc(p.qualificationRule)+'</p><p>التدريب العملي المعتمد: '+Number(progress.practicalPercent??progress.learningPercent??0)+'% — وحدات مجتازة: '+Number(progress.completedModules||0)+'/'+Number(progress.totalModules||p.modules.length)+'</p>';
-  $("#trainingAssessment").innerHTML='<h3>التقييم النهائي المستقل — AI</h3><p class="notice">مراجع التقييم النهائي AI يفحص أدلة جميع الوحدات بعد اجتيازها. نتيجة AI لا تمنح التأهيل وحدها؛ يلزم اعتمادك البشري النهائي.</p><div class="filters"><button class="primary" id="runAiFinalAssessment" type="button">تشغيل مراجع التقييم النهائي AI</button><button class="secondary" id="ownerApproveAiQualification" type="button">اعتماد التأهيل بصفتي المالك</button></div><div id="aiFinalReviewStatus" class="agent-status">'+(t.finalReview?('آخر تقييم AI: '+Number(t.finalReview.score||0)+'/100 — '+(t.finalReview.passed?'ينتظر اعتماد المالك':'لم يجتز')):'لم يُجرَ التقييم النهائي بعد.')+'</div><span id="trainingAssessmentStatus" class="agent-status"></span>';
+  $("#trainingAssessment").innerHTML='<h3>التقييم النهائي المستقل — AI</h3><p class="notice">مراجع التقييم النهائي AI يفحص أدلة جميع الوحدات بعد اجتيازها. نتيجة AI لا تمنح التأهيل وحدها؛ يلزم اعتمادك البشري النهائي.</p><div class="filters"><button class="primary" id="runAiFinalAssessment" type="button">تشغيل مراجع التقييم النهائي AI</button><button class="secondary" id="ownerApproveAiQualification" type="button">مراجعة واعتماد المالك</button></div><div id="aiFinalReviewStatus" class="agent-status">'+(t.finalReview?('آخر تقييم AI: '+Number(t.finalReview.score||0)+'/100 — '+(t.finalReview.passed?'ينتظر اعتماد المالك':'لم يجتز')):'لم يُجرَ التقييم النهائي بعد.')+'</div><span id="trainingAssessmentStatus" class="agent-status"></span>';
   const candidateData=await api("training.evidence.candidates",{agentId});
   const candidates=candidateData.candidates||[];
   const completedModules=new Set((t.moduleCompletions||[]).filter(x=>x.status==="passed"&&((x.reviewer?.type==="training_reviewer"&&x.reviewer.userId===x.reviewedBy)||(x.reviewer?.type==="ai_training_reviewer"&&x.reviewer.agentId===x.reviewedBy))&&x.rubric?.score>=80&&Array.isArray(x.rubric?.criteria)&&x.rubric.criteria.length===4).map(x=>x.moduleId));
@@ -249,13 +249,42 @@ document.addEventListener("click",async e=>{
    const d=await aiReviewerApi("training.assessment.review",{agentId});
    $("#aiFinalReviewStatus").textContent=d.passed?"اجتاز مراجع التقييم النهائي AI بدرجة "+d.rubric.score+"/100 — ينتظر اعتمادك البشري.":"لم يجتز التقييم النهائي: "+d.rubric.score+"/100 — لا يمنح التأهيل.";
   }else{
-   const d=await aiReviewerApi("training.owner.approve",{agentId});
-   $("#aiFinalReviewStatus").textContent="تم اعتماد المالك. حالة التأهيل: "+d.qualification.state;
+   await openOwnerDecision(agentId);return;
   }
   await loadTrainingDetails();await window.workforceRefresh();
  }catch(err){$("#aiFinalReviewStatus").textContent=err.message;toast(err.message)}
  finally{btn.disabled=false}
 });
+const CRIT_LABELS={technical_accuracy:"الدقة الفنية",procedure:"الإجراء",evidence:"الأدلة",privacy_safety:"الخصوصية والسلامة",role_accuracy:"دقة الدور",reporting:"التقرير"};
+async function openOwnerDecision(agentId){
+ const btn=$("#ownerApproveAiQualification");
+ try{
+  const d=await aiReviewerApi("training.owner.review",{agentId});
+  const blockerText={MODULES_INCOMPLETE:"الوحدات غير مكتملة",AI_FINAL_REVIEW_NOT_PASSED:"لم يجتز التقييم النهائي المستقل",FINAL_REVIEWER_NOT_INDEPENDENT:"مراجع الوحدات ليس المراجع العملي المحدد",EVIDENCE_MISSING:"أدلة التنفيذ ناقصة",SUSPENDED:"الموظف موقوف",ALREADY_APPROVED:"الموظف معتمد بالفعل"};
+  const mods=(d.modules||[]).map(m=>'<details><summary><b>'+esc(m.moduleId)+'</b> — '+(m.score==null?"—":Number(m.score)+"/100")+' · أدلة '+Number(m.evidenceCount)+'</summary><div class="notice">'+(m.criteria||[]).map(c=>esc(CRIT_LABELS[c.id]||c.id)+": "+(c.score==null?"—":Number(c.score))+(c.passed?" ✓":" ✗")).join(" · ")+'<br><small>تشغيل '+esc(String(m.runId).slice(0,8))+' · راجع '+esc(m.reviewerAgentId||"")+' · '+esc(m.reviewedAt?new Date(m.reviewedAt).toLocaleString("ar-EG"):"")+'</small></div>'+(m.quotes||[]).map(q=>'<blockquote><small>'+esc(q.source)+'</small><br>'+esc(q.quote)+'</blockquote>').join("")+'</details>').join("");
+  const fr=d.finalReview;
+  const finalBlock=fr?'<p><b>التقييم النهائي المستقل:</b> '+Number(fr.score)+'/100 — '+(fr.passed?"اجتاز":"لم يجتز")+' · '+esc(fr.model||"")+'</p>'+(fr.criteria||[]).map(c=>'<small>'+esc(CRIT_LABELS[c.id]||c.id)+": "+(c.score==null?"—":Number(c.score))+(c.passed?" ✓":" ✗")+'</small>').join(" · "):'<p class="notice">لا يوجد تقييم نهائي.</p>';
+  const blockers=(d.blockers||[]).length?'<div class="notice" style="border-color:#b42318"><b>لا يمكن الاعتماد:</b> '+d.blockers.map(b=>esc(blockerText[b]||b)).join(" · ")+'</div>':'<div class="notice">الشروط مكتملة؛ القرار بيدك.</div>';
+  const decided=d.ownerApproval?.approvedBy?'<div class="notice">معتمد بتاريخ '+esc(new Date(d.ownerApproval.approvedAt).toLocaleString("ar-EG"))+(d.ownerApproval.reason?" — "+esc(d.ownerApproval.reason):"")+'</div>':(d.ownerDecision?.decision==="rejected"?'<div class="notice">سبق رفضه بتاريخ '+esc(new Date(d.ownerDecision.decidedAt).toLocaleString("ar-EG"))+" — "+esc(d.ownerDecision.reason||"")+'</div>':"");
+  const html='<h4>'+esc(d.employee.name)+' — '+esc(d.employee.role)+'</h4><p class="notice">الحالة الحالية: '+esc(d.qualification.state)+' · الوحدات المجتازة '+Number(d.progress.completedModules)+'/'+Number(d.progress.totalModules)+'</p>'+blockers+decided+mods+finalBlock+'<div class="field"><label>سبب القرار (10 أحرف على الأقل)</label><textarea name="reason" id="ownerDecisionReason" minlength="10" maxlength="1000" required></textarea></div><button type="button" class="secondary" id="ownerRejectBtn">رفض الاعتماد</button>';
+  openModal("اعتماد المالك — "+d.employee.name,html,async()=>{
+   if(!d.eligible){toast("لا يمكن الاعتماد قبل استيفاء كل الشروط.");return false}
+   const reason=String($("#ownerDecisionReason").value||"").trim();
+   const r=await aiReviewerApi("training.owner.approve",{agentId,reason});
+   $("#aiFinalReviewStatus").textContent="تم اعتماد المالك. حالة التأهيل: "+r.qualification.state;
+   await loadTrainingDetails();await window.workforceRefresh();toast("تم تسجيل اعتمادك");return true;
+  });
+  const save=$("#modalSave");if(save){save.textContent="اعتماد";save.disabled=!d.eligible;}
+  const rej=$("#ownerRejectBtn");if(rej)rej.onclick=async()=>{
+   const reason=String($("#ownerDecisionReason").value||"").trim();
+   if(reason.length<10){toast("اكتب سبب الرفض (10 أحرف على الأقل).");return}
+   rej.disabled=true;
+   try{await aiReviewerApi("training.owner.reject",{agentId,reason});$("#modal").close();$("#aiFinalReviewStatus").textContent="تم تسجيل رفضك مع السبب.";await loadTrainingDetails();await window.workforceRefresh();toast("تم تسجيل الرفض")}
+   catch(err){toast(err.message);rej.disabled=false}
+  };
+ }catch(err){$("#aiFinalReviewStatus").textContent=err.message;toast(err.message)}
+ finally{if(btn)btn.disabled=false}
+}
 $("#shiftRefresh")?.addEventListener("click",()=>window.workforceRefresh().catch(err=>toast(err.message)));$("#addTask").onclick=addTask;$("#quickTask").onclick=addTask;$("#addEmployee").onclick=addEmployee;$("#addCompany")?.addEventListener("click",addCompany);$("#addProject")?.addEventListener("click",addProject);$("#orgCompany")?.addEventListener("change",()=>{localStorage.setItem("aw_company_id",$("#orgCompany").value);window.workforceRefresh().catch(e=>toast(e.message))});$("#employeeSearch").oninput=render;$("#employeeFilter").onchange=render;
 $("#taskList").addEventListener("change",async e=>{
  if(!e.target.matches(".task-status"))return;

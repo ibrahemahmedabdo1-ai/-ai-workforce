@@ -98,7 +98,9 @@ export default async function handler(req, res) {
       WHERE c.id=${company} AND c.status='active' LIMIT 1`;
     if (!scope.length) return response(res, 403, { ok: false, error: "COMPANY_ACCESS_DENIED" });
 
-    if (action === "training.owner.approve") {
+    if (action === "training.owner.review" || action === "training.owner.approve" || action === "training.owner.reject") {
+      // Owner decisions are human-only: a verified worker identity (or any agent) can never reach this branch.
+      if (req.trainingWorker) return response(res, 403, { ok: false, error: "OWNER_DECISION_HUMAN_ONLY", message: "قرار الاعتماد أو الرفض للمالك البشري فقط." });
       if (!agentId) return response(res, 400, { ok: false, error: "AGENT_REQUIRED" });
       const rows = await sql`SELECT a.id,a.name,a.role,a.department,p.profile_json FROM wf_agents a
         JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id
@@ -107,17 +109,66 @@ export default async function handler(req, res) {
       const previous = rows[0].profile_json?.training || {};
       const plan = buildTrainingPlan(rows[0]);
       const progress = getTrainingProgress(previous, plan);
-      if (progress.completedModules !== progress.totalModules || !previous.finalReview?.passed ||
-          previous.reviewer?.type !== "ai_final_assessor" || previous.reviewer?.agentId !== FINAL)
+      const completions = Array.isArray(previous.moduleCompletions) ? previous.moduleCompletions : [];
+      const practicalIds = new Set(completions.map(x => x?.reviewer?.agentId).filter(Boolean));
+      const blockers = [];
+      if (progress.totalModules === 0 || progress.completedModules !== progress.totalModules) blockers.push("MODULES_INCOMPLETE");
+      if (!previous.finalReview?.passed || Number(previous.finalReview?.score) < 80 || previous.reviewer?.type !== "ai_final_assessor" || previous.reviewer?.agentId !== FINAL) blockers.push("AI_FINAL_REVIEW_NOT_PASSED");
+      if (practicalIds.size !== 1 || !practicalIds.has(PRACTICAL) || practicalIds.has(FINAL)) blockers.push("FINAL_REVIEWER_NOT_INDEPENDENT");
+      if (!completions.length || completions.some(x => !(Number(x?.evidence?.evidenceCount) > 0))) blockers.push("EVIDENCE_MISSING");
+      if (previous.suspension?.active === true) blockers.push("SUSPENDED");
+      if (previous.ownerApproval?.approvedBy) blockers.push("ALREADY_APPROVED");
+
+      if (action === "training.owner.review") {
+        const modules = [];
+        for (const m of completions) {
+          const runId = String(m?.evidence?.runId || "");
+          let quotes = [];
+          if (runId) {
+            const runRows = await sql`SELECT evidence FROM wf_runs WHERE id=${runId} AND company_id=${company} LIMIT 1`;
+            const ev = Array.isArray(runRows[0]?.evidence) ? runRows[0].evidence : [];
+            quotes = ev.slice(0, 3).map(x => ({ source: String(x?.source || "").slice(0, 120), quote: String(x?.quote || "").slice(0, 240) }));
+          }
+          modules.push({ moduleId: m?.moduleId, status: m?.status, score: m?.rubric?.score ?? null, reviewerAgentId: m?.reviewer?.agentId || null, reviewedAt: m?.reviewedAt || null,
+            criteria: (m?.rubric?.criteria || []).map(c => ({ id: c.id, score: c.score ?? null, passed: c.passed === true })),
+            evidenceCount: Number(m?.evidence?.evidenceCount) || 0, runId, taskId: String(m?.evidence?.taskId || ""), quotes });
+        }
+        const fr = previous.finalReview || null;
+        return response(res, 200, { ok: true,
+          employee: { id: rows[0].id, name: rows[0].name, role: rows[0].role, department: rows[0].department },
+          progress, modules,
+          finalReview: fr ? { score: fr.score, passed: fr.passed === true, model: fr.model || null, reviewedAt: fr.reviewedAt || null, reviewerAgentId: fr.reviewerAgentId || null,
+            criteria: (fr.criteria || []).map(c => ({ id: c.id, score: c.score ?? null, passed: c.passed === true, evidence: String(c.evidence || "").slice(0, 300) })) } : null,
+          ownerApproval: previous.ownerApproval || null, ownerDecision: previous.ownerDecision || null,
+          eligible: blockers.length === 0, blockers, qualification: deriveQualification(previous) });
+      }
+
+      const reason = String(body.reason || "").trim();
+      if (action === "training.owner.reject") {
+        if (reason.length < 10 || reason.length > 1000) return response(res, 400, { ok: false, error: "REASON_REQUIRED", message: "اكتب سبب الرفض (10 أحرف على الأقل)." });
+        if (blockers.includes("ALREADY_APPROVED")) return response(res, 409, { ok: false, error: "ALREADY_APPROVED", message: "الموظف معتمد بالفعل؛ استخدم الإيقاف بدل الرفض." });
+        const decision = { decision: "rejected", decidedBy: owner, decidedAt: new Date().toISOString(), reason, decisionType: "owner_human_decision" };
+        const training = { ...previous, ownerApproval: null, ownerDecision: decision };
+        await sql`UPDATE wf_agent_profiles SET profile_json=jsonb_set(COALESCE(profile_json,'{}'::jsonb),'{training}',${JSON.stringify(training)}::jsonb),updated_at=now()
+          WHERE agent_id=${agentId} AND company_id=${company}`;
+        await sendAudit(sql, company, owner, "owner", "training.qualification.owner_rejected", "agent", agentId, { action: "training.owner.reject", ...decision });
+        return response(res, 200, { ok: true, qualification: deriveQualification(training), progress, ownerDecision: decision });
+      }
+
+      // training.owner.approve
+      if (blockers.includes("MODULES_INCOMPLETE") || blockers.includes("AI_FINAL_REVIEW_NOT_PASSED"))
         return response(res, 409, { ok: false, error: "AI_FINAL_REVIEW_NOT_PASSED", progress });
-      const practicalIds = new Set((previous.moduleCompletions || []).map(x => x?.reviewer?.agentId).filter(Boolean));
-      if (practicalIds.size !== 1 || !practicalIds.has(PRACTICAL) || practicalIds.has(FINAL))
+      if (blockers.includes("FINAL_REVIEWER_NOT_INDEPENDENT"))
         return response(res, 403, { ok: false, error: "FINAL_REVIEWER_NOT_INDEPENDENT", message:"يجب أن تكون كل الوحدات مراجعة بواسطة مراجع التدريب العملي المحدد قبل التقييم النهائي." });
-      const approval = { approvedBy: owner, approvedAt: new Date().toISOString(), approvalType: "owner_human_approval" };
-      const training = { ...previous, qualificationIsSimulationOnly: false, ownerApproval: approval };
+      if (blockers.includes("EVIDENCE_MISSING")) return response(res, 409, { ok: false, error: "EVIDENCE_MISSING", message: "أدلة التنفيذ ناقصة لإحدى الوحدات؛ لا يجوز الاعتماد." });
+      if (blockers.includes("SUSPENDED")) return response(res, 409, { ok: false, error: "SUSPENDED", message: "الموظف موقوف." });
+      if (blockers.includes("ALREADY_APPROVED")) return response(res, 409, { ok: false, error: "ALREADY_APPROVED" });
+      if (reason.length < 10 || reason.length > 1000) return response(res, 400, { ok: false, error: "REASON_REQUIRED", message: "اكتب سبب الاعتماد (10 أحرف على الأقل)." });
+      const approval = { approvedBy: owner, approvedAt: new Date().toISOString(), approvalType: "owner_human_approval", reason };
+      const training = { ...previous, qualificationIsSimulationOnly: false, ownerApproval: approval, ownerDecision: { decision: "approved", decidedBy: owner, decidedAt: approval.approvedAt, reason, decisionType: "owner_human_decision" } };
       await sql`UPDATE wf_agent_profiles SET profile_json=jsonb_set(COALESCE(profile_json,'{}'::jsonb),'{training}',${JSON.stringify(training)}::jsonb),updated_at=now()
         WHERE agent_id=${agentId} AND company_id=${company}`;
-      await sendAudit(sql, company, owner, "owner", "training.qualification.owner_approved", "agent", agentId, approval);
+      await sendAudit(sql, company, owner, "owner", "training.qualification.owner_approved", "agent", agentId, { action: "training.owner.approve", ...approval });
       return response(res, 200, { ok: true, qualification: deriveQualification(training), progress: getTrainingProgress(training, plan) });
     }
 
@@ -238,7 +289,7 @@ export default async function handler(req, res) {
       criteria:rubric.criteria.map(x=>({id:x.id,score:x.score,evidence:x.evidence,source:x.source,passed:x.passed}))};
     const training = {...previous,plan,evaluation:finalEvaluation,assessmentResults:rubric.criteria,
       reviewedBy:reviewerId,reviewedAt,reviewer:{type:"ai_final_assessor",agentId:reviewerId,name:reviewer.name,model:generated.model},
-      qualificationIsSimulationOnly:true,ownerApproval:null,finalReview:review};
+      qualificationIsSimulationOnly:true,ownerApproval:null,ownerDecision:null,finalReview:review};
     await sql`UPDATE wf_agent_profiles SET profile_json=jsonb_set(COALESCE(profile_json,'{}'::jsonb),'{training}',${JSON.stringify(training)}::jsonb),updated_at=now()
       WHERE agent_id=${agentId} AND company_id=${company}`;
     await sendAudit(sql,company,owner,"ai_final_assessor",rubric.passed?"training.final.ai_review.passed":"training.final.ai_review.failed","agent",agentId,{reviewerAgentId:reviewerId,score:rubric.score,model:generated.model});
