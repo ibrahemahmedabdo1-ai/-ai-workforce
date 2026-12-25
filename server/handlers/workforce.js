@@ -421,6 +421,21 @@ export default async function handler(req,res){
    if(rows[0])await sendAudit(sql,company,owner,"task.updated","task",id,{status,...(verification?{verification}:{})});
    return res.status(200).json({ok:true,task:rows[0]||null,verificationRequired:status==="completed"});
   }
+  if(b.action==="task.handover"){
+   // Hand an OPEN task to another active employee of the SAME company (shift handover). Owner-only; every handover is audited.
+   const id=String(b.id||""),toAgent=String(b.toAgentId||""),note=String(b.note||"").trim().slice(0,1000);
+   if(!id||!toAgent||note.length<10)return res.status(400).json({ok:false,error:"INVALID_HANDOVER",message:"حدّد المهمة والموظف المستلم واكتب ملاحظة تسليم واضحة (10 أحرف على الأقل)."});
+   const cur=await sql`SELECT agent_id,status FROM wf_tasks WHERE id=${id} AND company_id=${company}`;
+   if(!cur.length)return res.status(404).json({ok:false,error:"TASK_NOT_FOUND"});
+   if(["completed","cancelled"].includes(cur[0].status))return res.status(409).json({ok:false,error:"TASK_NOT_OPEN",message:"لا يمكن تسليم مهمة مكتملة أو ملغاة."});
+   if(cur[0].agent_id===toAgent)return res.status(409).json({ok:false,error:"SAME_EMPLOYEE"});
+   const target=await sql`SELECT id,name FROM wf_agents WHERE id=${toAgent} AND company_id=${company} AND status<>'suspended' LIMIT 1`;
+   if(!target.length)return res.status(404).json({ok:false,error:"TARGET_NOT_FOUND",message:"الموظف المستلم غير موجود في هذه الشركة."});
+   const rows=await sql`UPDATE wf_tasks SET agent_id=${toAgent},updated_at=now() WHERE id=${id} AND company_id=${company} AND status NOT IN ('completed','cancelled') RETURNING *`;
+   if(!rows.length)return res.status(409).json({ok:false,error:"TASK_NOT_OPEN"});
+   await sendAudit(sql,company,owner,"task.handed_over","task",id,{fromAgentId:cur[0].agent_id,toAgentId:toAgent,note});
+   return res.status(200).json({ok:true,task:rows[0]});
+  }
   if(b.action==="task.run"){
    if(!process.env.GEMINI_API_KEY)return res.status(503).json({ok:false,error:"AI_NOT_CONFIGURED"});
    const id=String(b.id||"");const rows=await sql`SELECT t.*,a.name AS agent_name,a.role AS agent_role,a.department AS agent_department,a.instructions AS agent_instructions,a.status AS agent_status,pr.profile_json AS agent_profile,COALESCE(created.details->>'practice','false') AS task_practice FROM wf_tasks t LEFT JOIN wf_agents a ON a.id=t.agent_id AND a.company_id=t.company_id LEFT JOIN wf_agent_profiles pr ON pr.agent_id=a.id AND pr.company_id=a.company_id LEFT JOIN LATERAL (SELECT details FROM wf_audit_events WHERE company_id=t.company_id AND resource_type='task' AND resource_id=t.id AND event_type='task.created' ORDER BY created_at DESC LIMIT 1) created ON true WHERE t.id=${id} AND t.company_id=${company}`;

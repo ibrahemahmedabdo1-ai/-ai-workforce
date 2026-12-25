@@ -222,3 +222,12 @@ test("worker: DB identity check passes only for a database holding both Preview-
   assert.equal(await qdb.isPreviewDatabase(pgSql, "co-a"), true);
   run("DELETE FROM wf_agent_profiles WHERE agent_id LIKE 'ai-reviewer-%'; DELETE FROM wf_agents WHERE id LIKE 'ai-reviewer-%'");
 });
+test("ops: task handover moves an OPEN task to another employee of the same company, audited; refuses cross-company, closed tasks and short notes", { skip: !PG }, async () => {
+  psql("INSERT INTO wf_tasks(id,company_id,agent_id,title,status,created_by) VALUES ('ho1','co-a','a1','مهمة تسليم','pending','11111111-1111-4111-8111-111111111111'),('ho2','co-a','a1','مهمة مكتملة','completed','11111111-1111-4111-8111-111111111111')");
+  assert.equal((await call({ action: "task.handover", id: "ho1", toAgentId: "a2", note: "قصيرة" })).body.error, "INVALID_HANDOVER");
+  assert.equal((await call({ action: "task.handover", id: "ho1", toAgentId: "b1", note: "تسليم الوردية إلى موظف من شركة أخرى" })).statusCode, 404);
+  assert.equal((await call({ action: "task.handover", id: "ho2", toAgentId: "a2", note: "تسليم مهمة مكتملة للاختبار" })).body.error, "TASK_NOT_OPEN");
+  const ok = await call({ action: "task.handover", id: "ho1", toAgentId: "a2", note: "تسليم الوردية: المتبقي مراجعة الرد النهائي" });
+  assert.equal(ok.statusCode, 200); assert.equal(ok.body.task.agent_id, "a2");
+  assert.equal(run("SELECT count(*)::int n FROM wf_audit_events WHERE event_type='task.handed_over' AND resource_id='ho1'")[0].n, 1);
+});
