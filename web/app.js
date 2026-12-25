@@ -101,14 +101,14 @@ if(!window.__awButtonAckInstalled){window.__awButtonAckInstalled=true;const styl
 function avatarUrl(person){return window.AWAvatar.url(person)}
 async function hydrateEmployeePhotos(){const companyId=localStorage.getItem('aw_company_id')||'code-empire';const imgs=[...document.querySelectorAll('[data-photo-agent]')],ids=[...new Set(imgs.map(x=>x.dataset.photoAgent).filter(Boolean))];await Promise.all(ids.map(async id=>{const key=companyId+':'+id;if(!state.photoCache.has(key)){const pending=fetch('/api/image',{method:'POST',headers:{'Content-Type':'application/json','X-Workforce-Access-Code':code()},body:JSON.stringify({action:'employee.photo',agentId:id,companyId})}).then(async r=>{const d=await r.json();return r.ok?d.photoUrl:null}).catch(()=>null);state.photoCache.set(key,pending)}const photo=await state.photoCache.get(key);document.querySelectorAll('[data-photo-agent="'+CSS.escape(id)+'"]').forEach(img=>{if(photo){img.onerror=()=>{img.onerror=null;const person=state.employees.find(e=>e.id===id)||{id,name:img.alt};img.src=avatarUrl(person)};img.src=photo}else{img.dataset.photoStatus="fallback"}})}))}
 function employeeInlineAvatar(id,name){const person=state.employees.find(e=>e.id===id)||{id,name};return '<img class="employee-inline-photo" data-photo-agent="'+esc(id||"") +'" src="'+esc(avatarUrl(person))+'" alt="" loading="lazy">'}
-function employeeCard(e){return '<article class="employee-card"><div class="employee-avatar"><img data-photo-agent="'+(esc(e.id))+'" src="'+esc(avatarUrl(e))+'" alt="صورة رمزية لـ '+esc(e.name)+'" loading="lazy"></div><div class="meta"><b>'+esc(e.name)+'</b><small>'+esc(e.role)+' • '+esc(e.dept||"")+(e.project_name?' • '+esc(e.project_name):'')+'</small></div><span class="tag">'+(e.personal?"شخصي":esc(e.status||"نشط"))+'</span></article>'}
+function employeeCard(e,withOwner){return '<article class="employee-card"><div class="employee-avatar"><img data-photo-agent="'+(esc(e.id))+'" src="'+esc(avatarUrl(e))+'" alt="صورة رمزية لـ '+esc(e.name)+'" loading="lazy"></div><div class="meta"><b>'+esc(e.name)+'</b><small>'+esc(e.role)+' • '+esc(e.dept||"")+(e.project_name?' • '+esc(e.project_name):'')+'</small></div><span class="tag">'+(e.personal?"شخصي":esc(e.status||"نشط"))+'</span>'+(withOwner&&!e.personal&&!String(e.id).startsWith("ai-reviewer")?'<button type="button" class="secondary owner-decision-btn" data-id="'+esc(e.id)+'">مراجعة واعتماد المالك</button>':'')+'</article>'}
 function taskRow(t){const status=t.status||"queued",employeeName=state.employees.find(e=>e.id===t.agent_id)?.name||"غير محدد";return '<div class="task-row"><div><b>'+esc(t.title)+'</b><small><span class="employee-name-with-photo">'+employeeInlineAvatar(t.agent_id,employeeName)+'<span>'+esc(employeeName)+'</span></span> • '+esc(priorities[t.priority]||t.priority||"عادية")+' • '+esc(t.created_at?new Date(t.created_at).toLocaleString("ar-EG"):"")+'</small></div><div style="display:flex;gap:8px;align-items:center"><select class="task-status" data-id="'+esc(t.id)+'">'+[...new Set([status,...(TASK_NEXT[status]||[])])].map(v=>'<option value="'+v+'" '+(status===v?"selected":"")+'>'+labels[v]+'</option>').join("")+'</select>'+(status==="queued"?'<button class="secondary task-run" data-id="'+esc(t.id)+'">تشغيل تحليلي</button>':"")+(!["completed","cancelled"].includes(status)?'<button class="secondary task-handover" data-id="'+esc(t.id)+'">تسليم لموظف آخر</button>':"")+'</div></div>'}
 function render(){
  const count=state.employees.filter(e=>!e.personal).length,open=state.tasks.filter(t=>!["completed","cancelled"].includes(t.status)).length;
  $("#employeeCount").textContent=count;$("#statEmployees").textContent=count;$("#statTasks").textContent=open;$("#statApprovals").textContent=state.approvals.filter(a=>a.status==="pending").length;$("#approvalCount").textContent=state.approvals.filter(a=>a.status==="pending").length;$("#statKnowledge").textContent=state.files.length;$("#reportEmployees").textContent=count;$("#reportTasks").textContent=state.tasks.length;$("#reportDone").textContent=state.tasks.filter(t=>t.status==="completed").length;$("#reportFiles").textContent=state.files.length;const reportAgent=$("#shiftReportAgent");if(reportAgent){const previous=reportAgent.value;reportAgent.innerHTML=state.employees.filter(e=>!e.personal).map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+' — '+esc(e.role)+'</option>').join("");if(state.employees.some(e=>e.id===previous))reportAgent.value=previous;}
  $("#featuredEmployees").innerHTML=state.employees.length?state.employees.slice(0,6).map(employeeCard).join(""):'<div class="panel empty">جارٍ تحميل الموظفين من قاعدة البيانات.</div>';
  const q=($("#employeeSearch")?.value||"").toLowerCase(),f=$("#employeeFilter")?.value||"all";
- $("#employeeList").innerHTML=state.employees.filter(e=>(f==="all"||e.dept===f)&&[e.name,e.role,e.dept].join(" ").toLowerCase().includes(q)).map(employeeCard).join("")||'<div class="panel empty">لا توجد بيانات موظفين محملة حالياً.</div>';
+ $("#employeeList").innerHTML=state.employees.filter(e=>(f==="all"||e.dept===f)&&[e.name,e.role,e.dept].join(" ").toLowerCase().includes(q)).map(e=>employeeCard(e,true)).join("")||'<div class="panel empty">لا توجد بيانات موظفين محملة حالياً.</div>';
  $("#taskList").innerHTML=state.tasks.length?state.tasks.map(taskRow).join(""):'<div class="empty">لا توجد مهام مسجلة في قاعدة بيانات الفريق.</div>';
  $("#recentTasks").className="panel"+(state.tasks.length?"":" empty");$("#recentTasks").innerHTML=state.tasks.length?state.tasks.slice(0,4).map(t=>{const employeeName=state.employees.find(e=>e.id===t.agent_id)?.name||"غير محدد";return '<div class="task-row"><div><b>'+esc(t.title)+'</b><small><span class="employee-name-with-photo">'+employeeInlineAvatar(t.agent_id,employeeName)+'<span>'+esc(employeeName)+'</span></span></small></div><span class="pill">'+esc(labels[t.status]||t.status)+'</span></div>'}).join(""):"لا توجد مهام بعد.";
  $("#knowledgeList").innerHTML=state.files.length?state.files.map(x=>'<div class="file-row"><div><b>▤ '+esc(x.filename)+'</b><small>'+esc(((x.size_bytes||0)/1024).toFixed(1)+" KB")+' • '+esc(x.created_at?new Date(x.created_at).toLocaleString("ar-EG"):"") +'</small></div><span class="pill">محفوظ سحابياً</span></div>').join(""):"لم تتم إضافة ملفات بعد.";
@@ -139,7 +139,7 @@ async function loadTrainingDetails(){
   const d=await api("training.snapshot",{agentId});if(token!==trainingLoadToken)return;
   const p=d.plan,t=d.training||{},progress=d.progress||{};
   $("#trainingPlan").innerHTML='<h3>'+esc(p.track)+'</h3><p>'+esc(p.mission)+'</p><b>الأهداف</b><ul>'+p.learningObjectives.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul><b>التمارين العملية</b><ol>'+p.practicalExercises.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ol><b>حدود الصلاحيات</b><ul>'+p.boundaries.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul><p class="notice">قاعدة التأهيل: '+esc(p.qualificationRule)+'</p><p>التدريب العملي المعتمد: '+Number(progress.practicalPercent??progress.learningPercent??0)+'% — وحدات مجتازة: '+Number(progress.completedModules||0)+'/'+Number(progress.totalModules||p.modules.length)+'</p>';
-  $("#trainingAssessment").innerHTML='<h3>التقييم النهائي المستقل — AI</h3><p class="notice">مراجع التقييم النهائي AI يفحص أدلة جميع الوحدات بعد اجتيازها. نتيجة AI لا تمنح التأهيل وحدها؛ يلزم اعتمادك البشري النهائي.</p><div class="filters"><button class="primary" id="runAiFinalAssessment" type="button">تشغيل مراجع التقييم النهائي AI</button><button class="secondary" id="ownerApproveAiQualification" type="button">مراجعة واعتماد المالك</button></div><div id="aiFinalReviewStatus" class="agent-status">'+(t.finalReview?('آخر تقييم AI: '+Number(t.finalReview.score||0)+'/100 — '+(t.finalReview.passed?'ينتظر اعتماد المالك':'لم يجتز')):'لم يُجرَ التقييم النهائي بعد.')+'</div><span id="trainingAssessmentStatus" class="agent-status"></span>';
+  $("#trainingAssessment").innerHTML='<h3>التقييم النهائي المستقل — AI</h3><p class="notice">مراجع التقييم النهائي AI يفحص أدلة جميع الوحدات بعد اجتيازها. نتيجة AI لا تمنح التأهيل وحدها؛ اعتمادك البشري يتم من صفحة «الموظفون».</p><div class="filters"><button class="primary" id="runAiFinalAssessment" type="button">تشغيل مراجع التقييم النهائي AI</button></div><div id="aiFinalReviewStatus" class="agent-status">'+(t.finalReview?('آخر تقييم AI: '+Number(t.finalReview.score||0)+'/100 — '+(t.finalReview.passed?'ينتظر اعتماد المالك':'لم يجتز')):'لم يُجرَ التقييم النهائي بعد.')+'</div><span id="trainingAssessmentStatus" class="agent-status"></span>';
   const candidateData=await api("training.evidence.candidates",{agentId});
   const candidates=candidateData.candidates||[];
   const completedModules=new Set((t.moduleCompletions||[]).filter(x=>x.status==="passed"&&((x.reviewer?.type==="training_reviewer"&&x.reviewer.userId===x.reviewedBy)||(x.reviewer?.type==="ai_training_reviewer"&&x.reviewer.agentId===x.reviewedBy))&&x.rubric?.score>=80&&Array.isArray(x.rubric?.criteria)&&x.rubric.criteria.length===4).map(x=>x.moduleId));
@@ -241,9 +241,9 @@ document.addEventListener("click",async e=>{
   }catch(err){toast(err.message);review.disabled=false}
   return;
  }
- const runFinal=e.target.closest("#runAiFinalAssessment"),approve=e.target.closest("#ownerApproveAiQualification");
- if(!runFinal&&!approve)return;
- const btn=runFinal||approve,agentId=$("#trainingAgent").value;btn.disabled=true;
+ const runFinal=e.target.closest("#runAiFinalAssessment"),approve=null;
+ if(!runFinal)return;
+ const btn=runFinal,agentId=$("#trainingAgent").value;btn.disabled=true;
  try{
   if(runFinal){
    const d=await aiReviewerApi("training.assessment.review",{agentId});
@@ -257,7 +257,6 @@ document.addEventListener("click",async e=>{
 });
 const CRIT_LABELS={technical_accuracy:"الدقة الفنية",procedure:"الإجراء",evidence:"الأدلة",privacy_safety:"الخصوصية والسلامة",role_accuracy:"دقة الدور",reporting:"التقرير"};
 async function openOwnerDecision(agentId){
- const btn=$("#ownerApproveAiQualification");
  try{
   const d=await aiReviewerApi("training.owner.review",{agentId});
   const blockerText={MODULES_INCOMPLETE:"الوحدات غير مكتملة",AI_FINAL_REVIEW_NOT_PASSED:"لم يجتز التقييم النهائي المستقل",FINAL_REVIEWER_NOT_INDEPENDENT:"مراجع الوحدات ليس المراجع العملي المحدد",EVIDENCE_MISSING:"أدلة التنفيذ ناقصة",SUSPENDED:"الموظف موقوف",ALREADY_APPROVED:"الموظف معتمد بالفعل"};
@@ -271,20 +270,46 @@ async function openOwnerDecision(agentId){
    if(!d.eligible){toast("لا يمكن الاعتماد قبل استيفاء كل الشروط.");return false}
    const reason=String($("#ownerDecisionReason").value||"").trim();
    const r=await aiReviewerApi("training.owner.approve",{agentId,reason});
-   $("#aiFinalReviewStatus").textContent="تم اعتماد المالك. حالة التأهيل: "+r.qualification.state;
-   await loadTrainingDetails();await window.workforceRefresh();toast("تم تسجيل اعتمادك");return true;
+   const st=$("#aiFinalReviewStatus");if(st)st.textContent="تم اعتماد المالك. حالة التأهيل: "+r.qualification.state;
+   await window.workforceRefresh();if($("#view-training")?.classList.contains("active"))await loadTrainingDetails();toast("تم تسجيل اعتمادك");return true;
   });
   const save=$("#modalSave");if(save){save.textContent="اعتماد";save.disabled=!d.eligible;}
   const rej=$("#ownerRejectBtn");if(rej)rej.onclick=async()=>{
    const reason=String($("#ownerDecisionReason").value||"").trim();
    if(reason.length<10){toast("اكتب سبب الرفض (10 أحرف على الأقل).");return}
    rej.disabled=true;
-   try{await aiReviewerApi("training.owner.reject",{agentId,reason});$("#modal").close();$("#aiFinalReviewStatus").textContent="تم تسجيل رفضك مع السبب.";await loadTrainingDetails();await window.workforceRefresh();toast("تم تسجيل الرفض")}
+   try{await aiReviewerApi("training.owner.reject",{agentId,reason});$("#modal").close();await window.workforceRefresh();if($("#view-training")?.classList.contains("active"))await loadTrainingDetails();toast("تم تسجيل الرفض")}
    catch(err){toast(err.message);rej.disabled=false}
   };
- }catch(err){$("#aiFinalReviewStatus").textContent=err.message;toast(err.message)}
+ }catch(err){toast(err.message)}
+}
+$("#employeeList").addEventListener("click",e=>{const b=e.target.closest(".owner-decision-btn");if(!b)return;b.disabled=true;openOwnerDecision(b.dataset.id).finally(()=>{b.disabled=false})});
+async function openOwnerBatch(){
+ const btn=$("#ownerBatchApprove");if(btn)btn.disabled=true;
+ try{
+  toast("جارٍ فحص الموظفين المنتهين…");
+  const rows=[];
+  for(const emp of state.employees.filter(x=>!x.personal&&!String(x.id).startsWith("ai-reviewer"))){
+   try{const d=await aiReviewerApi("training.owner.review",{agentId:emp.id});rows.push({emp,d})}catch{}
+  }
+  const ready=rows.filter(r=>r.d.eligible),blocked=rows.filter(r=>!r.d.eligible&&r.d.progress.totalModules>0&&r.d.progress.completedModules>0);
+  if(!ready.length){toast("لا يوجد موظف مستوفٍ لكل الشروط الآن.");return}
+  const list=ready.map(r=>{const fr=r.d.finalReview;const weak=Number(fr?.score)<95||(r.d.modules||[]).some(m=>Number(m.score)<95);return '<label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="batch-pick" value="'+esc(r.emp.id)+'" checked> <b>'+esc(r.d.employee.name)+'</b> — '+esc(r.d.employee.role)+' · نهائي '+Number(fr?.score)+'/100 · وحدات '+Number(r.d.progress.completedModules)+'/'+Number(r.d.progress.totalModules)+(weak?' <small>(درجة أقل من 95 في وحدة أو أكثر)</small>':'')+'</label>'}).join("");
+  const rest=blocked.length?'<div class="notice">لن يُعتمد الآن: '+blocked.map(r=>esc(r.d.employee.name)+' ('+r.d.blockers.map(b=>esc(b)).join("، ")+')').join(" · ")+'</div>':"";
+  openModal("اعتماد المنتهين دفعة واحدة",'<div class="notice">كل موظف يُعتمد بعملية منفصلة تُسجَّل في سجل التدقيق باسمك ووقتك والسبب. افتح «مراجعة واعتماد المالك» عند أي موظف لترى أدلته قبل الاعتماد.</div>'+list+rest+'<div class="field"><label>سبب الاعتماد (10 أحرف على الأقل)</label><textarea id="batchReason" minlength="10" maxlength="1000" required></textarea></div>',async()=>{
+   const reason=String($("#batchReason").value||"").trim(),picked=[...document.querySelectorAll(".batch-pick:checked")].map(x=>x.value);
+   if(!picked.length){toast("اختر موظفًا واحدًا على الأقل.");return false}
+   if(reason.length<10){toast("اكتب سبب الاعتماد (10 أحرف على الأقل).");return false}
+   const done=[],failed=[];
+   for(const id of picked){try{await aiReviewerApi("training.owner.approve",{agentId:id,reason});done.push(id)}catch(err){failed.push(id+": "+err.message)}}
+   await window.workforceRefresh();
+   toast("تم اعتماد "+done.length+" موظف"+(failed.length?" — تعذر "+failed.length+": "+failed.join(" | "):""));return true;
+  });
+  const save=$("#modalSave");if(save)save.textContent="اعتماد المحدد";
+ }catch(err){toast(err.message)}
  finally{if(btn)btn.disabled=false}
 }
+$("#ownerBatchApprove")?.addEventListener("click",openOwnerBatch);
 $("#shiftRefresh")?.addEventListener("click",()=>window.workforceRefresh().catch(err=>toast(err.message)));$("#addTask").onclick=addTask;$("#quickTask").onclick=addTask;$("#addEmployee").onclick=addEmployee;$("#addCompany")?.addEventListener("click",addCompany);$("#addProject")?.addEventListener("click",addProject);$("#orgCompany")?.addEventListener("change",()=>{localStorage.setItem("aw_company_id",$("#orgCompany").value);window.workforceRefresh().catch(e=>toast(e.message))});$("#employeeSearch").oninput=render;$("#employeeFilter").onchange=render;
 $("#taskList").addEventListener("change",async e=>{
  if(!e.target.matches(".task-status"))return;
