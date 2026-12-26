@@ -81,7 +81,9 @@ export default async function handler(req,res){
    if(!agentId)return res.status(400).json({ok:false,error:"AGENT_REQUIRED"});
    const agent=await sql`SELECT id,status FROM wf_agents WHERE id=${agentId} AND company_id=${company}`;if(!agent.length)return res.status(404).json({ok:false,error:"AGENT_NOT_FOUND"});
    if(agent[0].status!=="active")return res.status(409).json({ok:false,error:"AGENT_NOT_ACTIVE",message:"فعّل الموظف قبل تسجيل بداية ورديته."});
-   const open=await sql`SELECT id FROM wf_attendance WHERE company_id=${company} AND agent_id=${agentId} AND check_out IS NULL ORDER BY check_in DESC LIMIT 1`;
+   const stale=await sql`UPDATE wf_tasks SET status='cancelled',updated_at=now() WHERE company_id=${company} AND description LIKE '[دفعة:%' AND description NOT LIKE '%[v2]%' AND status='queued' RETURNING id`;
+   if(stale.length)await sendAudit(sql,company,owner,"work.batch.superseded","batch","legacy",{cancelled:stale.length,reason:"EMPTY_CONTEXT_BATCH"});
+   const open=await sql`SELECT split_part(substring(description from 7),']',1) AS k FROM wf_tasks WHERE company_id=${company} AND description LIKE '[دفعة:%' AND description LIKE '%[v2]%' AND status IN ('queued','in_progress') ORDER BY created_at DESC LIMIT 1`;
    if(open.length)return res.status(409).json({ok:false,error:"ALREADY_CHECKED_IN",attendanceId:open[0].id});
    if(shiftId){const shift=await sql`SELECT id FROM wf_shifts WHERE id=${shiftId} AND company_id=${company} AND agent_id=${agentId} AND active=true`;if(!shift.length)return res.status(400).json({ok:false,error:"INVALID_SHIFT"});}
    const id=randomUUID();const rows=await sql`INSERT INTO wf_attendance(id,company_id,agent_id,shift_id,status,notes) VALUES(${id},${company},${agentId},${shiftId||null},'present',${String(b.notes||"").slice(0,500)}) RETURNING *`;
@@ -167,10 +169,13 @@ export default async function handler(req,res){
   }
   if(b.action==="work.batch.start"){
    // First internal work batch: one operational task per QUALIFIED + active employee, built from this workspace's own data.
-   const key=String(b.batchKey||"");if(!BATCH_KEY.test(key))return res.status(400).json({ok:false,error:"INVALID_BATCH_KEY"});
+   let key=String(b.batchKey||"");if(!BATCH_KEY.test(key))return res.status(400).json({ok:false,error:"INVALID_BATCH_KEY"});
+   // A batch that still has unfinished tasks is reused, so a second click/refresh cannot start a duplicate batch.
+   const open=await sql`SELECT split_part(substring(description from 7),']',1) AS k FROM wf_tasks WHERE company_id=${company} AND description LIKE '[دفعة:%' AND status IN ('queued','in_progress') ORDER BY created_at DESC LIMIT 1`;
+   if(open.length&&BATCH_KEY.test(open[0].k))key=open[0].k;
    const [taskStats,openTasks,failures,models,audit]=await Promise.all([
-    sql`SELECT status,count(*)::int AS n FROM wf_tasks WHERE company_id=${company} AND id NOT LIKE '\_\_%' GROUP BY status ORDER BY n DESC`,
-    sql`SELECT title,status FROM wf_tasks WHERE company_id=${company} AND id NOT LIKE '\_\_%' AND status IN ('review','blocked','queued') AND title NOT LIKE 'تدريب %' AND description NOT LIKE '[دفعة:%' ORDER BY updated_at DESC LIMIT 10`,
+    sql`SELECT status,count(*)::int AS n FROM wf_tasks WHERE company_id=${company} AND id NOT LIKE '\\_\\_%' GROUP BY status ORDER BY n DESC`,
+    sql`SELECT title,status FROM wf_tasks WHERE company_id=${company} AND id NOT LIKE '\\_\\_%' AND status IN ('review','blocked','queued') AND title NOT LIKE 'تدريب %' AND description NOT LIKE '[دفعة:%' ORDER BY updated_at DESC LIMIT 10`,
     sql`SELECT left(COALESCE(error,'unknown'),60) AS error,count(*)::int AS n FROM wf_runs WHERE company_id=${company} AND status='failed' AND created_at>now()-interval '14 days' GROUP BY 1 ORDER BY n DESC LIMIT 8`,
     sql`SELECT COALESCE(output->>'model','—') AS model,status,count(*)::int AS n FROM wf_runs WHERE company_id=${company} AND created_at>now()-interval '14 days' GROUP BY 1,2 ORDER BY n DESC LIMIT 10`,
     sql`SELECT event_type,count(*)::int AS n FROM wf_audit_events WHERE company_id=${company} AND created_at>now()-interval '7 days' GROUP BY 1 ORDER BY n DESC LIMIT 10`
@@ -191,7 +196,7 @@ export default async function handler(req,res){
   }
   if(b.action==="work.batch.status"){
    let key=String(b.batchKey||"");
-   if(!key){const l=await sql`SELECT substring(description from '^\[دفعة:([a-z0-9]+)\]') AS k FROM wf_tasks WHERE company_id=${company} AND description LIKE '[دفعة:%' ORDER BY created_at DESC LIMIT 1`;key=l[0]?.k||""}
+   if(!key){const l=await sql`SELECT split_part(substring(description from 7),']',1) AS k FROM wf_tasks WHERE company_id=${company} AND description LIKE '[دفعة:%' ORDER BY created_at DESC LIMIT 1`;key=l[0]?.k||""}
    if(!key)return res.status(200).json({ok:true,batchKey:null,items:[],events:[]});
    if(!BATCH_KEY.test(key))return res.status(400).json({ok:false,error:"INVALID_BATCH_KEY"});
    const items=await sql`SELECT t.id,t.title,t.status,t.agent_id,a.name AS agent_name,r.id AS run_id,r.status AS run_status,r.error AS run_error,r.model,r.evidence_count,r.answer,r.finished_at FROM wf_tasks t LEFT JOIN wf_agents a ON a.id=t.agent_id AND a.company_id=t.company_id LEFT JOIN LATERAL (SELECT id,status,error,output->>'model' AS model,jsonb_array_length(COALESCE(evidence,'[]'::jsonb)) AS evidence_count,left(output->>'answer',1500) AS answer,finished_at FROM wf_runs WHERE task_id=t.id AND company_id=t.company_id ORDER BY created_at DESC LIMIT 1) r ON true WHERE t.company_id=${company} AND t.description LIKE ${"[دفعة:"+key+"]%"} ORDER BY a.name`;

@@ -254,7 +254,7 @@ test("work.batch.start: only QUALIFIED+active employees get tasks, marker + no s
   const agents = (v) => v[0] === "e0" ? [{ id: "e0", project_id: "p1", status: "active", training: qualifiedTraining }]
     : v[0] === "e11" ? [{ id: "e11", project_id: "p1", status: "configured", training: qualifiedTraining }]
     : v[0] === "e4" ? [{ id: "e4", project_id: "p1", status: "active", training: null }] : [];
-  reset(owner, member, ...stats, { match: BQ, rows: agents }, insert, { match: /INSERT INTO wf_audit_events/, rows: [{}] });
+  reset(owner, member, { match: /UPDATE wf_tasks SET status='cancelled'/, rows: [] }, { match: /SELECT split_part\(substring\(description from 7\)/, rows: [] }, ...stats, { match: BQ, rows: agents }, insert, { match: /INSERT INTO wf_audit_events/, rows: [{}] });
   const r = await call({ action: "work.batch.start", companyId: "otpprovider", batchKey: "abc12345" });
   assert.equal(r.statusCode, 200, JSON.stringify(r.body));
   assert.deepEqual(r.body.created.map((x) => x.agentId), ["e0"]);
@@ -267,4 +267,11 @@ test("work.batch.start: only QUALIFIED+active employees get tasks, marker + no s
   assert.equal(calls.filter((c) => /work\.batch\.started|INSERT INTO wf_audit_events/.test(c.text) && !/WITH ins AS/.test(c.text)).length, 1);
   reset(owner, member);
   assert.equal((await call({ action: "work.batch.start", companyId: "otpprovider", batchKey: "BAD KEY" })).statusCode, 400);
+});
+
+test("work.batch.start reuses an unfinished batch key; status uses valid SQL (no regex escapes lost)", async () => {
+  reset(owner, member, { match: /UPDATE wf_tasks SET status='cancelled'/, rows: [{ id: "old1" }] }, { match: /INSERT INTO wf_audit_events/, rows: [{}] }, { match: /SELECT split_part\(substring\(description from 7\)/, rows: [{ k: "keepme123" }] }, { match: /SELECT title,status FROM wf_tasks/, rows: [] }, { match: /FROM wf_tasks WHERE company_id=\?[^;]*GROUP BY status/, rows: [] }, { match: /status='failed'/, rows: [] }, { match: /COALESCE\(output->>'model'/, rows: [] }, { match: /SELECT event_type,count/, rows: [] }, { match: /FROM wf_agents a LEFT JOIN/, rows: [] }, { match: /INSERT INTO wf_audit_events/, rows: [{}] });
+  const r = await call({ action: "work.batch.start", companyId: "otpprovider", batchKey: "newkey1234" });
+  assert.equal(r.body.batchKey, "keepme123");
+  for (const c of calls) { assert.ok(!/'\^\[/.test(c.text), "no regex literal with lost escapes"); assert.ok(!/NOT LIKE '__%'/.test(c.text), "unescaped underscore wildcard"); }
 });

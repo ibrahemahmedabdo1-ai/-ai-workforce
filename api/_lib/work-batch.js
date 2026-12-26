@@ -27,7 +27,7 @@ export function contextText(kinds, data) {
   return blocks.join("\n\n");
 }
 export function batchDescription(key, job, data) {
-  const head = `[دفعة:${key}]\nمهمة عمل داخلية لمشروع OTPProvider. بيانات داخلية فقط؛ لا بيانات عملاء. المخرج مسودة لمراجعة المالك، دون أي إجراء خارجي أو مالي.\n\n`;
+  const head = `[دفعة:${key}] [v2]\nمهمة عمل داخلية لمشروع OTPProvider. بيانات داخلية فقط؛ لا بيانات عملاء. المخرج مسودة لمراجعة المالك، دون أي إجراء خارجي أو مالي.\n\n`;
   const ctx = contextText(job.ctx || [], data);
   const knowledge = job.knowledge ? "\n\nاستند إلى ملفات المعرفة المرفقة بالنظام عند التشغيل واقتبس منها.\n" : "";
   return (head + "المطلوب: " + job.ask + (ctx ? "\n\nالبيانات:\n" + ctx : "") + knowledge).slice(0, 3990);
