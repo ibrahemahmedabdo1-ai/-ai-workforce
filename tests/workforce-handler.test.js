@@ -157,6 +157,20 @@ test("permissions: grant only read-only perms, only to a QUALIFIED employee, wit
   reset(owner, member, profRow({ training: { ...qualifiedTraining, suspension: { active: true, reason: "x" } }, grants: { permissions: [{ permission: "otp.aggregate.read" }] } }));
   assert.deepEqual((await call(P({ action: "permissions.get" }))).body.effective, [], "a suspended employee has no effective permission");
 });
+test("agent.work.set: start activates + opens attendance, stop closes it, suspended is refused, every change audited", async () => {
+  const W = (o) => ({ action: "agent.work.set", companyId: "otpprovider", agentIds: ["e1"], on: true, ...o });
+  const common = [{ match: /UPDATE wf_agents SET status=/, rows: [{}] }, { match: /SELECT id FROM wf_attendance/, rows: [] }, { match: /INSERT INTO wf_attendance/, rows: [{}] }, { match: /UPDATE wf_attendance SET check_out/, rows: [{}] }, { match: /INSERT INTO wf_audit_events/, rows: [{}] }];
+  reset(owner, member, { match: /SELECT id,name,status FROM wf_agents/, rows: [{ id: "e1", name: "ليلى", status: "configured" }] }, ...common);
+  let r = await call(W()); assert.equal(r.statusCode, 200, JSON.stringify(r.body)); assert.equal(r.body.results[0].ok, true);
+  assert.equal(calls.filter((c) => /INSERT INTO wf_attendance/.test(c.text)).length, 1);
+  assert.equal(calls.filter((c) => /INSERT INTO wf_audit_events/.test(c.text)).length, 1);
+  reset(owner, member, { match: /SELECT id,name,status FROM wf_agents/, rows: [{ id: "e1", name: "ليلى", status: "active" }] }, ...common);
+  r = await call(W({ on: false })); assert.equal(r.statusCode, 200); assert.equal(calls.filter((c) => /UPDATE wf_attendance SET check_out/.test(c.text)).length, 1);
+  assert.equal(calls.filter((c) => /INSERT INTO wf_audit_events/.test(c.text)).length, 1);
+  reset(owner, member, { match: /SELECT id,name,status FROM wf_agents/, rows: [{ id: "e1", name: "ليلى", status: "suspended" }] }, ...common);
+  r = await call(W()); assert.equal(r.body.results[0].error, "AGENT_SUSPENDED"); assert.equal(calls.filter((c) => /UPDATE wf_agents/.test(c.text)).length, 0);
+  assert.equal((await call(W({ on: "yes" }))).statusCode, 400);
+});
 test("task.update rejects an illegal transition (queued -> completed) before writing anything", async () => {
   reset(owner, member, { match: /SELECT status FROM wf_tasks/, rows: [{ status: "queued" }] }, { match: /UPDATE wf_tasks/, rows: [{ id: "t1" }] });
   const r = await call({ action: "task.update", companyId: "otpprovider", id: "t1", status: "completed", verification: { verified: true, evidence: "دليل كافٍ للتحقق من النتيجة", source: "owner" } });

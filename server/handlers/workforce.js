@@ -164,6 +164,28 @@ export default async function handler(req,res){
    await sendAudit(sql,company,owner,"agent.created","agent",id,{name,role,projectId,status:"configured"});
    return res.status(201).json({ok:true,agent:rows[0]});
   }
+  if(b.action==="agent.work.set"){
+   // Owner start/stop: start = status active + open attendance session; stop = close the session + status configured. Audited per employee.
+   const on=b.on===true;const ids=[...new Set((Array.isArray(b.agentIds)?b.agentIds:[]).map(x=>String(x||"")).filter(Boolean))].slice(0,40);
+   if(!ids.length||typeof b.on!=="boolean")return res.status(400).json({ok:false,error:"INVALID_WORK_SET"});
+   const results=[];
+   for(const id of ids){
+    const ag=await sql`SELECT id,name,status FROM wf_agents WHERE id=${id} AND company_id=${company}`;
+    if(!ag.length){results.push({agentId:id,ok:false,error:"AGENT_NOT_FOUND"});continue}
+    if(on){
+     if(ag[0].status==="suspended"){results.push({agentId:id,ok:false,error:"AGENT_SUSPENDED"});continue}
+     await sql`UPDATE wf_agents SET status='active',updated_at=now() WHERE id=${id} AND company_id=${company}`;
+     const open=await sql`SELECT id FROM wf_attendance WHERE company_id=${company} AND agent_id=${id} AND check_out IS NULL LIMIT 1`;
+     if(!open.length)await sql`INSERT INTO wf_attendance(id,company_id,agent_id,status,notes) VALUES(${randomUUID()},${company},${id},'present','owner_start')`;
+    }else{
+     await sql`UPDATE wf_attendance SET check_out=now() WHERE company_id=${company} AND agent_id=${id} AND check_out IS NULL`;
+     await sql`UPDATE wf_agents SET status='configured',updated_at=now() WHERE id=${id} AND company_id=${company} AND status='active'`;
+    }
+    await sendAudit(sql,company,owner,on?"agent.work.started":"agent.work.stopped","agent",id,{on});
+    results.push({agentId:id,ok:true,on});
+   }
+   return res.status(200).json({ok:true,on,results});
+  }
   if(b.action==="agent.model.update"){
    const id=String(b.agentId||""),modelId=String(b.modelId||"");
    if(!id||!["gemini-3.5-flash-lite","gemini-3.5-flash","gemini-3.8-flash"].includes(modelId))return res.status(400).json({ok:false,error:"INVALID_MODEL"});

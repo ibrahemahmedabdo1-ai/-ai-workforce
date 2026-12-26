@@ -49,7 +49,7 @@
       stats[state]++;
       const activity=p.last_activity?new Date(p.last_activity).toLocaleString("ar-EG"):"لم يبدأ تشغيل مسجل";
       const task=p.task_title?esc(p.task_title):"لا توجد مهمة نشطة";
-      return '<button class="office-card state-'+state+'" data-profile="'+person.id+'"><div class="office-photo"><img data-photo-agent="'+(esc(person.id))+'" src="'+esc(person.photo)+'" alt="صورة رمزية لـ '+esc(person.name)+'" loading="lazy"><i></i></div><div class="office-card-body"><div class="office-card-title"><b>'+esc(person.name)+'</b><span class="office-state '+state+'">'+(person.configured?'مهيأ — غير مفعل':statusText[state])+'</span></div><small>'+esc(person.role)+'</small><p>'+task+'</p><div class="office-last">آخر نشاط: '+esc(activity)+'</div></div></button>';
+      return '<button class="office-card state-'+state+'" data-profile="'+person.id+'"><div class="office-photo"><img data-photo-agent="'+(esc(person.id))+'" src="'+esc(person.photo)+'" alt="صورة رمزية لـ '+esc(person.name)+'" loading="lazy"><i></i></div><div class="office-card-body"><div class="office-card-title"><b>'+esc(person.name)+'</b><span class="office-state '+state+'">'+(person.configured?'مهيأ — غير مفعل':statusText[state])+'</span></div><small>'+esc(person.role)+'</small><p>'+task+'</p><div class="office-last">آخر نشاط: '+esc(activity)+'</div>'+(person.id.startsWith("ai-reviewer")?'':'<span role="button" tabindex="0" class="office-toggle" data-toggle="'+esc(person.id)+'" data-on="'+(state==="paused"?"1":"0")+'">'+(state==="paused"?"▶ تشغيل":"■ إيقاف")+'</span>')+'</div></button>';
     }).join("");
     const summary=$("#officeSummary");
     if(summary)summary.innerHTML='<div><b>'+stats.working+'</b><span>يعمل الآن</span></div><div><b>'+stats.waiting+'</b><span>بانتظار مهمة</span></div><div><b>'+stats.idle+'</b><span>جاهز</span></div><div><b>'+stats.paused+'</b><span>معطل</span></div><div><b>'+stats.attention+'</b><span>يحتاج تدخلاً</span></div>';
@@ -69,7 +69,19 @@
     $("#employeeProfileContent").innerHTML='<div class="profile-head"><img data-photo-agent="'+(esc(p.id))+'" src="'+esc(avatarUrl(p))+'" alt=""><div><h2>'+esc(p.name)+'</h2><p>'+esc(p.role)+'</p><span class="office-state '+st+'">'+statusText[st]+'</span></div></div><div class="profile-details"><div><small>العمر</small><b>'+p.age+' سنة</b></div><div><small>النوع</small><b>'+esc(p.gender)+'</b></div><div><small>الجنسية</small><b>'+esc(p.nationality)+'</b></div><div><small>المدينة</small><b>'+esc(p.city)+'</b></div><div><small>اللغات</small><b>'+esc(p.languages)+'</b></div><div><small>الوردية</small><b>'+esc(p.shift)+'</b></div></div><div class="profile-bio"><b>نبذة ومسؤوليات</b><p>'+esc(p.bio)+'</p><small>هوية افتراضية لموظف ذكاء اصطناعي — ليست بيانات شخص حقيقي.</small></div><div class="profile-task"><small>آخر مهمة</small><b>'+esc(live.task_title||"لا توجد مهمة مسجلة")+'</b><small>آخر نشاط: '+esc(live.last_activity?new Date(live.last_activity).toLocaleString("ar-EG"):"لا يوجد سجل تشغيل")+'</small></div>';
     hydratePhotos();$("#employeeProfileDialog").showModal();
   }
+  async function setWork(ids,on){
+    const code=localStorage.getItem("aw_access_code")||"";if(!code||!ids.length)return;
+    if(!on&&!confirm("إيقاف "+ids.length+" موظف؟ يُغلق سجل الحضور ويتحول الموظف إلى «معطل» حتى تعيد تشغيله."))return;
+    try{
+      const r=await fetch(location.origin+"/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":code},body:JSON.stringify({action:"agent.work.set",companyId:localStorage.getItem("aw_company_id")||"code-empire",agentIds:ids,on})});
+      const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر التنفيذ");
+      const bad=(d.results||[]).filter(x=>!x.ok);alert((on?"تم تشغيل ":"تم إيقاف ")+(d.results.length-bad.length)+" موظف"+(bad.length?" — تعذر "+bad.length+": "+bad.map(x=>x.agentId+" ("+x.error+")").join("، "):""));
+      await refresh();
+    }catch(err){alert(err.message)}
+  }
   document.addEventListener("click",e=>{
+    const tg=e.target.closest("[data-toggle]");if(tg){e.stopPropagation();e.preventDefault();setWork([tg.dataset.toggle],tg.dataset.on==="1");return}
+    if(e.target.id==="officeStartAll"||e.target.id==="officeStopAll"){const on=e.target.id==="officeStartAll";setWork(lastSnapshot.filter(p=>!p.personal&&!String(p.id).startsWith("ai-reviewer")&&(on?String(p.status||"").toLowerCase()!=="active":String(p.status||"").toLowerCase()==="active")).map(p=>p.id),on);return}
     const card=e.target.closest("[data-profile]");if(card)showProfile(card.dataset.profile);
     if(e.target.id==="closeEmployeeProfile")$("#employeeProfileDialog").close();
   });
