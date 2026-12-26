@@ -49,7 +49,7 @@
       stats[state]++;
       const activity=p.last_activity?new Date(p.last_activity).toLocaleString("ar-EG"):"لم يبدأ تشغيل مسجل";
       const task=p.task_title?esc(p.task_title):"لا توجد مهمة نشطة";
-      return '<button class="office-card state-'+state+'" data-profile="'+person.id+'"><div class="office-photo"><img data-photo-agent="'+(photoTargets.has(person.id)?esc(person.id):"")+'" src="'+esc(person.photo)+'" alt="صورة رمزية لـ '+esc(person.name)+'" loading="lazy"><i></i></div><div class="office-card-body"><div class="office-card-title"><b>'+esc(person.name)+'</b><span class="office-state '+state+'">'+(person.configured?'مهيأ — غير مفعل':statusText[state])+'</span></div><small>'+esc(person.role)+'</small><p>'+task+'</p><div class="office-last">آخر نشاط: '+esc(activity)+'</div></div></button>';
+      return '<button class="office-card state-'+state+'" data-profile="'+person.id+'"><div class="office-photo"><img data-photo-agent="'+(esc(person.id))+'" src="'+esc(person.photo)+'" alt="صورة رمزية لـ '+esc(person.name)+'" loading="lazy"><i></i></div><div class="office-card-body"><div class="office-card-title"><b>'+esc(person.name)+'</b><span class="office-state '+state+'">'+(person.configured?'مهيأ — غير مفعل':statusText[state])+'</span></div><small>'+esc(person.role)+'</small><p>'+task+'</p><div class="office-last">آخر نشاط: '+esc(activity)+'</div>'+(person.id.startsWith("ai-reviewer")?'':'<span role="button" tabindex="0" class="office-toggle" data-toggle="'+esc(person.id)+'" data-on="'+(state==="paused"?"1":"0")+'">'+(state==="paused"?"▶ تشغيل":"■ إيقاف")+'</span>')+'</div></button>';
     }).join("");
     const summary=$("#officeSummary");
     if(summary)summary.innerHTML='<div><b>'+stats.working+'</b><span>يعمل الآن</span></div><div><b>'+stats.waiting+'</b><span>بانتظار مهمة</span></div><div><b>'+stats.idle+'</b><span>جاهز</span></div><div><b>'+stats.paused+'</b><span>معطل</span></div><div><b>'+stats.attention+'</b><span>يحتاج تدخلاً</span></div>';
@@ -66,16 +66,58 @@
   }
   function showProfile(id){
     const live=lastSnapshot.find(x=>x.id===id)||{},x=live.profile_json||{};const p=team.find(x=>x.id===id)||{id:live.id,name:live.name,role:live.role,age:x.age??'—',gender:x.gender||'—',nationality:x.nationality||'—',city:x.city||'—',languages:(x.languages||[]).join(' • '),shift:'حسب جدول الورديات',bio:x.bio||live.instructions||''};if(!p.id)return;const st=getState({...live,...p});
-    $("#employeeProfileContent").innerHTML='<div class="profile-head"><img data-photo-agent="'+(photoTargets.has(p.id)?esc(p.id):"")+'" src="'+esc(avatarUrl(p))+'" alt=""><div><h2>'+esc(p.name)+'</h2><p>'+esc(p.role)+'</p><span class="office-state '+st+'">'+statusText[st]+'</span></div></div><div class="profile-details"><div><small>العمر</small><b>'+p.age+' سنة</b></div><div><small>النوع</small><b>'+esc(p.gender)+'</b></div><div><small>الجنسية</small><b>'+esc(p.nationality)+'</b></div><div><small>المدينة</small><b>'+esc(p.city)+'</b></div><div><small>اللغات</small><b>'+esc(p.languages)+'</b></div><div><small>الوردية</small><b>'+esc(p.shift)+'</b></div></div><div class="profile-bio"><b>نبذة ومسؤوليات</b><p>'+esc(p.bio)+'</p><small>هوية افتراضية لموظف ذكاء اصطناعي — ليست بيانات شخص حقيقي.</small></div><div class="profile-task"><small>آخر مهمة</small><b>'+esc(live.task_title||"لا توجد مهمة مسجلة")+'</b><small>آخر نشاط: '+esc(live.last_activity?new Date(live.last_activity).toLocaleString("ar-EG"):"لا يوجد سجل تشغيل")+'</small></div>';
+    $("#employeeProfileContent").innerHTML='<div class="profile-head"><img data-photo-agent="'+(esc(p.id))+'" src="'+esc(avatarUrl(p))+'" alt=""><div><h2>'+esc(p.name)+'</h2><p>'+esc(p.role)+'</p><span class="office-state '+st+'">'+statusText[st]+'</span></div></div><div class="profile-details"><div><small>العمر</small><b>'+p.age+' سنة</b></div><div><small>النوع</small><b>'+esc(p.gender)+'</b></div><div><small>الجنسية</small><b>'+esc(p.nationality)+'</b></div><div><small>المدينة</small><b>'+esc(p.city)+'</b></div><div><small>اللغات</small><b>'+esc(p.languages)+'</b></div><div><small>الوردية</small><b>'+esc(p.shift)+'</b></div></div><div class="profile-bio"><b>نبذة ومسؤوليات</b><p>'+esc(p.bio)+'</p><small>هوية افتراضية لموظف ذكاء اصطناعي — ليست بيانات شخص حقيقي.</small></div><div class="profile-task"><small>آخر مهمة</small><b>'+esc(live.task_title||"لا توجد مهمة مسجلة")+'</b><small>آخر نشاط: '+esc(live.last_activity?new Date(live.last_activity).toLocaleString("ar-EG"):"لا يوجد سجل تشغيل")+'</small></div>';
     hydratePhotos();$("#employeeProfileDialog").showModal();
   }
+  async function setWork(ids,on){
+    const code=localStorage.getItem("aw_access_code")||"";if(!code||!ids.length)return;
+    if(!on&&!confirm("إيقاف "+ids.length+" موظف؟ يُغلق سجل الحضور ويتحول الموظف إلى «معطل» حتى تعيد تشغيله."))return;
+    try{
+      const r=await fetch(location.origin+"/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":code},body:JSON.stringify({action:"agent.work.set",companyId:localStorage.getItem("aw_company_id")||"code-empire",agentIds:ids,on})});
+      const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر التنفيذ");
+      const bad=(d.results||[]).filter(x=>!x.ok);alert((on?"تم تشغيل ":"تم إيقاف ")+(d.results.length-bad.length)+" موظف"+(bad.length?" — تعذر "+bad.length+": "+bad.map(x=>x.agentId+" ("+x.error+")").join("، "):""));
+      await refresh();
+    }catch(err){alert(err.message)}
+  }
+  const batchApi=async(body)=>{const r=await fetch(location.origin+"/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":localStorage.getItem("aw_access_code")||""},body:JSON.stringify({companyId:localStorage.getItem("aw_company_id")||"code-empire",...body})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(d.message||d.error||"تعذر التنفيذ"),{code:d.error});return d};
+  const stAr={queued:"بانتظار التشغيل",running:"يعمل",review:"بانتظار مراجعتك",completed:"معتمد",blocked:"متعثر",cancelled:"ملغى"};
+  async function batchLoad(){
+    const box=$("#batchBody");if(!box||!localStorage.getItem("aw_access_code"))return;
+    try{const d=await batchApi({action:"work.batch.status"});
+      if(!d.batchKey){box.innerHTML='<small>لم تُنشأ دفعة بعد. شغّل الموظفين أولًا (▶ تشغيل الكل) ثم اضغط «إنشاء وتشغيل الدفعة».</small>';return}
+      const rows=(d.items||[]).map(t=>'<div class="panel" style="margin:6px 0"><b>'+esc(t.agent_name||t.agent_id)+'</b> — '+esc(t.title)+' <span class="office-state">'+esc(stAr[t.status]||t.status)+'</span><br><small>نموذج: '+esc(t.model||"—")+' • أدلة: '+(t.evidence_count??0)+(t.run_error?' • خطأ: '+esc(t.run_error):'')+'</small>'+(t.answer?'<details><summary>المخرج (مسودة)</summary><pre style="white-space:pre-wrap">'+esc(t.answer)+'</pre></details>':'')+(t.status==="review"?'<br><button class="secondary" data-batch-approve="'+esc(t.id)+'" type="button">اعتماد المخرج بعد مراجعتي</button>':'')+'</div>').join("");
+      const ev=(d.events||[]).map(x=>'<li><small>'+esc(new Date(x.created_at).toLocaleString("ar-EG"))+' — '+esc(x.event_type)+' '+esc(x.resource_id||"")+'</small></li>').join("");
+      box.innerHTML='<small>الدفعة: '+esc(d.batchKey)+' • '+(d.items||[]).length+' مهمة</small>'+rows+'<details><summary>سجل الأحداث والأخطاء</summary><ul>'+(ev||'<li>لا أحداث</li>')+'</ul></details>';
+    }catch(e){box.innerHTML='<small>'+esc(e.message)+'</small>'}
+  }
+  let batchBusy=false;
+  async function batchStart(){
+    if(batchBusy)return;batchBusy=true;const box=$("#batchBody");
+    try{
+      const key="b"+Date.now().toString(36);
+      const s=await batchApi({action:"work.batch.start",batchKey:key});
+      box.innerHTML='<small>أُنشئت '+s.created.length+' مهمة'+(s.skipped.length?' • تخطي '+s.skipped.length+': '+s.skipped.map(x=>esc(x.agentId)+' ('+esc(x.reason)+')').join("، "):'')+'. جارٍ التشغيل...</small>';
+      for(const c of s.created){try{await batchApi({action:"task.run",id:c.taskId})}catch(e){/* يظهر كخطأ في السجل */}await batchLoad()}
+    }catch(e){box.innerHTML='<small>'+esc(e.message)+'</small>'}
+    batchBusy=false;await batchLoad();
+  }
+  async function batchApprove(id){
+    const ev=prompt("اكتب سبب/دليل مراجعتك للمخرج (12 حرفًا على الأقل):");if(!ev||ev.trim().length<12)return;
+    try{await batchApi({action:"task.update",id,status:"completed",verification:{verified:true,evidence:ev.trim().slice(0,500),source:"owner_review",reference:"office-batch"}});}catch(e){alert(e.message)}
+    batchLoad();
+  }
   document.addEventListener("click",e=>{
+    if(e.target.id==="batchStart"){batchStart();return}
+    if(e.target.id==="batchRefresh"){batchLoad();return}
+    const ba=e.target.closest("[data-batch-approve]");if(ba){batchApprove(ba.dataset.batchApprove);return}
+    const tg=e.target.closest("[data-toggle]");if(tg){e.stopPropagation();e.preventDefault();setWork([tg.dataset.toggle],tg.dataset.on==="1");return}
+    if(e.target.id==="officeStartAll"||e.target.id==="officeStopAll"){const on=e.target.id==="officeStartAll";setWork(lastSnapshot.filter(p=>!p.personal&&!String(p.id).startsWith("ai-reviewer")&&(on?String(p.status||"").toLowerCase()!=="active":String(p.status||"").toLowerCase()==="active")).map(p=>p.id),on);return}
     const card=e.target.closest("[data-profile]");if(card)showProfile(card.dataset.profile);
     if(e.target.id==="closeEmployeeProfile")$("#employeeProfileDialog").close();
   });
   $("#officeRefresh")?.addEventListener("click",refresh);
   window.addEventListener("storage",e=>{if(["aw_access_code","aw_company_id"].includes(e.key))refresh()});
   window.addEventListener("pageshow",refresh);
-  setTimeout(refresh,700);
+  setTimeout(refresh,700);setTimeout(batchLoad,1200);
   setInterval(refresh,15000);
 })();

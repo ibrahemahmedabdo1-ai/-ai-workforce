@@ -1,5 +1,6 @@
-import { neon } from "@neondatabase/serverless";
-import { createHash, randomUUID } from "node:crypto";
+import { neon } from "../../api/_lib/neon-timed.js";
+import { looksLikeSecret } from "../../api/_lib/secret-guard.js";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 
 const send = (res, status, body) => res.status(status).json(body);
 export default async function handler(req, res) {
@@ -10,7 +11,8 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return send(res, 405, { ok: false, error: "METHOD_NOT_ALLOWED" });
 
   const code = String(req.headers["x-workforce-access-code"] || "");
-  if (!process.env.WORKFORCE_ACCESS_CODE || code !== process.env.WORKFORCE_ACCESS_CODE)
+  const expected = String(process.env.WORKFORCE_ACCESS_CODE || "");
+  if (!expected || code.length !== expected.length || !timingSafeEqual(createHash("sha256").update(code).digest(), createHash("sha256").update(expected).digest()))
     return send(res, 401, { ok: false, error: "UNAUTHORIZED" });
   if (!process.env.WORKFORCE_DATABASE_URL) return send(res, 503, { ok: false, error: "DATABASE_NOT_CONFIGURED" });
 
@@ -62,7 +64,7 @@ export default async function handler(req, res) {
             const rows=await personal`INSERT INTO sara_events(id,owner_id,title,details,starts_at,ends_at,kind) VALUES(${randomUUID()},${personalOwner},${title},${String(p.details||"").slice(0,3000)},${start},${p.endsAt?new Date(p.endsAt):null},${String(p.kind||"موعد").slice(0,60)}) RETURNING *`;
             result={event:rows[0]};
           } else {
-            const content=String(p.content||"").trim(); if(!content||content.length>2000) throw new Error("INVALID_MEMORY");
+            const content=String(p.content||"").trim(); if(!content||content.length>2000||looksLikeSecret(content)) throw new Error("INVALID_MEMORY");
             const rows=await personal`INSERT INTO sara_memory(owner_id,category,content) VALUES(${personalOwner},${String(p.category||"معلومة").slice(0,60)},${content}) RETURNING id,category,content,created_at`;
             result={memory:rows[0]};
           }

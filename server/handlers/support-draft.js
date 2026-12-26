@@ -1,6 +1,7 @@
-import { neon } from "@neondatabase/serverless";
+import { neon } from "../../api/_lib/neon-timed.js";
 import { timingSafeEqual } from "node:crypto";
 import { generate, modelChain } from "../../api/_lib/gemini.js";
+import { guardModelDraft } from "../../api/_lib/otp-support-kb.js";
 
 export const config = { maxDuration: 60 };
 
@@ -128,14 +129,18 @@ export default async function handler(req, res) {
     const draft = String(parsed?.draft || "").trim().slice(0, 5000);
     const returnedLanguage = LANGUAGES.has(String(parsed?.language || "").toLowerCase()) ? String(parsed.language).toLowerCase() : (lang || "en");
     if (draft.length < 5) return res.status(502).json({ ok: false, error: "EMPTY_DRAFT" });
+    const guarded = guardModelDraft({ draft, language: returnedLanguage, ticketText: messages.filter((m) => m.speaker === "customer").map((m) => m.body).join("\n") || subject });
     return res.status(200).json({
       ok: true,
-      draft,
+      draft: guarded.draft,
+      draftSource: guarded.draftSource,
+      guard: { ok: guarded.lint.ok, blocked: guarded.blockedViolations || [], scenario: guarded.kbScenario },
       language: returnedLanguage,
       employee: { id: employee.id, name: employee.name, role: employee.role },
       model: result.model,
       execution: "draft_only",
-      humanReviewRequired: true
+      humanReviewRequired: true,
+      humanApprovalMandatory: guarded.kbRequiresHumanApproval
     });
   } catch {
     return res.status(502).json({ ok: false, error: "SUPPORT_DRAFT_FAILED", message: "تعذر إنشاء مسودة الدعم حالياً." });

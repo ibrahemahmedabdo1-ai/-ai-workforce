@@ -39,6 +39,16 @@ test("createTaskAtomic never reports success when the audit row was not written"
   const sql = async () => [{ id: "t1", audit_rows: 0 }];
   await assert.rejects(createTaskAtomic(sql, { company: "c", owner: OWNER, input: normalizeTaskInput({ title: "t" }) }), (e) => e.code === "AUDIT_NOT_WRITTEN");
 });
+test("practice mode is durably marked in the same atomic audit record", async () => {
+  let captured;
+  const sql = async (strings, ...values) => { captured = { text: strings.join("?"), values }; return [{ id: "practice-task", audit_rows: 1 }]; };
+  const input = normalizeTaskInput({ title: "تمرين آمن", requestId: "req-practice-001" });
+  await createTaskAtomic(sql, { company: "c", owner: OWNER, agentId: "e1", projectId: "p1", input, practice: true });
+  const details = JSON.parse(captured.values[captured.values.length - 1]);
+  assert.equal(details.practice, true);
+  assert.equal(details.title, "تمرين آمن");
+});
+
 test("classifyDbError maps codes, never leaks the message", () => {
   const leak = "Key (title)=(secret-value) already exists";
   const c = (code, extra = {}) => classifyDbError({ code, message: leak, ...extra });

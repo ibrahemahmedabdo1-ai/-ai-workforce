@@ -5,14 +5,14 @@
     #aw-pin-card{width:min(390px,100%);padding:30px 26px;border:1px solid #30465f;border-radius:24px;background:#111c2e;box-shadow:0 24px 80px #0009;text-align:center}
     #aw-pin-card .mark{width:58px;height:58px;margin:0 auto 18px;border-radius:18px;display:grid;place-items:center;background:#173d42;color:#73e1ce;font-size:30px}
     #aw-pin-card h1{font-size:23px;margin:0 0 8px}#aw-pin-card p{font-size:13px;line-height:1.8;color:#a9b9cc;margin:0 0 20px}
-    #aw-pin-input{box-sizing:border-box;width:100%;height:54px;border:1px solid #405570;border-radius:13px;background:#0a1424;color:#fff;text-align:center;font-size:26px;letter-spacing:12px;padding:8px 14px;outline:none}
+#aw-pin-input{box-sizing:border-box;width:100%;height:54px;border:1px solid #405570;border-radius:13px;background:#0a1424;color:#fff;text-align:center;font-size:26px;letter-spacing:12px;padding:8px 14px;outline:none}
     #aw-pin-input:focus{border-color:#69d8c3;box-shadow:0 0 0 3px #69d8c322}
     #aw-pin-submit{width:100%;height:48px;margin-top:14px;border:0;border-radius:12px;background:#69d8c3;color:#06231e;font-weight:800;font-size:15px;cursor:pointer}
     #aw-pin-submit:disabled{opacity:.55;cursor:wait}#aw-pin-error{min-height:22px;margin-top:12px;color:#ff9c9c;font-size:13px}
   `;
   const style=document.createElement("style");style.textContent=styles;document.head.appendChild(style);
   const screen=document.createElement("div");screen.id="aw-pin-screen";
-  screen.innerHTML='<section id="aw-pin-card" dir="rtl"><div class="mark">✳</div><h1>AI Workforce</h1><p>أدخل رمز PIN للمتابعة إلى مساحة العمل.</p><form id="aw-pin-form"><input id="aw-pin-input" type="password" inputmode="numeric" autocomplete="current-password" maxlength="4" pattern="[0-9]{4}" aria-label="رمز PIN" placeholder="••••" required><button id="aw-pin-submit" type="submit">دخول</button><div id="aw-pin-error" role="alert"></div></form></section>';
+  screen.innerHTML='<section id="aw-pin-card" dir="rtl"><div class="mark">✳</div><h1>AI Workforce</h1><p>دخول المالك إلى مركز القيادة. المراجعون يستخدمون بوابة المراجعة المستقلة.</p><form id="aw-pin-form"><input id="aw-pin-input" type="password" inputmode="numeric" autocomplete="current-password" maxlength="4" pattern="[0-9]{4}" aria-label="رمز PIN" placeholder="••••" required><button id="aw-pin-submit" type="submit">دخول</button><div id="aw-pin-error" role="alert"></div></form></section>';
   document.body.appendChild(screen);
   const input=screen.querySelector("#aw-pin-input"),submit=screen.querySelector("#aw-pin-submit"),error=screen.querySelector("#aw-pin-error");
   async function verify(pin){
@@ -22,14 +22,17 @@
   }
   function loadApp(){
     screen.remove();
-    const path=location.pathname.toLowerCase();const files=document.querySelector(".app-shell")?["app.js","office.js","agent.js","hr.js"]:path.endsWith("/team.html")?["team.js"]:path.endsWith("/sara.html")?["sara.js"]:[];
+    const path=location.pathname.toLowerCase();const files=document.querySelector(".app-shell")?["app.js","office.js","agent.js","hr.js","live-office.js"]:path.endsWith("/team.html")?["team.js"]:path.endsWith("/sara.html")?["sara.js"]:[];
     if(path.endsWith("/sara.html"))files.unshift("image-chat.js");if(files.length&&(document.querySelector(".app-shell")||path.endsWith("/team.html")||path.endsWith("/sara.html")))files.unshift("avatar.js");
-    for(const file of files){const s=document.createElement("script");s.src=file+"?v=20261210-2";s.async=false;document.body.appendChild(s);}
+    for(const file of files){const s=document.createElement("script");s.src=file+"?v=20261218-training-batch-3";s.async=false;document.body.appendChild(s);}
   }
   async function unlock(pin){
     if(!/^\d{4}$/.test(pin)){error.textContent="أدخل 4 أرقام.";return;}
     submit.disabled=true;error.textContent="جارٍ التحقق...";
-    try{await verify(pin);localStorage.setItem(KEY,pin);loadApp();}
+    try{
+      await verify(pin);localStorage.setItem(KEY,pin);
+      loadApp();
+    }
     catch(e){error.textContent=e.message;input.value="";input.focus();}
     finally{submit.disabled=false;}
   }
