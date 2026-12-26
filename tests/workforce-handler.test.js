@@ -241,3 +241,30 @@ test("alerts.list is computed from the company's own rows (all four queries scop
   const reads = calls.filter((c) => /wf_tasks|wf_runs|wf_approvals|wf_agents a/.test(c.text) && !/memberships/.test(c.text));
   assert.equal(reads.length, 4); assert.ok(reads.every((c) => c.values.includes("otpprovider")));
 });
+
+test("work.batch.start: only QUALIFIED+active employees get tasks, marker + no sensitive words, audited; bad key rejected", async () => {
+  const BQ = /SELECT a\.id,a\.project_id,a\.status,p\.profile_json->'training' AS training FROM wf_agents a/;
+  const stats = [
+    { match: /FROM wf_tasks WHERE company_id=\?[^;]*GROUP BY status/, rows: [{ status: "completed", n: 3 }] },
+    { match: /SELECT title,status FROM wf_tasks/, rows: [{ title: "مهمة مفتوحة", status: "review" }] },
+    { match: /status='failed'/, rows: [{ error: "timeout", n: 2 }] },
+    { match: /COALESCE\(output->>'model'/, rows: [{ model: "m", status: "completed", n: 5 }] },
+    { match: /SELECT event_type,count/, rows: [{ event_type: "task.created", n: 4 }] },
+  ];
+  const agents = (v) => v[0] === "e0" ? [{ id: "e0", project_id: "p1", status: "active", training: qualifiedTraining }]
+    : v[0] === "e11" ? [{ id: "e11", project_id: "p1", status: "configured", training: qualifiedTraining }]
+    : v[0] === "e4" ? [{ id: "e4", project_id: "p1", status: "active", training: null }] : [];
+  reset(owner, member, ...stats, { match: BQ, rows: agents }, insert, { match: /INSERT INTO wf_audit_events/, rows: [{}] });
+  const r = await call({ action: "work.batch.start", companyId: "otpprovider", batchKey: "abc12345" });
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.created.map((x) => x.agentId), ["e0"]);
+  const reasons = Object.fromEntries(r.body.skipped.map((x) => [x.agentId, x.reason]));
+  assert.equal(reasons.e11, "NOT_ACTIVE"); assert.equal(reasons.e4, "NOT_QUALIFIED"); assert.equal(reasons.e1, "AGENT_NOT_FOUND");
+  const ins = calls.filter((c) => /WITH ins AS/.test(c.text));
+  assert.equal(ins.length, 1);
+  assert.ok(ins[0].values.some((v) => typeof v === "string" && v.startsWith("[دفعة:abc12345]")));
+  assert.ok(ins[0].values.every((v) => typeof v !== "string" || !/api.?key|secret|password|bearer|cookie|private key/i.test(v)));
+  assert.equal(calls.filter((c) => /work\.batch\.started|INSERT INTO wf_audit_events/.test(c.text) && !/WITH ins AS/.test(c.text)).length, 1);
+  reset(owner, member);
+  assert.equal((await call({ action: "work.batch.start", companyId: "otpprovider", batchKey: "BAD KEY" })).statusCode, 400);
+});

@@ -10,6 +10,7 @@ import { workerMayCall } from "../../api/_lib/training-worker-auth.js";
 import { nextStep } from "../../api/_lib/training-orchestrator.js";
 import { retryWindowStart, monitorRows, setAutoTraining, autoTrainingActive, loadQueueInput, acquireLease, holdsLease, releaseLease, setPaused, requeueTask } from "../../api/_lib/training-queue-db.js";
 import { runTrainingGeneration, selectKnowledge, knowledgeBlock } from "../../api/_lib/training-run.js";
+import { BATCH_JOBS, BATCH_KEY, batchDescription } from "../../api/_lib/work-batch.js";
 import { buildShiftReport } from "../../api/_lib/shift-report.js";
 import { canTransition, DB_STATUSES, missionStatus } from "../../api/_lib/task-states.js";
 import { GRANTABLE_PERMISSIONS, grantedPermissions } from "../../api/_lib/otp-integration.js";
@@ -163,6 +164,39 @@ export default async function handler(req,res){
    await sql`INSERT INTO wf_agent_profiles(agent_id,company_id,profile_type,profile_json) VALUES(${id},${company},'synthetic_ai_persona',${JSON.stringify(profile)}::jsonb)`;
    await sendAudit(sql,company,owner,"agent.created","agent",id,{name,role,projectId,status:"configured"});
    return res.status(201).json({ok:true,agent:rows[0]});
+  }
+  if(b.action==="work.batch.start"){
+   // First internal work batch: one operational task per QUALIFIED + active employee, built from this workspace's own data.
+   const key=String(b.batchKey||"");if(!BATCH_KEY.test(key))return res.status(400).json({ok:false,error:"INVALID_BATCH_KEY"});
+   const [taskStats,openTasks,failures,models,audit]=await Promise.all([
+    sql`SELECT status,count(*)::int AS n FROM wf_tasks WHERE company_id=${company} AND id NOT LIKE '\_\_%' GROUP BY status ORDER BY n DESC`,
+    sql`SELECT title,status FROM wf_tasks WHERE company_id=${company} AND id NOT LIKE '\_\_%' AND status IN ('review','blocked','queued') AND title NOT LIKE 'تدريب %' AND description NOT LIKE '[دفعة:%' ORDER BY updated_at DESC LIMIT 10`,
+    sql`SELECT left(COALESCE(error,'unknown'),60) AS error,count(*)::int AS n FROM wf_runs WHERE company_id=${company} AND status='failed' AND created_at>now()-interval '14 days' GROUP BY 1 ORDER BY n DESC LIMIT 8`,
+    sql`SELECT COALESCE(output->>'model','—') AS model,status,count(*)::int AS n FROM wf_runs WHERE company_id=${company} AND created_at>now()-interval '14 days' GROUP BY 1,2 ORDER BY n DESC LIMIT 10`,
+    sql`SELECT event_type,count(*)::int AS n FROM wf_audit_events WHERE company_id=${company} AND created_at>now()-interval '7 days' GROUP BY 1 ORDER BY n DESC LIMIT 10`
+   ]);
+   const data={taskStats,openTasks,failures,models,audit};const created=[],skipped=[];
+   for(const [agentId,job] of Object.entries(BATCH_JOBS)){
+    const ag=await sql`SELECT a.id,a.project_id,a.status,p.profile_json->'training' AS training FROM wf_agents a LEFT JOIN wf_agent_profiles p ON p.agent_id=a.id AND p.company_id=a.company_id WHERE a.id=${agentId} AND a.company_id=${company}`;
+    if(!ag.length){skipped.push({agentId,reason:"AGENT_NOT_FOUND"});continue}
+    const gate=assignmentGate(ag[0].training,{practice:false});
+    if(!gate.allowed){skipped.push({agentId,reason:"NOT_QUALIFIED",state:gate.qualification?.state});continue}
+    if(ag[0].status!=="active"){skipped.push({agentId,reason:"NOT_ACTIVE"});continue}
+    let input;try{input=normalizeTaskInput({title:job.title,description:batchDescription(key,job,data),priority:"normal",requestId:("wb_"+key+"_"+agentId).slice(0,100)})}catch(e){skipped.push({agentId,reason:"INVALID_INPUT"});continue}
+    const saved=await createTaskAtomic(sql,{company,owner,agentId,projectId:ag[0].project_id||null,input,practice:false});
+    created.push({agentId,taskId:saved.task.id,duplicate:!saved.created});
+   }
+   await sendAudit(sql,company,owner,"work.batch.started","batch",key,{created:created.length,skipped:skipped.length});
+   return res.status(200).json({ok:true,batchKey:key,created,skipped});
+  }
+  if(b.action==="work.batch.status"){
+   let key=String(b.batchKey||"");
+   if(!key){const l=await sql`SELECT substring(description from '^\[دفعة:([a-z0-9]+)\]') AS k FROM wf_tasks WHERE company_id=${company} AND description LIKE '[دفعة:%' ORDER BY created_at DESC LIMIT 1`;key=l[0]?.k||""}
+   if(!key)return res.status(200).json({ok:true,batchKey:null,items:[],events:[]});
+   if(!BATCH_KEY.test(key))return res.status(400).json({ok:false,error:"INVALID_BATCH_KEY"});
+   const items=await sql`SELECT t.id,t.title,t.status,t.agent_id,a.name AS agent_name,r.id AS run_id,r.status AS run_status,r.error AS run_error,r.model,r.evidence_count,r.answer,r.finished_at FROM wf_tasks t LEFT JOIN wf_agents a ON a.id=t.agent_id AND a.company_id=t.company_id LEFT JOIN LATERAL (SELECT id,status,error,output->>'model' AS model,jsonb_array_length(COALESCE(evidence,'[]'::jsonb)) AS evidence_count,left(output->>'answer',1500) AS answer,finished_at FROM wf_runs WHERE task_id=t.id AND company_id=t.company_id ORDER BY created_at DESC LIMIT 1) r ON true WHERE t.company_id=${company} AND t.description LIKE ${"[دفعة:"+key+"]%"} ORDER BY a.name`;
+   const events=await sql`SELECT event_type,resource_type,resource_id,details,created_at FROM wf_audit_events WHERE company_id=${company} AND created_at>now()-interval '2 days' AND (event_type LIKE 'task.%' OR event_type LIKE 'agent.work.%' OR event_type LIKE 'work.batch.%') AND COALESCE(details->>'practice','false')<>'true' ORDER BY id DESC LIMIT 30`;
+   return res.status(200).json({ok:true,batchKey:key,items,events});
   }
   if(b.action==="agent.work.set"){
    // Owner start/stop: start = status active + open attendance session; stop = close the session + status configured. Audited per employee.
@@ -518,7 +552,7 @@ export default async function handler(req,res){
       const gen=await generate({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:.35,maxOutputTokens:1800}},{models,attemptsPerModel:1,requestTimeoutMs:20000,totalBudgetMs:40000});
       if(!gen.ok)throw new Error("MODEL_"+String(gen.kind).toUpperCase());
       model=gen.model;answer=gen.answer;output={answer,model,execution:"analysis_only",knowledgeFilesUsed:usedFiles};
-      evidenceArtifacts=[{type:"gemini_response",model,at:new Date().toISOString()}];
+      evidenceArtifacts=[{type:"gemini_response",model,at:new Date().toISOString()},...knowledgeSources.slice(0,10).map(x=>({type:"knowledge_file_used",source:String(x.filename||"").slice(0,120),chars:String(x.content||"").length}))];
     }
     await sql`UPDATE wf_runs SET status='completed',output=${JSON.stringify(output)}::jsonb,evidence=${JSON.stringify(evidenceArtifacts)}::jsonb,finished_at=now() WHERE id=${runId} AND company_id=${company}`;
     await sql`UPDATE wf_tasks SET status=${isPractice?"completed":"review"},updated_at=now() WHERE id=${id} AND company_id=${company}`;await sendAudit(sql,company,owner,"task.run.completed","run",runId,{taskId:id,model,practice:isPractice,evidenceCount:evidenceArtifacts.length});

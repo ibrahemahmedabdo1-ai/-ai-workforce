@@ -44,6 +44,7 @@
 </section>
 <section id="view-office" class="view">
  <div class="toolbar"><div><h2>مكتب Code Empire</h2><p>حالة الموظفين الفعلية من سجل التشغيل والمهام — تتحدث تلقائياً.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary" id="officeStartAll" type="button">▶ تشغيل الكل</button><button class="secondary" id="officeStopAll" type="button">■ إيقاف الكل</button><button class="secondary" id="officeRefresh">تحديث الآن</button></div></div>
+ <div class="panel" id="batchPanel" style="margin:12px 0"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between"><div><h3 style="margin:0">دفعة العمل الأولى — OTPProvider (داخلية)</h3><small>مهام حقيقية من بيانات التشغيل الداخلية وملفات المعرفة؛ للمؤهلين والنشطين فقط؛ المخرجات مسودات لمراجعتك ولا يُرسل شيء خارجيًا.</small></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary" id="batchStart" type="button">إنشاء وتشغيل الدفعة</button><button class="secondary" id="batchRefresh" type="button">تحديث التقدم</button></div></div><div id="batchBody" style="margin-top:10px"></div></div>
  <div class="office-summary" id="officeSummary"></div>
  <div class="office-legend"><span><i class="working"></i> يعمل الآن</span><span><i class="waiting"></i> بانتظار مهمة</span><span><i class="paused"></i> متوقف</span><span><i class="attention"></i> يحتاج تدخلاً</span></div>
  <div class="office-grid" id="officeGrid"><div class="panel empty">جارٍ تحميل حالة الفريق...</div></div>

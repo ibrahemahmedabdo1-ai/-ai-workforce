@@ -79,7 +79,37 @@
       await refresh();
     }catch(err){alert(err.message)}
   }
+  const batchApi=async(body)=>{const r=await fetch(location.origin+"/api/workforce",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":localStorage.getItem("aw_access_code")||""},body:JSON.stringify({companyId:localStorage.getItem("aw_company_id")||"code-empire",...body})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(d.message||d.error||"تعذر التنفيذ"),{code:d.error});return d};
+  const stAr={queued:"بانتظار التشغيل",running:"يعمل",review:"بانتظار مراجعتك",completed:"معتمد",blocked:"متعثر",cancelled:"ملغى"};
+  async function batchLoad(){
+    const box=$("#batchBody");if(!box||!localStorage.getItem("aw_access_code"))return;
+    try{const d=await batchApi({action:"work.batch.status"});
+      if(!d.batchKey){box.innerHTML='<small>لم تُنشأ دفعة بعد. شغّل الموظفين أولًا (▶ تشغيل الكل) ثم اضغط «إنشاء وتشغيل الدفعة».</small>';return}
+      const rows=(d.items||[]).map(t=>'<div class="panel" style="margin:6px 0"><b>'+esc(t.agent_name||t.agent_id)+'</b> — '+esc(t.title)+' <span class="office-state">'+esc(stAr[t.status]||t.status)+'</span><br><small>نموذج: '+esc(t.model||"—")+' • أدلة: '+(t.evidence_count??0)+(t.run_error?' • خطأ: '+esc(t.run_error):'')+'</small>'+(t.answer?'<details><summary>المخرج (مسودة)</summary><pre style="white-space:pre-wrap">'+esc(t.answer)+'</pre></details>':'')+(t.status==="review"?'<br><button class="secondary" data-batch-approve="'+esc(t.id)+'" type="button">اعتماد المخرج بعد مراجعتي</button>':'')+'</div>').join("");
+      const ev=(d.events||[]).map(x=>'<li><small>'+esc(new Date(x.created_at).toLocaleString("ar-EG"))+' — '+esc(x.event_type)+' '+esc(x.resource_id||"")+'</small></li>').join("");
+      box.innerHTML='<small>الدفعة: '+esc(d.batchKey)+' • '+(d.items||[]).length+' مهمة</small>'+rows+'<details><summary>سجل الأحداث والأخطاء</summary><ul>'+(ev||'<li>لا أحداث</li>')+'</ul></details>';
+    }catch(e){box.innerHTML='<small>'+esc(e.message)+'</small>'}
+  }
+  let batchBusy=false;
+  async function batchStart(){
+    if(batchBusy)return;batchBusy=true;const box=$("#batchBody");
+    try{
+      const key="b"+Date.now().toString(36);
+      const s=await batchApi({action:"work.batch.start",batchKey:key});
+      box.innerHTML='<small>أُنشئت '+s.created.length+' مهمة'+(s.skipped.length?' • تخطي '+s.skipped.length+': '+s.skipped.map(x=>esc(x.agentId)+' ('+esc(x.reason)+')').join("، "):'')+'. جارٍ التشغيل...</small>';
+      for(const c of s.created){try{await batchApi({action:"task.run",id:c.taskId})}catch(e){/* يظهر كخطأ في السجل */}await batchLoad()}
+    }catch(e){box.innerHTML='<small>'+esc(e.message)+'</small>'}
+    batchBusy=false;await batchLoad();
+  }
+  async function batchApprove(id){
+    const ev=prompt("اكتب سبب/دليل مراجعتك للمخرج (12 حرفًا على الأقل):");if(!ev||ev.trim().length<12)return;
+    try{await batchApi({action:"task.update",id,status:"completed",verification:{verified:true,evidence:ev.trim().slice(0,500),source:"owner_review",reference:"office-batch"}});}catch(e){alert(e.message)}
+    batchLoad();
+  }
   document.addEventListener("click",e=>{
+    if(e.target.id==="batchStart"){batchStart();return}
+    if(e.target.id==="batchRefresh"){batchLoad();return}
+    const ba=e.target.closest("[data-batch-approve]");if(ba){batchApprove(ba.dataset.batchApprove);return}
     const tg=e.target.closest("[data-toggle]");if(tg){e.stopPropagation();e.preventDefault();setWork([tg.dataset.toggle],tg.dataset.on==="1");return}
     if(e.target.id==="officeStartAll"||e.target.id==="officeStopAll"){const on=e.target.id==="officeStartAll";setWork(lastSnapshot.filter(p=>!p.personal&&!String(p.id).startsWith("ai-reviewer")&&(on?String(p.status||"").toLowerCase()!=="active":String(p.status||"").toLowerCase()==="active")).map(p=>p.id),on);return}
     const card=e.target.closest("[data-profile]");if(card)showProfile(card.dataset.profile);
@@ -88,6 +118,6 @@
   $("#officeRefresh")?.addEventListener("click",refresh);
   window.addEventListener("storage",e=>{if(["aw_access_code","aw_company_id"].includes(e.key))refresh()});
   window.addEventListener("pageshow",refresh);
-  setTimeout(refresh,700);
+  setTimeout(refresh,700);setTimeout(batchLoad,1200);
   setInterval(refresh,15000);
 })();
