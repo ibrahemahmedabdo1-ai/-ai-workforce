@@ -18,7 +18,7 @@ export default async function handler(req,res){
  try{
    const owners=await sql`SELECT id FROM wf_users WHERE id=${ownerId} AND role='owner' AND status='active' LIMIT 2`;
    if(owners.length!==1)return send(res,403,{ok:false,error:"OWNER_IDENTITY_MISMATCH"});
-   const memberships=await sql`SELECT c.id FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${ownerId} AND m.status='active' AND m.membership_role='owner' WHERE c.id='otpprovider' AND c.status='active' LIMIT 1`;
+   const memberships=await sql`SELECT c.id FROM wf_companies c JOIN wf_memberships m ON m.company_id=c.id AND m.user_id=${ownerId} AND m.status='active' AND m.membership_role='owner' WHERE c.id='code-empire' AND c.status='active' AND EXISTS (SELECT 1 FROM wf_projects p WHERE p.id='proj-otpprovider' AND p.company_id=c.id AND p.status='active') LIMIT 1`;
    if(!memberships.length)return send(res,403,{ok:false,error:"OWNER_COMPANY_MEMBERSHIP_REQUIRED"});
    if(b.action==="list"){
      const timestamp=String(Date.now()),signature=signBridgeList(secret,timestamp);
@@ -35,7 +35,7 @@ export default async function handler(req,res){
      const response=await fetch(base+"/v1/internal/workforce-bridge/"+encodeURIComponent(id)+"/decision",{method:"POST",headers:{"Content-Type":"application/json","X-Bridge-Timestamp":timestamp,"X-Bridge-Signature":signature},body:JSON.stringify({decision,actorRef:ownerId}),cache:"no-store"});
      const data=await response.json().catch(()=>({}));
      if(!response.ok)return send(res,response.status,{ok:false,error:"OTP_PROVIDER_DECISION_FAILED",details:data.error||"callback_rejected"});
-     await audit(sql,"otpprovider",ownerId,"workforce_bridge.owner_decision",id,{decision,actorRef:ownerId,requestId:id,decidedAt:new Date().toISOString(),credentialIssued:false,readAccessEnabled:false});
+     await audit(sql,"code-empire",ownerId,"workforce_bridge.owner_decision",id,{decision,actorRef:ownerId,requestId:id,decidedAt:new Date().toISOString(),credentialIssued:false,readAccessEnabled:false});
      return send(res,200,{ok:true,decision:data.workforceOwnerStatus||decision,requestId:id,actorRef:ownerId,credentialIssued:false,readAccessEnabled:false});
    }
    return send(res,400,{ok:false,error:"UNKNOWN_ACTION"});
