@@ -14,6 +14,7 @@ const handlers = {
   "worker": () => import("../server/handlers/worker.js"),
   "training-worker": () => import("../server/handlers/training-worker.js"),
   "workforce": () => import("../server/handlers/workforce.js"),
+  "workforce-bridge": () => import("../server/handlers/workforce-bridge.js"),
   "reviewer": () => import("../server/handlers/reviewer.js"),
   "ai-reviewer": () => import("../server/handlers/ai-reviewer.js"),
 };
