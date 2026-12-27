@@ -458,3 +458,5 @@ document.addEventListener("click",async event=>{
  try{await otpBridgeApi({action:"decision",requestId:id,decision:action});toast("تم إرسال قرارك الموقّع وحفظه في سجل التدقيق.");await loadOtpBridge();}
  catch(err){toast("لم يتم تسجيل القرار: "+err.message);decision.disabled=false;}
 });
+
+document.addEventListener("click",event=>{if(event.target.closest('[data-view="otp-bridge"]'))setTimeout(()=>loadOtpBridge(),0);});
