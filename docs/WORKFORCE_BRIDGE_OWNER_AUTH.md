@@ -2,7 +2,7 @@
 
 ## Server-only configuration (AI Workforce / Vercel)
 - `WORKFORCE_BRIDGE_SECRET`: same high-entropy secret as OTPProvider's `WORKFORCE_BRIDGE_SECRET`.
-- `WORKFORCE_OWNER_USER_ID`: immutable UUID of the active AI Workforce owner account. It is checked against `wf_users` and the active owner membership for company `otpprovider`.
+- `WORKFORCE_OWNER_USER_ID`: immutable UUID of the active AI Workforce owner account. It is checked against `wf_users` and the active owner membership in `Code Empire` and an active `OTPProvider` project (`proj-otpprovider`).
 - `WORKFORCE_OWNER_TOTP_SECRET`: Base32 TOTP seed enrolled in the owner's authenticator app. Keep server-only; never expose it to browser code.
 - `OTPPROVIDER_API_BASE_URL`: origin of the OTPProvider API service (not the admin website).
 - Existing `WORKFORCE_ACCESS_CODE` and `WORKFORCE_DATABASE_URL`.
