@@ -103,6 +103,26 @@ async function hydrateEmployeePhotos(){const companyId=localStorage.getItem('aw_
 function employeeInlineAvatar(id,name){const person=state.employees.find(e=>e.id===id)||{id,name};return '<img class="employee-inline-photo" data-photo-agent="'+esc(id||"") +'" src="'+esc(avatarUrl(person))+'" alt="" loading="lazy">'}
 function employeeCard(e,withOwner){return '<article class="employee-card"><div class="employee-avatar"><img data-photo-agent="'+(esc(e.id))+'" src="'+esc(avatarUrl(e))+'" alt="صورة رمزية لـ '+esc(e.name)+'" loading="lazy"></div><div class="meta"><b>'+esc(e.name)+'</b><small>'+esc(e.role)+' • '+esc(e.dept||"")+(e.project_name?' • '+esc(e.project_name):'')+'</small></div><span class="tag">'+(e.personal?"شخصي":esc(e.status||"نشط"))+'</span>'+(withOwner&&!e.personal&&!String(e.id).startsWith("ai-reviewer")?'<button type="button" class="secondary owner-decision-btn" data-id="'+esc(e.id)+'">مراجعة واعتماد المالك</button><button type="button" class="secondary owner-perm-btn" data-id="'+esc(e.id)+'">الصلاحيات</button>':'')+'</article>'}
 function taskRow(t){const status=t.status||"queued",employeeName=state.employees.find(e=>e.id===t.agent_id)?.name||"غير محدد";return '<div class="task-row"><div><b>'+esc(t.title)+'</b><small><span class="employee-name-with-photo">'+employeeInlineAvatar(t.agent_id,employeeName)+'<span>'+esc(employeeName)+'</span></span> • '+esc(priorities[t.priority]||t.priority||"عادية")+' • '+esc(t.created_at?new Date(t.created_at).toLocaleString("ar-EG"):"")+'</small></div><div style="display:flex;gap:8px;align-items:center"><select class="task-status" data-id="'+esc(t.id)+'">'+[...new Set([status,...(TASK_NEXT[status]||[])])].map(v=>'<option value="'+v+'" '+(status===v?"selected":"")+'>'+labels[v]+'</option>').join("")+'</select>'+(status==="queued"?'<button class="secondary task-run" data-id="'+esc(t.id)+'">تشغيل تحليلي</button>':"")+(!["completed","cancelled"].includes(status)?'<button class="secondary task-handover" data-id="'+esc(t.id)+'">تسليم لموظف آخر</button>':"")+'</div></div>'}
+
+async function otpBridgeApi(payload){
+ if(!code())throw new Error("سجّل دخول المالك أولاً.");
+ const r=await fetch("/api/workforce-bridge",{method:"POST",headers:{"Content-Type":"application/json","X-Workforce-Access-Code":code()},body:JSON.stringify({...payload,companyId:localStorage.getItem("aw_company_id")||"code-empire"})});
+ const d=await r.json();if(!r.ok)throw new Error(d.message||d.error||"تعذر تنفيذ طلب الربط");return d;
+}
+async function loadOtpBridge(){
+ const box=$("#otpBridgeRequests"),ownerBox=$("#otpBridgeOwner"),status=$("#otpBridgeStatus"),btn=$("#otpBridgeRefresh");
+ if(!box)return;if(btn)btn.disabled=true;status.textContent="جارٍ التحقق من هوية المالك وجلب الطلبات الموقعة...";
+ try{
+  const d=await otpBridgeApi({action:"list"});
+  ownerBox.className="panel";ownerBox.innerHTML="<b>حساب المالك الموثق على الخادم</b><p><code>"+esc(d.owner?.id||"غير متاح")+"</code></p><small>المعرّف مستخرج من سجل wf_users النشط؛ لا يقبله الخادم من المتصفح كقيمة هوية.</small>";
+  const rows=d.requests||[];
+  box.className=rows.length?"panel":"panel empty";
+  box.innerHTML=rows.length?rows.map(x=>'<article class="task-row"><div><b>طلب ربط OTPProvider</b><small>النطاق: قراءة إحصائيات مجمّعة فقط · الحالة: '+esc(x.status)+' · تاريخ الطلب: '+esc(x.created_at?new Date(x.created_at).toLocaleString("ar-EG"):"—")+' · انتهاء الطلب: '+esc(x.expires_at?new Date(x.expires_at).toLocaleString("ar-EG"):"—")+'</small><small>لا توجد صلاحيات إرسال أو مالية ضمن هذا الطلب.</small></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary otp-bridge-decision" data-id="'+esc(x.id)+'" data-decision="approve">موافقة بصفتي المالك</button><button class="secondary otp-bridge-decision" data-id="'+esc(x.id)+'" data-decision="reject">رفض</button></div></article>').join(""):"لا توجد طلبات معلقة من OTPProvider.";
+  status.textContent="تم التحقق من هوية المالك وجلب "+rows.length+" طلب معلّق. لا يوجد اتصال بيانات أو صلاحيات تشغيلية ناتجة عن هذه الموافقة.";
+ }catch(err){ownerBox.className="panel empty";ownerBox.textContent="تعذر إثبات هوية المالك أو الاتصال بالخادم: "+err.message;box.className="panel empty";box.textContent="لم يتم تحميل الطلبات.";status.textContent="الربط غير مفعّل. لن يتم قبول موافقات محلية أو غير موقعة.";}
+ finally{if(btn)btn.disabled=false;}
+}
+
 function render(){
  const count=state.employees.filter(e=>!e.personal).length,open=state.tasks.filter(t=>!["completed","cancelled"].includes(t.status)).length;
  $("#employeeCount").textContent=count;$("#statEmployees").textContent=count;$("#statTasks").textContent=open;$("#statApprovals").textContent=state.approvals.filter(a=>a.status==="pending").length;$("#approvalCount").textContent=state.approvals.filter(a=>a.status==="pending").length;$("#statKnowledge").textContent=state.files.length;$("#reportEmployees").textContent=count;$("#reportTasks").textContent=state.tasks.length;$("#reportDone").textContent=state.tasks.filter(t=>t.status==="completed").length;$("#reportFiles").textContent=state.files.length;const reportAgent=$("#shiftReportAgent");if(reportAgent){const previous=reportAgent.value;reportAgent.innerHTML=state.employees.filter(e=>!e.personal).map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+' — '+esc(e.role)+'</option>').join("");if(state.employees.some(e=>e.id===previous))reportAgent.value=previous;}
@@ -122,7 +142,7 @@ async function loadOrgData(){const [c,p]=await Promise.all([api("companies.list"
 function renderOrg(){const select=$("#orgCompany");if(select){const current=localStorage.getItem("aw_company_id")||"code-empire";select.innerHTML=state.companies.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");if(state.companies.some(c=>c.id===current))select.value=current;}const companies=$("#companyList");if(companies)companies.innerHTML=state.companies.map(c=>'<article class="panel"><b>'+esc(c.name)+'</b><small>'+esc(c.status)+' · '+c.agent_count+' موظف · '+c.task_count+' مهمة</small></article>').join("")||'<div class="panel empty">لا توجد شركات.</div>';const projects=$("#projectList");if(projects)projects.innerHTML=state.projects.map(p=>'<article class="panel"><b>'+esc(p.name)+'</b><small>'+esc(p.company_name||"")+' · '+esc(p.status)+'</small><p>'+esc(p.description||"")+'</p></article>').join("")||'<div class="panel empty">لا توجد مشروعات لهذه الشركة.</div>';}
 
 window.workforceRefresh=async()=>{const d=await api("bootstrap");applyBootstrap(d);await loadOrgData();return d};
-function navigate(view){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));document.querySelectorAll(".nav").forEach(v=>v.classList.toggle("active",v.dataset.view===view));const titles={overview:"نظرة عامة",companies:"الشركات والمشروعات",office:"المكتب",employees:"الموظفون",tasks:"المهام",training:"تدريب الموظفين",knowledge:"ملفات المعرفة",approvals:"الموافقات",reports:"التقارير",shifts:"جداول الورديات",agents:"تشغيل الموظفين"};$("#pageTitle").textContent=titles[view]||"مركز القيادة";render();if(view==="training")renderTraining();if(view==="companies")renderOrg()}
+function navigate(view){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));document.querySelectorAll(".nav").forEach(v=>v.classList.toggle("active",v.dataset.view===view));const titles={overview:"نظرة عامة",companies:"الشركات والمشروعات",office:"المكتب",employees:"الموظفون",tasks:"المهام",training:"تدريب الموظفين",knowledge:"ملفات المعرفة",approvals:"الموافقات","otp-bridge":"ربط OTPProvider",reports:"التقارير",shifts:"جداول الورديات",agents:"تشغيل الموظفين"};$("#pageTitle").textContent=titles[view]||"مركز القيادة";render();if(view==="training")renderTraining();if(view==="companies")renderOrg()}
 document.addEventListener("click",async e=>{const n=e.target.closest("[data-view]");if(n){navigate(n.dataset.view);return}const g=e.target.closest("[data-go]");if(g){navigate(g.dataset.go);return}const decision=e.target.closest(".approval-decision");if(decision){decision.disabled=true;try{await api("approval.decide",{id:decision.dataset.id,status:decision.dataset.status});await window.workforceRefresh();toast("تم تسجيل قرار الموافقة؛ لم يُنفذ أي إجراء خارجي")}catch(err){toast(err.message);decision.disabled=false}}});
 function openModal(title,html,onSave){$("#modalTitle").textContent=title;$("#modalBody").innerHTML=html;$("#modal").showModal();$("#modalForm").onsubmit=async e=>{e.preventDefault();const btn=$("#modalSave");btn.disabled=true;try{const result=await onSave();if(result!==false){$("#modal").close();render()}}catch(err){toast(err.message)}finally{btn.disabled=false}}}
 const WORK_TEMPLATES={
@@ -428,3 +448,16 @@ document.addEventListener("click",async event=>{
  try{await api(on?"training.queue.authorize":"training.queue.revoke",{projectId:"proj-otpprovider",hours:2});toast(on?"تم تفويض التدريب التلقائي لمدة ساعتين؛ لا يعتمد المشغّل التأهيل أبدًا.":"تم سحب التفويض.");await refreshTrainingMonitor();}
  catch(err){toast(err.message);b.disabled=false;}
 });
+
+document.addEventListener("click",async event=>{
+ const refresh=event.target.closest("#otpBridgeRefresh");
+ if(refresh){await loadOtpBridge();return;}
+ const decision=event.target.closest(".otp-bridge-decision");if(!decision)return;
+ const action=decision.dataset.decision,id=decision.dataset.id;
+ if(!window.confirm(action==="approve"?"تأكيد موافقتك على قراءة إحصائيات OTPProvider المجمّعة فقط؟ لن تُمنح أي صلاحيات إرسال أو مالية.":"تأكيد رفض طلب ربط OTPProvider؟"))return;
+ decision.disabled=true;
+ try{await otpBridgeApi({action:"decision",requestId:id,decision:action});toast("تم إرسال قرارك الموقّع وحفظه في سجل التدقيق.");await loadOtpBridge();}
+ catch(err){toast("لم يتم تسجيل القرار: "+err.message);decision.disabled=false;}
+});
+
+document.addEventListener("click",event=>{if(event.target.closest('[data-view="otp-bridge"]'))setTimeout(()=>loadOtpBridge(),0);});
