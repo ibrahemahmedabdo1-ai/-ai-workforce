@@ -23,7 +23,7 @@ export default async function handler(req,res){
   if(owners.length!==1)return json(res,503,{ok:false,error:"OWNER_MAPPING_INVALID"});
   const ownerId=String(owners[0].id);
   const company=String(b.companyId||"code-empire");
-  const membership=await sql`SELECT 1 FROM wf_memberships WHERE user_id=${ownerId} AND company_id=${company} AND status='active' AND membership_role='owner' LIMIT 1`;
+  const membership=await sql`SELECT 1 FROM wf_memberships WHERE user_id=${ownerId} AND company_id=${company} AND status='active' LIMIT 1`;
   if(!membership.length)return json(res,403,{ok:false,error:"OWNER_COMPANY_ACCESS_DENIED"});
   const timestamp=String(Math.floor(Date.now()/1000));
   if(b.action==="list"){
