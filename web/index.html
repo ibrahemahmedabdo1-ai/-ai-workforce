@@ -21,6 +21,7 @@
   <button class="nav" data-view="training">✦ <span>تدريب الموظفين</span></button>
   <button class="nav" data-view="knowledge">▤ <span>ملفات المعرفة</span></button>
   <button class="nav" data-view="approvals">⚑ <span>الموافقات</span><em id="approvalCount">0</em></button>
+  <button class="nav" data-view="otp-bridge">🔐 <span>ربط OTPProvider</span></button>
   <button class="nav" data-view="reports">▥ <span>التقارير</span></button>
   <button class="nav" data-view="shifts">◷ <span>جداول الورديات</span></button>
   <a class="nav" href="team.html" style="text-decoration:none">♙ <span>لوحة الفريق والشات</span></a><a class="nav" href="sara.html" style="text-decoration:none">✦ <span>سارة الشاملة</span></a><a class="nav" href="dalia.html" style="text-decoration:none">☺ <span>داليا</span></a><a class="nav" href="trio.html" style="text-decoration:none">♥ <span>قعدة التلاتة</span></a><a class="nav" href="world.html" style="text-decoration:none">✧ <span>العالم الافتراضي 3D</span></a>
@@ -73,6 +74,13 @@
  <div class="toolbar"><div><h2>ملفات المعرفة</h2><p>سجل الملفات والسياسات التي يحتاجها كل موظف.</p></div><label class="primary upload">＋ إضافة ملفات<input id="knowledgeFiles" type="file" multiple hidden></label></div>
  <div class="notice">تُحفظ الملفات المسموح بها في قاعدة بيانات الشركة على Neon، بحد أقصى 2 ميجابايت لكل ملف. لا تُرسل إلى النموذج تلقائياً.</div>
  <div id="knowledgeList" class="panel empty">لم تتم إضافة ملفات بعد.</div>
+</section>
+<section id="view-otp-bridge" class="view">
+ <div class="toolbar"><div><h2>موافقة مالك AI Workforce على ربط OTPProvider</h2><p>هذه الموافقة مستقلة عن موافقة مالك OTPProvider. النطاق ثابت: قراءة إحصائيات مجمّعة فقط.</p></div><button class="primary" id="otpBridgeRefresh" type="button">تحديث الطلبات</button></div>
+ <div class="notice"><b>حدود الموافقة:</b> لا تمنح بيانات دخول أو وصولاً مباشراً لقاعدة البيانات، ولا تتيح إرسال OTP أو WhatsApp أو تعديل أرصدة أو تنفيذ مدفوعات. القرار يُرسل من الخادم بتوقيع HMAC ويرتبط بمعرّف المالك المستخرج من سجل المالك النشط.</div>
+ <div id="otpBridgeOwner" class="panel empty">تحقق من هوية المالك عند تحميل الطلبات.</div>
+ <div id="otpBridgeStatus" class="agent-status" role="status" aria-live="polite"></div>
+ <div id="otpBridgeRequests" class="panel empty">اضغط تحديث الطلبات لعرض الطلبات المعلقة.</div>
 </section>
 <section id="view-approvals" class="view">
  <div class="toolbar"><div><h2>الموافقات</h2><p>الإجراءات الحساسة تتطلب موافقة المالك قبل التنفيذ.</p></div></div>
