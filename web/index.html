@@ -19,7 +19,7 @@
   <button class="nav" data-view="tasks">✓ <span>المهام</span></button>
   <button class="nav" data-view="training">✦ <span>تدريب الموظفين</span></button>
   <button class="nav" data-view="knowledge">▤ <span>ملفات المعرفة</span></button>
-  <button class="nav" data-view="approvals">⚑ <span>الموافقات</span><em id="approvalCount">0</em></button>
+  <button class="nav" data-view="approvals">⚑ <span>الموافقات</span><em id="approvalCount">0</em></button><button class="nav" data-view="workforce-bridge">⇄ <span>ربط OTPProvider</span><em id="bridgePendingCount">0</em></button>
   <button class="nav" data-view="reports">▥ <span>التقارير</span></button>
   <button class="nav" data-view="shifts">◷ <span>جداول الورديات</span></button>
   <a class="nav" href="team.html" style="text-decoration:none">♙ <span>لوحة الفريق والشات</span></a><a class="nav" href="sara.html" style="text-decoration:none">✦ <span>سارة الشاملة</span></a>
@@ -69,6 +69,12 @@
 <section id="view-approvals" class="view">
  <div class="toolbar"><div><h2>الموافقات</h2><p>الإجراءات الحساسة تتطلب موافقة المالك قبل التنفيذ.</p></div></div>
  <div id="approvalList" class="panel empty">لا توجد طلبات موافقة.</div>
+</section>
+<section id="view-workforce-bridge" class="view">
+ <div class="toolbar"><div><h2>ربط OTPProvider</h2><p>طلبات الربط المعلقة — اعتماد مالك AI Workforce بعامل تحقق مستقل.</p></div><button class="secondary" id="bridgeRefresh">تحديث الطلبات</button></div>
+ <div class="notice">رمز دخول مساحة العمل وحده لا يسمح بالاعتماد. يلزم إدخال رمز المصادقة الثنائية للمالك لكل قرار. هذه الموافقة لا تنشئ حساب دخول ولا تفتح صلاحية قراءة.</div>
+ <div id="bridgeStatus" class="notice">جارٍ تحميل الطلبات عند فتح هذه الشاشة.</div>
+ <div id="bridgeRequests" class="bridge-list"><div class="panel empty">لم يتم تحميل الطلبات بعد.</div></div>
 </section>
 <section id="view-shifts" class="view">
  <div class="toolbar"><div><h2>جداول الورديات الأسبوعية</h2><p>توزيع ورديات الفريق بتوقيت القاهرة مع تداخل بين فرق الدعم والتشغيل والمراقبة.</p></div><button class="secondary" id="shiftRefresh">تحديث الجدول</button></div>
