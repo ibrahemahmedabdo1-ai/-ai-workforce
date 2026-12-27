@@ -1,5 +1,6 @@
 // Dalia handler tests: fake DB (in-memory, keyed by owner_id) + fake Gemini via global fetch.
 // Run with: node --experimental-test-module-mocks --test tests/dalia.test.js
+import "./helpers/ensure-module-mocks.js";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { neon } from "@neondatabase/serverless";
+import { neon } from "../../api/_lib/neon-timed.js";
 import { generateImage } from "../../api/_lib/image.js";
 
 export const config = { maxDuration: 60 };
@@ -107,7 +107,7 @@ export default async function handler(req, res) {
       }
       if (generated.imageData.length > 2600000) return res.status(413).json({ ok: false, error: "IMAGE_TOO_LARGE", message: "الصورة الناتجة أكبر من الحد الآمن للحفظ داخل ملف الموظف." });
       const photoUrl = "data:" + generated.mimeType + ";base64," + generated.imageData;
-      const saved = await sql`WITH updated AS (UPDATE wf_agent_profiles SET profile_json=jsonb_set(COALESCE(profile_json,'{}'::jsonb),'{photoUrl}',to_jsonb(${photoUrl}::text),true) || jsonb_build_object('photoSource','gemini-image','photoGeneratedAt',now()::text),updated_at=now() WHERE agent_id=${agentId} AND company_id=${companyId} RETURNING agent_id) INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) SELECT ${companyId},${context.ownerId},'owner','agent.photo.generated','agent',agent_id,jsonb_build_object('model',${generated.model},'mimeType',${generated.mimeType}) FROM updated RETURNING resource_id`;
+      const saved = await sql`WITH updated AS (UPDATE wf_agent_profiles SET profile_json=jsonb_set(COALESCE(profile_json,'{}'::jsonb),'{photoUrl}',to_jsonb(${photoUrl}::text),true) || jsonb_build_object('photoSource','gemini-image','photoGeneratedAt',now()::text),updated_at=now() WHERE agent_id=${agentId} AND company_id=${companyId} RETURNING agent_id) INSERT INTO wf_audit_events(company_id,actor_id,actor_type,event_type,resource_type,resource_id,details) SELECT ${companyId},${context.ownerId},'owner','agent.photo.generated','agent',agent_id,jsonb_build_object('model',${generated.model}::text,'mimeType',${generated.mimeType}::text) FROM updated RETURNING resource_id`;
       if (!saved.length) return res.status(500).json({ ok: false, error: "PHOTO_SAVE_FAILED" });
       return res.status(200).json({ ok: true, saved: true, agentId, model: generated.model, mimeType: generated.mimeType });
     } catch {

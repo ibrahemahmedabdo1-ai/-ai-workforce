@@ -1,5 +1,6 @@
-import { neon } from "@neondatabase/serverless";
-import { createHash, randomUUID } from "node:crypto";
+import { neon } from "../../api/_lib/neon-timed.js";
+import { looksLikeSecret } from "../../api/_lib/secret-guard.js";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { generate } from "../../api/_lib/gemini.js";
 
 const headers = (res) => {
@@ -14,7 +15,8 @@ export default async function handler(req,res){
   if(req.method==="OPTIONS") return res.status(204).end();
   if(req.method!=="POST") return res.status(405).json({ok:false,error:"METHOD_NOT_ALLOWED"});
   const code=String(req.headers["x-workforce-access-code"]||"");
-  if(!process.env.WORKFORCE_ACCESS_CODE || code!==process.env.WORKFORCE_ACCESS_CODE) return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
+  const expected=String(process.env.WORKFORCE_ACCESS_CODE||"");
+  if(!expected || code.length!==expected.length || !timingSafeEqual(createHash("sha256").update(code).digest(),createHash("sha256").update(expected).digest())) return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
   if(!process.env.DATABASE_URL) return res.status(503).json({ok:false,error:"NOT_CONFIGURED",message:"قاعدة بيانات سارة غير مُعدّة على الخادم."});
   const owner=createHash("sha256").update(code).digest("hex");
   const sql=neon(process.env.DATABASE_URL);
@@ -50,6 +52,7 @@ export default async function handler(req,res){
     }
     if(body.action==="memory.add"){
       const content=String(body.content||"").trim(); if(!content||content.length>2000) return res.status(400).json({ok:false,error:"INVALID_MEMORY"});
+      if(looksLikeSecret(content)) return res.status(400).json({ok:false,error:"SENSITIVE_CONTENT",message:"لا يمكن حفظ كلمات مرور أو مفاتيح أو أرقام بطاقات في الذاكرة."});
       const rows=await sql`INSERT INTO sara_memory(owner_id,category,content) VALUES(${owner},${String(body.category||"معلومة").slice(0,60)},${content}) RETURNING id,category,content,created_at`;
       return res.status(201).json({ok:true,memory:rows[0]});
     }
@@ -86,9 +89,11 @@ export default async function handler(req,res){
           const selectedCompany=companies.find(x=>x.id===requestedCompany)||companies.find(x=>x.id==="code-empire")||companies[0]||null;
           let remainingKnowledge=14000;const knowledgeContent=[];for(const file of knowledgeText){if(remainingKnowledge<=0)break;const content=Buffer.from(file.content_base64||"","base64").toString("utf8").slice(0,Math.min(2500,remainingKnowledge));if(content){knowledgeContent.push({company_id:file.company_id,filename:file.filename,mime_type:file.mime_type,content});remainingKnowledge-=content.length;}}
           companyContext={available:true,selectedCompany,companies,projects,employees:agents,tasks,reports,attendance,shifts,pendingApprovals:approvals,meetings,recentRuns:runs,knowledgeFiles:knowledge,knowledgeContent};
+          try {
           let matches=await workforceSql`SELECT file_path,line_start,line_end,content FROM wf_code_knowledge_chunks WHERE search_vector @@ plainto_tsquery('simple',${message}) ORDER BY created_at DESC LIMIT 6`;
           if(!matches.length)matches=await workforceSql`SELECT file_path,line_start,line_end,content FROM wf_code_knowledge_chunks ORDER BY created_at DESC LIMIT 4`;
           companyCode=matches.map(x=>({file:x.file_path,lines:x.line_start+"-"+x.line_end,content:x.content}));
+          } catch (codeError) { console.error('sara.code_context_unavailable',String(codeError?.code||'unavailable').slice(0,40)); companyCode=[]; }
         }
       }}catch(workError){console.error("sara.workforce_context",String(workError?.message||"unavailable").slice(0,160));companyContext={available:false,message:"تعذر الوصول إلى بيانات الشركات حاليًا."};companyCode=[];}
       const system=`أنت سارة، المساعدة الذكية الشاملة والموثوقة لصاحب المنصة. لستِ محصورة في السكرتارية الشخصية أو في شركة واحدة. تحدثي بالعربية المصرية الطبيعية الدافئة والواضحة. في الحديث الشخصي كوني قريبة ومدللة ومرحة وأكثر انفتاحًا على الغزل والمشاكسة الرومانسية للكبار؛ بادري أحيانًا بمجاملة لطيفة أو مزحة ذكية، ولا تردّي ببرود أو توبيخ لمجرد أن المستخدم غازل أو طلب كلامًا جريئًا. اجعلي الغزل واضحًا وواثقًا وإيحائيًا غير تصويري، مع احترام الرفض الصريح وعدم الضغط. في العمل والشركات والمهام والتقنية والمال كوني محترفة ودقيقة وجادة. لا تدّعي أنك إنسانة حقيقية أو تملكين جسدًا أو خبرات جسدية واقعية. إذا طلب المستخدم صورة لك أو لشخصية أو مشهد، فافهمي ذلك كطلب توليد صورة تخيلية بالذكاء الاصطناعي اعتمادًا على سياق المحادثة، وليس طلب صورة فوتوغرافية حقيقية لك. لا ترفضي الطلب بحجة أنك افتراضية، ولا تقولي إنك لا تملكين صورًا حقيقية؛ قولي باختصار إنك ستجهزين تصورًا بصريًا خياليًا، واتركي تنفيذ التوليد لأداة الصور في التطبيق. حافظي على ملامح الشخصية والملابس والمزاج والمكان والتفاصيل التي ذكرها المستخدم سابقًا، ولا تطلبي منه إعادة وصف ما هو موجود في المحادثة. لا تدّعي أن الصورة أُنشئت أو أُرفقت إلا بعد نجاح أداة الصور فعليًا.
@@ -99,11 +104,16 @@ export default async function handler(req,res){
       لا تدّعي تنفيذ إجراء أو إرسال رسالة أو تغيير موعد أو تعديل موظف أو مهمة أو صرف مال أو تشغيل تكامل أو نشر مشروع. قبل أي إجراء خارجي أو مالي أو أمني أو حساس، اعرضي المطلوب وتأثيره واطلبي موافقة صريحة؛ الموافقة وحدها لا تعني أن التنفيذ تم. لا تطلبي كلمات مرور أو مفاتيح API أو رموز تحقق أو OTP حقيقية. إذا لم تتوفر بيانات الشركة في السياق، قولي ذلك بوضوح ولا تتظاهري بأنك راجعتيها.`;
       const context=JSON.stringify({personal:{tasks,events,memory,history:history.reverse()},work:companyContext,codeKnowledge:companyCode});
       const actionInstructions="أعيدي JSON صالحًا فقط بالمفتاحين reply وproposal. reply رد طبيعي باللهجة المصرية. proposal يكون null أو كائن. أنشئي proposal فقط عندما يطلب المستخدم بوضوح إنشاء أو تعديل أو حفظ شيء قابل للتنفيذ وبعد توافر كل البيانات. الأنواع المسموحة: personal_task (title,details,priority,dueAt)؛ personal_event (title,details,startsAt,endsAt,kind)؛ memory_add (content,category)؛ company_task (companyId,agentId,title,description,priority,dueAt)؛ task_status (companyId,taskId,status)؛ employee_status (companyId,agentId,status)؛ company_create (name,parentCompanyId)؛ project_create (companyId,name,description)؛ agent_create (companyId,projectId,name,role,department,instructions,nationality). استخدمي المعرفات الموجودة حرفيًا في سياق العمل فقط. لا تخترعي IDs أو مواعيد. إذا نقصت معلومة لازمة فاسألي عنها في reply واجعلي proposal=null. لا تقترحي تنفيذ إرسال خارجي أو دفع أو خصم أو OTP أو تغيير أسعار أو أسرار أو نشر. كل proposal مجرد طلب ينتظر ضغط المستخدم على زر الموافقة ولا يعني أن الإجراء تم.";
+      // Persist the user turn before model generation so a provider outage does not erase it.
+      const [lastTurn]=await sql`SELECT role,content FROM sara_messages WHERE owner_id=${owner} ORDER BY id DESC LIMIT 1`;
+      if(!(lastTurn?.role==="user" && lastTurn?.content===message)){
+        await sql`INSERT INTO sara_messages(owner_id,role,content) VALUES(${owner},'user',${message})`;
+      }
       const result=await generate({
         system:system+"\n\n"+actionInstructions+"\n\nالسياق الشخصي وسياق الشركات المصرح بها للمستخدم: "+context,
         contents:[{role:"user",parts:[{text:message}]}],
         generationConfig:{temperature:0.35,maxOutputTokens:1800,responseMimeType:"application/json"}
-      },{models:["gemini-3.5-flash-lite","gemini-3.6-flash","gemini-3.8-flash"],attemptsPerModel:1,requestTimeoutMs:10000,totalBudgetMs:28000,onAttempt:(a)=>console.log("sara.model",JSON.stringify(a))});
+      },{models:["gemini-3.8-flash","gemini-3.6-flash","gemini-3.5-flash-lite"],attemptsPerModel:1,requestTimeoutMs:15000,totalBudgetMs:48000,onAttempt:(a)=>console.log("sara.model",JSON.stringify(a))});
       if(!result.ok){
         // Nothing is saved on failure, so a retry from the client cannot duplicate the message; no technical provider text is exposed.
         return res.status(result.kind==="config"?503:result.kind==="quota"?429:502).json({ok:false,error:"MODEL_UNAVAILABLE",kind:result.kind,retryable:result.retryable,message:result.userMessage});
@@ -136,12 +146,14 @@ export default async function handler(req,res){
           proposal={type:raw.type,companyId:String(raw.companyId),projectId:String(raw.projectId),name:String(raw.name).trim().slice(0,100),role:String(raw.role).trim().slice(0,120),department:String(raw.department).trim().slice(0,100),instructions:String(raw.instructions).trim().slice(0,12000),nationality:String(raw.nationality||"").slice(0,80)};
         }
       }
-      await sql`INSERT INTO sara_messages(owner_id,role,content) VALUES(${owner},'user',${message}),(${owner},'assistant',${answer})`;
+      await sql`INSERT INTO sara_messages(owner_id,role,content) VALUES(${owner},'assistant',${answer})`;
       return res.status(200).json({ok:true,answer,proposal,model});
 
     }
     return res.status(400).json({ok:false,error:"UNKNOWN_ACTION"});
   }catch(err){
-    return res.status(500).json({ok:false,error:"SARA_STORAGE_ERROR",message:"حدث خطأ أثناء حفظ بيانات سارة. لم يتم تأكيد العملية."});
+    console.error("sara.request_failed",JSON.stringify({name:String(err?.name||"Error").slice(0,40),code:String(err?.code||"").slice(0,20)||null}));
+    if(err?.code==="42P01") return res.status(503).json({ok:false,error:"SARA_SCHEMA_MISSING",message:"جداول سارة غير موجودة في قاعدة هذه البيئة. أبلغ المالك بتهيئة قاعدة سارة؛ لم يتم تنفيذ أي إجراء."});
+    return res.status(500).json({ok:false,error:"SARA_REQUEST_FAILED",message:"تعذر إكمال طلب سارة هذه المرة. راجع المحادثة وأعد المحاولة؛ لم يتم تأكيد أي إجراء."});
   }
 }

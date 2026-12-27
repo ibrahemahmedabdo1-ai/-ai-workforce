@@ -3,6 +3,7 @@
 // Never returns raw provider error text to callers (it can be technical/English
 // and may echo request details); use `userMessage` for display and `kind` for logic.
 
+import { measure } from "./timing-core.js";
 export const DEFAULT_PRIMARY_MODEL = "gemini-3.8-flash";
 // Current free-tier models; older 2.5/2.0 IDs have passed their retirement dates.
 // Override with GEMINI_FALLBACK_MODELS (comma separated).
@@ -13,9 +14,9 @@ const BUSY_TEXT = /high demand|overloaded|temporarily unavailable|try again late
 const QUOTA_TEXT = /quota|rate.?limit|resource.?exhausted/i;
 
 export const USER_MESSAGES = {
-  busy: "النموذج عليه ضغط عالٍ حاليًا. جرّبت عدة مرات ونماذج بديلة ولم أتمكن من الرد. رسالتك لم تُفقد؛ أعد الإرسال بعد دقيقة. المهام والمواعيد والذاكرة تعمل بشكل طبيعي.",
+  busy: "النموذج عليه ضغط عالٍ حاليًا ولم أتمكن من الرد. إذا لم تظهر رسالتك في سجل المحادثة فأعد إرسالها بعد دقيقة. المهام والمواعيد والذاكرة تعمل بشكل طبيعي.",
   quota: "تم الوصول إلى حد الاستخدام المجاني للنموذج مؤقتًا. حاول لاحقًا، وباقي أقسام سارة (المهام والمواعيد والذاكرة) تعمل بشكل طبيعي.",
-  timeout: "تأخر الرد من النموذج أكثر من المعتاد. أعد المحاولة بعد قليل؛ بياناتك محفوظة وسليمة.",
+  timeout: "تأخر الرد من النموذج أكثر من المعتاد. لم يصل رد مؤكد؛ راجع سجل المحادثة، وأعد إرسال الرسالة إذا لم تظهر فيه.",
   empty: "لم يُنتج النموذج ردًا هذه المرة. أعد صياغة الرسالة أو حاول مرة أخرى.",
   config: "خدمة الذكاء الاصطناعي غير مُعدّة على الخادم. باقي أقسام سارة تعمل بشكل طبيعي.",
   error: "تعذر الحصول على رد من النموذج حاليًا. أعد المحاولة بعد قليل؛ بياناتك لم تتأثر."
@@ -53,7 +54,11 @@ function extractAnswer(data) {
  *          requestTimeoutMs (7000), totalBudgetMs (24000), onAttempt(info)
  * Returns { ok:true, answer, model, attempts } or { ok:false, kind, userMessage, attempts, retryable }
  */
-export async function generate(request, options = {}) {
+export function generate(request, options = {}) {
+  return measure("model", () => generateUntimed(request, options));
+}
+
+async function generateUntimed(request, options = {}) {
   const apiKey = options.apiKey ?? process.env.GEMINI_API_KEY;
   if (!apiKey) return { ok: false, kind: "config", userMessage: USER_MESSAGES.config, attempts: 0, retryable: false };
   const doFetch = options.fetchImpl || fetch;

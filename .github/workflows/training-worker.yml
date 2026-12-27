@@ -1,0 +1,63 @@
+name: AI Workforce Training Worker (Preview only)
+# Identity = GitHub OIDC of THIS file on the feature branch (audience ai-workforce-training-worker).
+# It calls the Preview API; one training step per request; the server refuses unless the owner has enabled
+# automatic training in the UI, and it can never approve qualification (owner-only action).
+# Start/restart: push a change to .github/training-worker.trigger on the feature branch.
+
+on:
+  push:
+    branches:
+      - feat/sara-dalia-3d-world
+    paths:
+      - .github/workflows/training-worker.yml
+      - .github/training-worker.trigger
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ai-workforce-training-worker
+  cancel-in-progress: false
+
+jobs:
+  train:
+    if: github.ref == 'refs/heads/feat/sara-dalia-3d-world'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      PREVIEW_HOST: ai-workforce-free-git-feat-sara-dalia-3d-world-otpprovider.vercel.app
+    steps:
+      - name: Run training steps sequentially
+        shell: bash
+        run: |
+          set -uo pipefail
+          SEQ=0; END=$((SECONDS + 3000)); IDLE=0; FAILS=0
+          while [ "$SECONDS" -lt "$END" ]; do
+            SEQ=$((SEQ+1))
+            TOKEN="$(curl -fsSL -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=ai-workforce-training-worker" | jq -r '.value')"
+            test -n "$TOKEN" || { echo "no OIDC token"; exit 1; }
+            BODY="$(mktemp)"
+            CODE="$(curl -sS --max-time 58 -o "$BODY" -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+              -d "{\"seq\":$SEQ}" "https://$PREVIEW_HOST/api/training-worker" || echo 000)"
+            ACTION="$(jq -r '.step.action // .error // "none"' "$BODY" 2>/dev/null || echo none)"
+            echo "seq=$SEQ http=$CODE action=$ACTION did=$(jq -r '.step.did // ""' "$BODY" 2>/dev/null) agent=$(jq -r '.step.agentId // ""' "$BODY" 2>/dev/null) module=$(jq -r '.step.moduleId // ""' "$BODY" 2>/dev/null) passed=$(jq -r '.step.passed // ""' "$BODY" 2>/dev/null) err=$(jq -r '.step.error // .error // ""' "$BODY" 2>/dev/null)"
+            case "$CODE:$ACTION" in
+              403:*|401:*|400:*) echo "refused by server; stopping"; exit 1;;
+              *:idle) echo "queue finished: $ACTION"; exit 0;;
+              *:halted|*:await_owner|*:await_owner_authorization|*:paused) echo "waiting for the owner: $ACTION"; sleep 60; continue;;
+            esac
+            if [ "$CODE" != "200" ]; then
+              FAILS=$((FAILS+1)); echo "request failed: HTTP $CODE"
+            fi
+            DSTATUS="$(jq -r '.step.status // 0' "$BODY" 2>/dev/null || echo 0)"
+            if [ "$ACTION" = "done_step" ]; then
+              if [ "$DSTATUS" -ge 400 ] 2>/dev/null; then FAILS=$((FAILS+1)); else FAILS=0; fi
+            elif [ "$ACTION" = "error" ]; then FAILS=$((FAILS+1)); fi
+            if [ "$FAILS" -ge 6 ]; then echo "six consecutive failing steps; stopping so the owner can inspect the cause"; exit 1; fi
+            WAIT="$(jq -r '.step.retryAfterMs // 3000' "$BODY" 2>/dev/null || echo 3000)"
+                        sleep $(( WAIT / 1000 + 1 ))
+          done

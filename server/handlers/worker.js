@@ -1,4 +1,4 @@
-import { neon } from "@neondatabase/serverless";
+import { neon } from "../../api/_lib/neon-timed.js";
 import { createPublicKey, randomUUID, verify } from "node:crypto";
 import { generate, modelChain } from "../../api/_lib/gemini.js";
 import { buildEvidenceEnvelope } from "../../api/_lib/evidence-envelope.js";
