@@ -122,7 +122,8 @@ async function loadOtpBridge(){
  }catch(err){ownerBox.className="panel empty";ownerBox.textContent="تعذر إثبات هوية المالك أو الاتصال بالخادم: "+err.message;box.className="panel empty";box.textContent="لم يتم تحميل الطلبات.";status.textContent="الربط غير مفعّل. لن يتم قبول موافقات محلية أو غير موقعة.";}
  finally{if(btn)btn.disabled=false;}
 }
-\nfunction render(){
+
+function render(){
  const count=state.employees.filter(e=>!e.personal).length,open=state.tasks.filter(t=>!["completed","cancelled"].includes(t.status)).length;
  $("#employeeCount").textContent=count;$("#statEmployees").textContent=count;$("#statTasks").textContent=open;$("#statApprovals").textContent=state.approvals.filter(a=>a.status==="pending").length;$("#approvalCount").textContent=state.approvals.filter(a=>a.status==="pending").length;$("#statKnowledge").textContent=state.files.length;$("#reportEmployees").textContent=count;$("#reportTasks").textContent=state.tasks.length;$("#reportDone").textContent=state.tasks.filter(t=>t.status==="completed").length;$("#reportFiles").textContent=state.files.length;const reportAgent=$("#shiftReportAgent");if(reportAgent){const previous=reportAgent.value;reportAgent.innerHTML=state.employees.filter(e=>!e.personal).map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+' — '+esc(e.role)+'</option>').join("");if(state.employees.some(e=>e.id===previous))reportAgent.value=previous;}
  $("#featuredEmployees").innerHTML=state.employees.length?state.employees.slice(0,6).map(employeeCard).join(""):'<div class="panel empty">جارٍ تحميل الموظفين من قاعدة البيانات.</div>';
