@@ -11,4 +11,5 @@ test("each kind of request goes to its employee", () => {
   assert.equal(pickAgent("payment", "ar", "الرصيد ما اتضافش", false), "e9");
   assert.equal(pickAgent("delivery", "ar", "", false), "e5");
   assert.equal(pickAgent("delivery", "ar", "", true), "e7");
+  assert.equal(pickAgent("delivery", "ar", "WhatsApp code not arriving", false), "e6");
 });

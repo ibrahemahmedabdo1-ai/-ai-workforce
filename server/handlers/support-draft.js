@@ -22,7 +22,7 @@ const WALLET_TOPIC = /رصيد|محفظ|فاتور|wallet|balance|invoice/i;
 export function pickAgent(purpose, lang, text, hasFailures) {
   if (purpose === "triage") return "e4";
   if (purpose === "payment") return WALLET_TOPIC.test(text) ? "e9" : "e8";
-  if (purpose === "delivery") return hasFailures ? "e7" : "e5";
+  if (purpose === "delivery") return /whatsapp/i.test(text) ? "e6" : hasFailures ? "e7" : "e5";
   return lang ? AGENT_BY_LANGUAGE[lang] : "agent_otp_multilingual_support";
 }
 
@@ -105,7 +105,7 @@ export default async function handler(req, res) {
   const lang = detectLikelyLanguage(messages, body.customerLanguage);
   const purpose = PURPOSES.has(body.purpose) ? body.purpose : "reply";
   const context = redact(body.context);
-  const agentId = pickAgent(purpose, lang, subject + " " + messages.map((m) => m.body).join(" "), /failed|unknown/.test(context));
+  const agentId = pickAgent(purpose, lang, subject + " " + messages.map((m) => m.body).join(" ") + (/whatsapp (failed|unknown)/.test(context) ? " whatsapp" : ""), /failed|unknown/.test(context));
   const sql = neon(process.env.WORKFORCE_DATABASE_URL);
   try {
     const agents = await sql`
