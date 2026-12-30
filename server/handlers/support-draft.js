@@ -156,7 +156,10 @@ export default async function handler(req, res) {
     ].join("\n");
     const preferred = employee.profile_json?.modelId;
     const allowed = ["gemini-3.8-flash","gemini-3.6-flash"];
-    const models = allowed.includes(preferred) ? [preferred, ...modelChain().filter((m) => m !== preferred)] : modelChain();
+    // A customer is waiting on a reply, so the fastest model goes first there.
+    const chain = allowed.includes(preferred) ? [preferred, ...modelChain().filter((m) => m !== preferred)] : modelChain();
+    const fast = "gemini-3.5-flash-lite";
+    const models = purpose === "reply" || purpose === "triage" ? [fast, ...chain.filter((m) => m !== fast)] : chain;
     const result = await generate({
       system,
       contents: [{ role: "user", parts: [{ text: prompt }] }],
