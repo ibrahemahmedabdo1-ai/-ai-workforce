@@ -12,7 +12,7 @@
   `;
   const style=document.createElement("style");style.textContent=styles;document.head.appendChild(style);
   const screen=document.createElement("div");screen.id="aw-pin-screen";
-  screen.innerHTML='<section id="aw-pin-card" dir="rtl"><div class="mark">✳</div><h1>AI Workforce</h1><p>أدخل رمز PIN للمتابعة إلى مساحة العمل.</p><form id="aw-pin-form"><input id="aw-pin-input" type="password" inputmode="numeric" autocomplete="current-password" maxlength="4" pattern="[0-9]{4}" aria-label="رمز PIN" placeholder="••••" required><button id="aw-pin-submit" type="submit">دخول</button><div id="aw-pin-error" role="alert"></div></form></section>';
+  screen.innerHTML='<section id="aw-pin-card" dir="rtl"><div class="mark">✳</div><h1>AI Workforce</h1><p>أدخل رمز PIN للمتابعة إلى مساحة العمل.</p><form id="aw-pin-form"><input id="aw-pin-input" type="password" autocomplete="current-password" maxlength="64" aria-label="رمز PIN" placeholder="••••••••" required><button id="aw-pin-submit" type="submit">دخول</button><div id="aw-pin-error" role="alert"></div></form></section>';
   document.body.appendChild(screen);
   const input=screen.querySelector("#aw-pin-input"),submit=screen.querySelector("#aw-pin-submit"),error=screen.querySelector("#aw-pin-error");
   async function verify(pin){
@@ -27,7 +27,7 @@
     for(const file of files){const s=document.createElement("script");s.src=file+"?v=20261210-2";s.async=false;document.body.appendChild(s);}
   }
   async function unlock(pin){
-    if(!/^\d{4}$/.test(pin)){error.textContent="أدخل 4 أرقام.";return;}
+    if(pin.length<4){error.textContent="أدخل رمز الدخول.";return;}
     submit.disabled=true;error.textContent="جارٍ التحقق...";
     try{await verify(pin);localStorage.setItem(KEY,pin);loadApp();}
     catch(e){error.textContent=e.message;input.value="";input.focus();}

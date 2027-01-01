@@ -1,3 +1,5 @@
+import { guardAccessCode } from "./_lib/access-guard.js";
+
 const handlers = {
   "access": () => import("../server/handlers/access.js"),
   "agent": () => import("../server/handlers/agent.js"),
@@ -36,6 +38,7 @@ export default async function handler(req, res) {
   const load = handlers[name];
   if (!load) return res.status(404).json({ ok: false, error: "NOT_FOUND", route: name || null });
   try {
+    if (await guardAccessCode(req, res)) return;
     const mod = await load();
     return await mod.default(req, res);
   } catch (error) {
